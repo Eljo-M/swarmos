@@ -55,6 +55,15 @@ class SignaturePolicy(unittest.TestCase):
             with self.subTest(point=point), self.assertRaises(Rejected):
                 self.check(self.row | {"public_key": point}, public_key=point)
 
+    def test_review_pins_for_platform_signature(self):
+        body = json.loads(bytes.fromhex(self.row["body"]))
+        pins = dict(plan_sha256=body["plan_hash"], policy_sha256=body["policy_proof"])
+        self.assertTrue(self.check(self.row, **pins)["verified"])
+        for field in pins:
+            changed = pins | {field: sha256(b"different review").hexdigest()}
+            with self.subTest(field=field), self.assertRaisesRegex(Rejected, "reviewed"):
+                self.check(self.row, **changed)
+
     def test_signature_bits(self):
         signature = int(self.row["signature"], 16)
         for bit in range(512):

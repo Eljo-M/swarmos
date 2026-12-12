@@ -42,6 +42,29 @@ python3 -B test_verify.py
 
 Add `--consume-in /path/to/local.sqlite` for single-use acceptance on one machine. Use a stable caller-owned local directory and keep the database out of sync folders. The verifier commits a unique nonce only after every check succeeds. Deleting or replacing the database loses its replay history. This ledger does not coordinate distributed execution.
 
+## Check what was reviewed
+
+Record the SHA-256 of the exact approved plan bytes before dispatch. A change in spacing, field order or line endings changes this digest. Pass it as 64 lowercase hexadecimal characters. If the workflow uses one policy proof for the entire run, supply its independently reviewed digest as well.
+
+```sh
+python3 verify.py run.jsonl --anchor trusted.json --nonce "$CHALLENGE" \
+  --plan-sha256 "$REVIEWED_PLAN" --policy-sha256 "$REVIEWED_POLICY" \
+  --consume-in "$LEDGER"
+```
+
+Each option is independent. The verifier checks the supplied values on every signed record before opening the ledger. It reports the matching values in `reviewed_plan_sha256` and `reviewed_policy_sha256` only for supplied options. For a workflow with distinct policy proofs per action, omit the constant policy option and check each decision using the corresponding workflow rules. A digest match alone does not establish that a tool honored its grant.
+
+For a desktop work plan, use the copy saved at review time. Keep the expected plan digest separately if the plan travels with the receipts.
+
+```sh
+python3 verify.py receipts.jsonl --anchor trusted.json --nonce "$CHALLENGE" \
+  --work-plan plan.json --plan-sha256 "$REVIEWED_PLAN"
+```
+
+The work profile requires v1 nodes in prerequisite order, unique node IDs, bounded integer limits and tool names listed in the grant. It hashes the plan file exactly as read. It hashes the grant separately as UTF-8 JSON with recursively sorted keys, compact separators and original array order. Every record must carry both digests and the reviewed run ID. A separately supplied digest must also agree.
+
+The result covers plan structure and signed commitments. It cannot establish when approval happened, whether a grant was spent exactly once, which server handled an action, whether independent jobs overlapped or what the user was billed. Check those claims against the corresponding execution records.
+
 Success means the supplied key signed one consistent chain ending at the pinned count and digest. A signed failed operation can pass that check. Inspect `last_status` separately. This verifier does not reproduce tools, attest a machine, evaluate the content of a policy or prove the absence of external side effects.
 
 ## Generate a fresh local proof
