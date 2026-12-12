@@ -12,7 +12,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
 namespace SwarmOS {
-    sealed class Launcher : Form {
+    sealed partial class Launcher : Form {
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         readonly WebView2 view = new WebView2 { Dock = DockStyle.Fill, AllowExternalDrop = false };
         readonly Timer monitor = new Timer { Interval = 1000 };
@@ -32,7 +32,8 @@ namespace SwarmOS {
             MinimumSize = new Size(800, 600);
             Size = new Size(1360, 880);
             WindowState = testing ? FormWindowState.Normal : FormWindowState.Maximized;
-            BackColor = Color.FromArgb(22, 32, 58);
+            BackColor = Color.FromArgb(248,249,246);
+            SetupWork();
             Controls.Add(view);
             FormClosing += delegate { closing = true; };
             monitor.Tick += delegate {
@@ -108,7 +109,8 @@ namespace SwarmOS {
         void Bootstrap() {
             if (closing || !pageReady || !services.Running || view.CoreWebView2.Source != services.Page) return;
             string body = new JavaScriptSerializer().Serialize(new {
-                type = "bootstrap", code = services.Code, origin = origin, modelStatus = status
+                type = "bootstrap", code = services.Code, origin = origin, modelStatus = status,
+                compact = compact, modelName = localFile == null ? "" : Path.GetFileNameWithoutExtension(localFile), native = native
             });
             view.CoreWebView2.PostWebMessageAsJson(body);
         }
@@ -118,6 +120,11 @@ namespace SwarmOS {
             string action;
             try { action = e.TryGetWebMessageAsString(); }
             catch (ArgumentException) { return; }
+            if (action == null) return;
+            if (pageReady && !testing && action.StartsWith("work:",StringComparison.Ordinal)) {
+                BeginInvoke((Action)(()=>WorkCommand(action.Substring(5))));
+                return;
+            }
             switch (action) {
                 case "ready":
                     pageReady = true;
@@ -158,11 +165,12 @@ namespace SwarmOS {
         }
 
         async void LoadLocal(string file) {
+            localFile = file;
             loading = true;
             origin = "";
             status = "Loading local GGUF...";
             Bootstrap();
-            try { origin = await services.LoadModel(file); }
+            try { origin = await services.LoadModel(file,compact); }
             catch { origin = ""; }
             loading = false;
             if (closing) return;
@@ -181,6 +189,7 @@ namespace SwarmOS {
                 chrome.webview.addEventListener('message', async ({data}) => {
                     if(data.type !== 'bootstrap') return;
                     try {
+                        if(!document.getElementById('workbench') || !window.workspaceReady) throw Error();
                         const reply = await fetch('/desktop/status', {method:'POST',
                             headers:{'Authorization':'Bearer '+data.code,'Content-Type':'application/json'},body:'{}'});
                         const state = await reply.json();

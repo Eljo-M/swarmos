@@ -54,7 +54,7 @@ jobs:
           node <<'JS'
           const fs = require('node:fs');
           const {execFileSync} = require('node:child_process');
-          const page = fs.readFileSync('web/index.html', 'utf8');
+          const page = ['web/index.html', 'native/app/workspace.html'].map(path => fs.readFileSync(path, 'utf8')).join('\n');
           const scripts = [...page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
           if (!scripts.length) throw Error('No inline program found');
           for (const [, attributes, source] of scripts) {

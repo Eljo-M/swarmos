@@ -16,7 +16,6 @@ if (-not (Test-Path -LiteralPath $app -PathType Leaf)) {
     if ($LASTEXITCODE -ne 0) { throw 'swarmd build failed.' }
     $bridge = & (Join-Path $PSScriptRoot 'native\windows\build.ps1')
     Copy-Item -LiteralPath $bridge -Destination $directory -Force
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'web\index.html') -Destination $directory -Force
 }
 if ($SelfTest) {
     $test = Start-Process -FilePath $app -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru

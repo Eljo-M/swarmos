@@ -153,6 +153,16 @@ namespace SwarmDesktop {
         string baseline;
 
         internal readonly Rectangle Bounds;
+        [StructLayout(LayoutKind.Sequential)]
+        struct Box { internal int Left,Top,Right,Bottom; }
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd,out Box box);
+        Box initial;
+        internal bool Stationary() {
+            Box now;int owner;
+            return !IsIconic(root) && IsWindowVisible(handle) && GetAncestor(handle,2)==root &&
+                GetWindowThreadProcessId(handle,out owner)!=0 && owner==pid &&
+                GetWindowRect(handle,out now) && now.Equals(initial);
+        }
         internal string Label { get { return scratch ? "Temporary scratch editor" : "Windows Notepad"; } }
 
         static void Require(bool condition) {
@@ -199,6 +209,7 @@ namespace SwarmDesktop {
             var box = field.Current.BoundingRectangle;
             Bounds = new Rectangle((int)box.X, (int)box.Y, (int)box.Width, (int)box.Height);
             Require(testing || (Bounds.Width > 0 && Bounds.Height > 0));
+            Require(GetWindowRect(handle,out initial));
             // Validate capability before selection. Read text only after arming.
             Pattern();
         }

@@ -33,7 +33,13 @@ try {
     }
 } finally { $zip.Dispose() }
 $exe = Join-Path $out 'SwarmOS.exe'
-$sources = @('Launcher.cs', 'LocalServices.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
-& $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ /warnaserror+ "/out:$exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.WinForms.dll" @sources
+$sources = @('Launcher.cs', 'LocalServices.cs','Handoff.cs','Workspace.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
+& $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ /warnaserror+ "/out:$exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:Microsoft.VisualBasic.dll "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.WinForms.dll" @sources
 if ($LASTEXITCODE -ne 0) { throw 'SwarmOS application compilation failed.' }
+$html = [IO.File]::ReadAllText((Join-Path $root 'web/index.html'))
+$workspacePage = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'workspace.html'))
+$logo = [IO.File]::ReadAllText((Join-Path $root 'site/mark.svg'))
+if (!$html.Contains('</html>') -or !$workspacePage.Contains('<!--mark-->')) { throw 'Invalid desktop template.' }
+[IO.File]::WriteAllText((Join-Path $out 'index.html'),$html.Replace('</html>', $workspacePage.Replace('<!--mark-->',$logo) + '</html>'))
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Example') -Destination $out -Recurse -Force
 Write-Output $exe

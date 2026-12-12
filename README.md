@@ -14,6 +14,10 @@ The Windows app and portable Go daemon support replay and live local tasks. Choo
 
 ### Windows app
 
+Open **Workspace** to run a local project handoff. Select **Try example** for three notes and a time sheet, or **Choose files** to select your own local text files. Review the exact destination and proposed report, then confirm **Create files** in the Windows dialog. The app creates a fresh folder next to the inputs. It compares the copies against the original hashes and can open the result in Explorer and Notepad. See the [Windows guide](native/app/README.md) for supported inputs, stop behavior and tests.
+
+**Ask the swarm** opens six-role drafting. **Models** selects a local server or GGUF. **Dock** toggles a floating Windows control strip. **Ctrl+K** finds commands. Browser replay stays available in **Inspect a signed run**.
+
 Extract the Windows app bundle and open **SwarmOS.exe**. Keep its companion files together. The app requires 64-bit Windows, .NET Framework 4.8 and the WebView2 Runtime. It starts a portable daemon on loopback and supplies the private desktop code automatically. Continue to [New task](#run-a-live-local-task) to use a local model.
 
 From a source checkout, use Windows PowerShell. The first build downloads and checks the pinned WebView2 package, builds the launcher and compiles the Go daemon with `-tags=nocgo`.

@@ -100,7 +100,7 @@ namespace SwarmOS {
                 path.IndexOfAny(Path.GetInvalidPathChars()) < 0 && File.Exists(path);
         }
 
-        internal async Task<string> LoadModel(string path) {
+        internal async Task<string> LoadModel(string path,bool compact) {
             if (!IsModel(path) || !File.Exists(Runtime)) return "";
             var listener = new TcpListener(IPAddress.Loopback, 0);
             int port;
@@ -110,7 +110,8 @@ namespace SwarmOS {
             } finally { listener.Stop(); }
             StopModel();
             server = Start(Runtime, "--host 127.0.0.1 --port " + port +
-                " -a local -c 16384 -np 2 -ngl 0 --threads 4 --temp 0 --seed 73 -m \"" + path + "\"", false);
+                (compact ? " -a local -c 8192 -np 1 -ngl 0 --threads 3" : " -a local -c 16384 -np 2 -ngl 0 --threads 4") +
+                " --temp 0 --seed 73 -m \"" + path + "\"", false);
             string origin = "http://127.0.0.1:" + port;
             Stopwatch timer = Stopwatch.StartNew();
             while (Serving && timer.Elapsed.TotalSeconds < 120) {

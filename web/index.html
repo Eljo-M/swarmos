@@ -1987,7 +1987,7 @@ if(window.chrome?.webview){
  const rect=()=>stage.getBoundingClientRect();
  const surface=name=>win.find(w=>w.dataset.app===name);
  let focus=-1,z=6,rate=1,playing=false,position=0,previous=null,ref=null,mode='',nextTime=0,drag=null;
- const active=()=>document.body.classList.contains('desktop');
+ const active=()=>document.body.classList.contains('desktop')&&!document.body.classList.contains('workspace');
  const picked=(kind,data)=>{
    if(kind==="agent")return Math.max(0,roles.indexOf(data.agent));
    if(kind==='dag'){

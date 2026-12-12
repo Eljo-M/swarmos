@@ -1,0 +1,303 @@
+<!-- SPDX-License-Identifier: MIT -->
+<style>
+#workbench,#workbench *{box-sizing:border-box}
+#workbench{--blue:#2049dc;--ink:#101d37;--paper:#f8f9f6;--muted:#536074;--line:#d3d9df;--mono:Consolas,monospace;position:fixed;inset:0;z-index:50;overflow:auto;background:var(--paper);color:var(--ink);font:15px/1.45 Arial,sans-serif;isolation:isolate;scrollbar-gutter:stable both-edges}
+body:not(.workspace) #workbench,#workbench [hidden]{display:none!important}
+body.workspace #desk,body.workspace>nav,body.workspace>main{visibility:hidden}
+#workbench button,#workbench input,#workbench textarea{font:inherit;letter-spacing:-.012em;color:inherit}
+#workbench button{font-weight:600;border:1px solid transparent;border-radius:8px;background:transparent;padding:10px 14px;gap:9px;transition:background .14s,border .14s,transform .14s;line-height:1.2;text-align:left}
+#workbench button:hover{background:#e9edf5;color:var(--blue)}
+#workbench button:active{transform:translateY(1px)}
+#workbench button:focus-visible,#homeBack:focus-visible{outline:3px solid #dc6c34;outline-offset:3px}
+#workbench .go{color:white;background:var(--blue);border-color:var(--blue)}
+#workbench .go:hover{background:#1235ad}
+#workbench .outline{border-color:#b9c3d1;background:transparent}
+#workbench .stop{color:#9c3424;border-color:#cf947c}
+#workbench svg{height:20px;width:20px}
+#workbench .wFrame{max-width:1410px;margin:auto;width:90%}
+#workbench header,#workbench .flex,#workbench .wBar,#workbench .wWord,#workbench .wTop,#workbench footer{display:flex;align-items:center;gap:12px}
+#workbench header{height:80px;justify-content:space-between;border-bottom:1px solid var(--line)}
+#workbench .wWord{font-size:24px;letter-spacing:-1.4px;font-weight:700;gap:7px}
+#workbench .wWord svg{height:36px;width:36px}
+#workbench .wBar{gap:4px}
+#workbench .wBar button{font-weight:500;font-size:14px}
+#workbench button[aria-current=true]{background:#e6ecfd;color:#163cc3;font-weight:600}
+#workbench .wMeta,#workbench .wKicker,#workbench .wCount,#workbench kbd,#workbench .micro{font:12px/1.4 var(--mono);letter-spacing:.05em;text-transform:uppercase}
+#workbench .wMeta{color:var(--muted)}
+#workbench .wKicker{color:var(--blue);display:flex;align-items:center;gap:9px}
+#workbench .wKicker:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+#workbench .wHero{display:grid;grid-template-columns:52% 48%;align-items:center;padding:clamp(28px,5.2vh,68px) 0}
+#workbench .wHero h1,#workbench .wTitle{font:600 clamp(41px,5.2vw,79px)/.99 Arial;letter-spacing:-.065em;margin:19px 0;color:var(--ink)}
+#workbench .wTitle{font-size:clamp(38px,4.2vw,61px)}
+#workbench .wLead{font-size:clamp(16px,1.3vw,20px);line-height:1.48;color:var(--muted);max-width:29em;letter-spacing:-.018em}
+#workbench .wHero .flex{margin-top:26px;flex-wrap:wrap;gap:9px}
+#workbench .wHero button{padding:14px 18px}
+#workbench .field11{position:relative;min-width:0}
+#workbench #field11{width:100%;height:clamp(255px,37vh,420px);display:block;background:radial-gradient(#c2cbdc .85px,transparent .95px) center / 18px 18px}
+#workbench .field11::before,#workbench .field11::after{position:absolute;content:"+";color:#7b89a2;font:18px var(--mono)}
+#workbench .field11::before{top:-8px;left:-4px}#workbench .field11::after{right:-4px;bottom:24px}
+#workbench .wTop{justify-content:space-between}
+#workbench .field11 .wTop{margin-top:5px}
+#workbench #freeze{padding:3px 8px;color:var(--muted);font-size:13px}
+#workbench .wSection{border-top:1px solid var(--line);padding:24px 0}
+#workbench h2{color:var(--ink);font:600 24px/1.2 Arial;letter-spacing:-.045em;margin:0}
+#workbench .wTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:20px;gap:15px}
+#workbench .wTile{display:flex;align-items:flex-start;justify-content:flex-start;flex-direction:column;gap:9px;padding:18px 21px;border:1px solid var(--line);background:white;border-radius:12px}
+#workbench .wTile:hover{border-color:#93a7ee;background:#f3f6ff}
+#workbench .wTile .wTop{width:100%;color:var(--blue);margin-bottom:7px}
+#workbench .wTile svg{width:25px;height:25px}
+#workbench .wTile strong{font-size:18px;letter-spacing:-.035em}
+#workbench .wTile span:not(.wTop),#workbench small{font:14px/1.45 Arial;color:var(--muted)}
+#workbench footer{padding:18px 0;border-top:1px solid var(--line);justify-content:space-between;font-size:13px;color:var(--muted);flex-wrap:wrap}
+#workbench footer button{padding:3px 0}
+#workbench .led{display:inline-block;width:8px;height:8px;border-radius:8px;background:#a1aaba;margin-right:7px}
+#workbench .online{background:#008562}
+#workbench .wPage{padding:clamp(30px,6vh,80px) 0;min-height:calc(100vh - 170px)}
+#workbench .wBody{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,1fr);gap:28px;margin:26px 0}
+#workbench .wDetail{min-width:0;background:white;border:1px solid var(--line);padding:24px;border-radius:12px;overflow-wrap:anywhere}
+#workbench .wDetail p{margin:12px 0;color:var(--muted);line-height:1.55}
+#workbench .wDetail h2{font-size:21px}
+#workbench .wDetail pre{font:13px/1.55 var(--mono);white-space:pre-wrap;word-break:break-all;background:#f3f5fa;padding:18px;border-radius:6px;max-height:320px;overflow:auto}
+#workbench .wLine{display:flex;align-items:center;gap:10px;padding:14px 0;border-bottom:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
+#workbench .wLine span:last-child{margin-left:auto;text-align:right;color:var(--muted);font-size:13px}
+#workbench .wActions{flex-wrap:wrap;margin-top:22px}
+#workbench .wDetail summary{cursor:pointer;color:var(--blue);padding:12px 0}
+#workbench .role11{font:600 12px Arial;background:var(--role);color:white;display:inline-flex;align-items:center;gap:4px;padding:5px 8px;border-radius:5px;min-width:94px}
+#workbench .role11 svg{width:13px;height:15px}
+#workbench #alert11{color:#8f301b;white-space:pre-wrap;overflow-wrap:anywhere}
+#workbench #alert11:not(:empty){padding:14px;background:#ffede6;border-radius:7px;margin-top:12px}
+#workbench dialog{width:min(460px,90vw);border:1px solid var(--line);padding:16px;color:var(--ink);border-radius:15px;box-shadow:0 20px 100px #0e1f4433}
+#workbench dialog::backdrop{background:#1021434a}
+#workbench dialog button{width:100%;justify-content:space-between}
+#workbench #find11{width:100%;border:0;border-bottom:1px solid var(--line);padding:10px;margin-bottom:12px;font-size:17px}
+#workbench #modelTag{max-width:45vw;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;display:inline-block}
+#workbench #modelName{word-break:break-word}
+#desk #homeBack{background:#f8f9f6;color:#193cc5;font-weight:bold;padding:7px 12px}
+#desk .oslogo svg{display:none}
+#desk .pointer span{border-radius:4px 7px 7px 7px;box-shadow:0 2px 5px #10265422;padding:4px 8px;font:600 12px Arial}
+#desk #settings,#desk #products{font-family:Arial,sans-serif;background:#f8f9f6;border-radius:15px}
+#desk #settings .dialogbar,#desk #products .dialogbar{background:#101d37;color:white}
+#desk #settings .formbody h2{letter-spacing:-.05em;font-size:26px}
+#desk #settings button#startJob,#desk #listModels,#desk #setup{background:#2049dc}
+@media(max-width:950px){#workbench .wFrame{width:94%}#workbench .wHero{grid-template-columns:59% 41%}#workbench .wHero button{padding:11px 13px}#workbench .wTile{padding:15px}#workbench .wBar button{padding:9px}#workbench .wWord{font-size:20px}#workbench .wBody{gap:14px}#workbench .wDetail{padding:16px}}
+@media(max-width:710px){#workbench .wHero,#workbench .wTiles,#workbench .wBody{display:block}#workbench .wTile,#workbench .wDetail{width:100%;margin-bottom:10px}#workbench .field11,#workbench .wWord span{display:none}#workbench header{gap:3px}#workbench .wBar{gap:0}#workbench .wBar button{font-size:12px}}
+@media(prefers-reduced-motion:reduce){#workbench *{transition:none!important}}
+</style>
+<section id="workbench" aria-label="Windows workspace">
+<div class="wFrame">
+<header>
+<div class="wWord"><!--mark--><span>SwarmOS</span></div>
+<div class="wBar" aria-label="Workspace navigation">
+<button data-do="home" aria-current="true">Workspace</button><button data-do="files">File run</button><button data-do="models">Models</button><button data-do="history">Activity</button>
+</div>
+<div class="wBar"><button data-do="dock" title="Toggle the Windows control strip">Dock</button><button class="outline" data-do="search" title="Commands (Ctrl K)"><kbd>Ctrl K</kbd></button></div>
+</header>
+<div id="home11">
+<div class="wHero">
+<div>
+<div class="wKicker">On this PC &nbsp; / &nbsp; Windows</div>
+<h1>Local workspace</h1>
+<p class="wLead">Bring your notes and hours together in one verified handoff. Review every file before the team saves a copy.</p>
+<div class="flex"><button class="go" data-do="pick">Choose files <span aria-hidden="true">↗</span></button><button class="outline" data-do="example">Try example</button></div>
+</div>
+<div class="field11"><canvas id="field11" aria-label="Decorative blue particle study"></canvas><div class="wTop"><span class="wMeta">Fig. 01 &nbsp; / &nbsp; Swarm field</span><button id="freeze" aria-label="Pause illustration">Ⅱ</button></div></div>
+</div>
+<div class="wSection">
+<div class="wTop"><h2>Start a session</h2><span class="wMeta">Tools &nbsp; / &nbsp; 03</span></div>
+<div class="wTiles">
+<button class="wTile" data-do="ask"><span class="wTop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="18" r="3"/><circle cx="19" cy="18" r="3"/><path d="m10 8-4 7m8-7 4 7M8 18h8"/></svg>↗</span><strong>Ask the swarm</strong><span>Give six roles a task on one local model. Follow their drafts as they arrive.</span></button>
+<button class="wTile" data-do="models"><span class="wTop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 9h6v6H9z"/></svg>↗</span><strong>Connect a model</strong><span>Pick a GGUF, connect a local Studio server or reduce memory use.</span></button>
+<button class="wTile" data-do="replay"><span class="wTop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9.5"/><path d="M10 8v8l6-4z"/></svg>↗</span><strong>Inspect a signed run</strong><span>Replay a Linux session, check its receipt and examine a disputed decision.</span></button>
+</div></div></div>
+<div id="files11" class="wPage" hidden>
+<div class="wKicker" id="phase11" role="status">Ready</div>
+<h1 class="wTitle">Project handoff</h1>
+<p class="wLead" id="hint11">Choose up to 64 local notes (.txt or .md) and one optional CSV with Task,Hours columns. Each can be up to 1 MiB.</p>
+<div id="alert11" role="alert"></div>
+<div class="wBody">
+<div class="wDetail"><h2 id="previewTitle">Files and report</h2><p id="dest11">Select files from one folder. The team works on copies. No document content is sent to a model.</p>
+<div id="inputList"></div>
+<details id="report11" hidden><summary>Preview Summary.txt</summary><pre></pre></details>
+<div class="flex wActions" id="act11"></div></div>
+<div class="wDetail"><div class="wTop"><h2>Worker activity</h2><span id="jobId" class="wMeta"></span></div>
+<p id="eventsHint">Local file workers will appear here. No model or network connection is required.</p><div id="events11" aria-live="polite"></div>
+</div></div></div>
+<div id="models11" class="wPage" hidden>
+<div class="wKicker">Model settings</div><h1 class="wTitle">Local inference</h1>
+<div class="wBody"><div class="wDetail"><h2 id="modelName">Local model</h2><p id="modelStatus">Waiting for the desktop service.</p>
+<div class="flex wActions"><button data-do="gguf" class="go">Open GGUF</button><button data-do="studio" class="outline">Studio API</button><button data-do="ask" class="outline">Other server</button></div>
+<div class="wLine"><b>Bundled CPU server</b><span id="profile11"></span></div>
+<p id="memHint"></p><button class="outline" data-do="memory">Change memory mode</button>
+</div><div class="wDetail"><h2>Connection and trust</h2><p>Only connect trusted local servers. The bundled CPU server listens on a random loopback port. Other local processes can reach it.</p>
+<p>Studio and other servers manage their own GPU settings. Keys stay in this session and go to the selected server for discovery and inference.</p>
+<p id="hostHint"></p><button class="outline" data-do="ask">Start a model task ↗</button></div></div></div>
+<div id="history11" class="wPage" hidden><div class="wKicker">Private to this session</div><h1 class="wTitle">Activity</h1><div class="wDetail"><h2>Session log</h2><p>Latest events first. This list is cleared when the app closes.</p><div id="log11"></div></div></div>
+<footer><div class="flex"><button data-do="models"><i class="led" id="lamp11"></i><span id="modelTag">Starting local services</span></button></div><button data-do="files" id="progress11">File run · Ready</button><button data-do="desktop">Agent desktop ↗</button></footer>
+</div>
+<dialog id="commands11"><input id="find11" type="search" placeholder="Find a command" aria-label="Find a command"><div id="options11"></div></dialog>
+</section>
+<script>
+(()=>{
+'use strict';
+const host=window.chrome?.webview, $=id=>document.getElementById(id), post=a=>host?.postMessage('work:'+a);
+const home=$('workbench'), list=$('inputList'), log=$('log11'), actions=$('act11');
+const btn=(name,action,style='outline')=>{const b=document.createElement('button');b.textContent=name;b.dataset.do=action;b.className=style;return b};
+const say=(id,msg)=>$(id).textContent=msg;
+const back=btn('← Workspace','home','');back.id='homeBack';
+document.querySelector('#desk .oslogo').replaceChildren(back);
+const inspector=btn('Workspace','home');$('toDesktop').after(inspector);
+const colors={Organizer:'#6441ce',Analyst:'#1657cc',Reviewer:'#007660',Writer:'#b34220'};
+let page='home',phase='idle',current=null,last='',running=false,frame=0;
+function line(parent,title,tail,role=false){
+ const item=document.createElement('div'),name=document.createElement('b'),value=document.createElement('span');
+ item.className='wLine';name.textContent=title;value.textContent=tail;
+ if(role){
+  name.className='role11';name.style.setProperty('--role',colors[title]||'#193149');
+  name.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 22 25" aria-hidden="true"><path d="M1 1 21 14 12 16 8 24Z" fill="white"/></svg>');
+ }
+ item.append(name,value);parent.append(item);return item
+}
+function record(title,detail){
+ const row=line(log,title,detail);row.title=new Date().toLocaleString();
+ row.firstChild.textContent=new Date().toLocaleTimeString()+'   '+title;log.prepend(row);
+ if(log.children.length>150)log.lastChild.remove()
+}
+function show(name){
+ page=name;
+ const on=name!=='desktop';
+ document.body.classList.toggle('workspace',on);home.inert=!on;
+ if(on){
+  for(const id of ['home','files','history','models'])$(id+'11').hidden=id!==name;
+  for(const b of home.querySelectorAll('header [data-do]'))b.setAttribute('aria-current',String(b.dataset.do===name));
+  home.scrollTop=0;startField();
+ }else if(!document.body.classList.contains('desktop'))$('toDesktop').click();
+}
+function state(p,label,hint,...buttons){
+ phase=p;say('phase11',label);say('hint11',hint);say('progress11','File run · '+label);
+ actions.replaceChildren(...buttons);record('File run',label);
+ for(const b of home.querySelectorAll('#home11 [data-do="pick"],#home11 [data-do="example"]'))b.disabled=!['idle','saved','problem'].includes(p);
+}
+function clear(){
+ current=null;list.replaceChildren();$('events11').replaceChildren();$('eventsHint').hidden=false;
+ $('report11').hidden=true;$('report11').open=false;$('report11').querySelector('pre').textContent='';
+ say('alert11','');say('jobId','');say('previewTitle','Files and report');
+ say('dest11','Select files from one folder. File processing stays on this PC. No document content is sent to a model.')
+}
+function idle(){
+ clear();state('idle','Ready','Choose up to 64 local notes (.txt or .md) and one optional CSV with Task,Hours columns. Each can be up to 1 MiB.',btn('Choose files','pick','go'),btn('Try example','example'))
+}
+function busy(label){
+ state('busy',label,'Keep your files in place until verification finishes.',btn('Pause','pause'),btn('Stop','stop','stop'))
+}
+function receive(m){
+ if(m.type==='bootstrap'){
+  say('profile11',m.compact?'Compact · 1 slot':'Balanced · 2 slots');
+  say('memHint',m.compact?'8,192 context tokens and 3 CPU threads. One model call at a time.':'16,384 context tokens split across two requests. Four CPU threads.');
+  say('hostHint',m.native?'Native editor companion requested. Arm a target separately.':'Editor access is off. To opt in, close SwarmOS and open Start Native Mode.cmd.');
+  say('modelName',m.modelName||'Choose a model');say('modelStatus',m.modelStatus);
+  $('lamp11').classList.toggle('online',!!m.origin);
+  say('modelTag',m.origin?m.modelName:m.modelStatus);
+  if(last!==m.modelStatus)record('CPU server',last=m.modelStatus);
+  return
+ }
+ if(m.type==='activity'){
+  $('eventsHint').hidden=true;line($('events11'),m.role,m.detail,true);
+  record(m.role,m.detail);return
+ }
+ if(m.type==='idle')idle();
+ if(m.type==='checking'){clear();show('files');busy('Inspecting files')}
+ if(m.type==='review'){
+  current=m;say('jobId',m.id);say('dest11',m.dest);
+  const notes=m.files.filter(f=>!f.csv).length;
+  say('previewTitle',notes+' note '+(notes===1?'copy':'copies')+' · Summary.txt');
+  for(const f of m.files){const l=line(list,f.name,f.csv?m.rows+' rows · '+m.hours+' h':f.bytes.toLocaleString()+' bytes');l.title='SHA-256  '+f.hash}
+  $('report11').hidden=false;$('report11').querySelector('pre').textContent=m.summary;
+  state('review','Review required','Nothing saved yet. Check the destination and report before approving in Windows.',btn('Review & save','apply','go'),btn('Ask the swarm','brief'),btn('Discard','discard'));
+ }
+ if(m.type==='saving')busy('Saving copies');
+ if(m.type==='paused'){say('phase11',m.value?'Paused':'Working');const b=actions.querySelector('[data-do=pause]');if(b)b.textContent=m.value?'Resume':'Pause'}
+ if(m.type==='saved'){
+  state('saved','Verified','Saved and reopened for verification. The source files and all copies match their recorded hashes.',btn('Open in Notepad','report','go'),btn('Show in Explorer','folder'),btn('New run','discard'));
+  line(list,'Report SHA-256',m.digest.slice(0,16)+'…').title=m.digest
+ }
+ if(m.type==='problem'||(m.type==='halt'&&['busy','review'].includes(phase))){
+  say('alert11',m.reason||'The run was stopped. Inspect any files already written.');
+  state('problem','Stopped','No further changes will be made.',btn('Start again','discard','go'));show('files')
+ }
+ if(m.type==='halt'&&!$('cancelJob').hidden)$('cancelJob').click()
+}
+const cmds=[['Choose project files','pick'],['Try the four-file example','example'],['Review the file run','files'],['Ask six agents','ask'],['Select a GGUF','gguf'],['Connect to Studio','studio'],['Inspect a signed run','replay'],['Activity log','history'],['Show or hide Windows dock','dock'],['Stop active jobs','stop']];
+function filter(){
+ const v=$('find11').value.toLowerCase();
+ $('options11').replaceChildren(...cmds.filter(([n])=>n.toLowerCase().includes(v)).map(([n,a])=>btn(n,a,'')))
+}
+function act(a){
+ if($('commands11').open)$('commands11').close();
+ if(a==='search'){say('options11','');$('find11').value='';filter();$('commands11').showModal();return}
+ if(['desktop','home','files','models','history'].includes(a)){show(a);return}
+ if(['pick','example'].includes(a)&&!['idle','saved','problem'].includes(phase)){show('files');return}
+ if(['ask','studio','brief','replay'].includes(a)){
+  show('desktop');
+  if(running)return;
+  if(a==='replay'){$('replay').click();return}
+  if(a==='studio'){$('protocol').value='studio';$('protocol').dispatchEvent(new Event('change'))}
+  if(a==='brief'&&current)$('mission').value='Review the handoff plan for '+current.files.filter(f=>!f.csv).length+' note copies'+(current.hours?' and '+current.rows+' rows totalling '+current.hours+' hours':'')+'. Give an independent verification checklist. No file contents provided.';
+  $('setup').click();return
+ }
+ if(a==='gguf'){$('chooseFile').click();return}
+ post(a)
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-do]');if(b)act(b.dataset.do)});
+$('find11').oninput=filter;
+$('find11').onkeydown=e=>{
+ if(e.key==='Enter')$('options11').firstElementChild?.click();
+ if(e.key==='Escape'){e.preventDefault();$('commands11').close()}
+};
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey&&e.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){e.preventDefault();show('home');act('search')}
+ if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&(running||phase==='busy'||phase==='review'))post('stop')
+},true);
+new MutationObserver(()=>{
+ const now=!$('cancelJob').hidden;
+ if(running!==now){running=now;post(now?'model-on':'model-off');record('Local swarm',now?'Drafting':$('worknote').textContent);say('progress11',now?'Swarm active · Desktop ↗':'File run · '+$('phase11').textContent);$('progress11').dataset.do=now?'desktop':'files'}
+}).observe($('cancelJob'),{attributes:true,attributeFilter:['hidden']});
+const field=$('field11'), ctx=field.getContext('2d'),reduce=matchMedia('(prefers-reduced-motion: reduce)');
+let frozen=reduce.matches,lastTime=-1,clock11=0;
+const palette=['#92adfc','#7297ff','#567ff1','#416df2','#2453e7','#2049dc','#1235b9','#0f2795','#0b1f72'];
+function paint(){
+ const w=field.width,h=field.height,ratio=Math.min(w/7.45,h/6.45),tau=Math.PI*2;
+ ctx.clearRect(0,0,w,h);ctx.save();ctx.translate(w*.5,h*.52);ctx.scale(ratio*1.1,ratio*.95);ctx.rotate(-.32+.055*Math.sin(clock11*.45));
+ const paths=palette.map(()=>new Path2D());
+ for(let i=0;i<204;i++){
+  const t=tau*i/204+clock11*.08,x=Math.sin(t)+2*Math.sin(2*t),y=Math.cos(t)-2*Math.cos(2*t),z=-Math.sin(3*t);
+  const dx=Math.cos(t)+4*Math.cos(2*t),dy=-Math.sin(t)+4*Math.sin(2*t),n=Math.hypot(dx,dy);
+  for(let j=0;j<28;j++){
+   const a=tau*j/28+3*t+clock11*.18,r=.52+.18*Math.cos(3*t-.8)+.05*Math.sin(5*t+clock11);
+   const lateral=r*Math.cos(a),depth=z+r*Math.sin(a),xx=x+dy*lateral/n,yy=y-dx*lateral/n+.46*depth;
+   const l=.48+.23*depth+.145*Math.cos(a+2*t),p=paths[Math.min(8,Math.max(0,Math.round(8*l)))],rad=.014+.017*l;
+   p.moveTo(xx+rad,yy);p.arc(xx,yy,rad,0,tau)
+  }
+ }
+ paths.forEach((p,i)=>{ctx.fillStyle=palette[i];ctx.fill(p)});ctx.restore()
+}
+function tick11(t){
+ frame=0;if(frozen||page!=='home'||document.hidden||!field.width||!field.height)return;
+ if(t-lastTime>48){clock11+=Math.min(85,t-lastTime)/1000;paint();lastTime=t}
+ frame=requestAnimationFrame(tick11)
+}
+function startField(){
+ if(frame)cancelAnimationFrame(frame);
+ const scale=Math.min(devicePixelRatio,2);
+ field.width=Math.round(field.clientWidth*scale);field.height=Math.round(field.clientHeight*scale);
+ if(field.width&&field.height)paint();
+ $('freeze').textContent=frozen?'Play':'Ⅱ';$('freeze').setAttribute('aria-label',frozen?'Play illustration':'Pause illustration');
+ frame=requestAnimationFrame(tick11)
+}
+$('freeze').onclick=()=>{frozen=!frozen;startField()};
+reduce.onchange=()=>{frozen=reduce.matches;startField()};
+new ResizeObserver(startField).observe(field);document.addEventListener('visibilitychange',startField);
+host?.addEventListener('message',e=>receive(e.data));
+idle();show('home');window.workspaceReady=true;
+if(host)host.postMessage('ready');
+})();
+</script>

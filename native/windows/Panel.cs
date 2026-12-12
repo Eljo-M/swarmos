@@ -11,7 +11,9 @@ using System.Windows.Forms;
 namespace SwarmDesktop {
     sealed class OperatorPanel : Form {
         readonly Overlay overlay = new Overlay();
-        readonly Timer tick = new Timer { Interval = 40 };
+        readonly Timer tick = new Timer { Interval = 20 };
+        readonly Stopwatch countdown = new Stopwatch();
+        readonly Button pick = new Button { Text = "Pick in 3s", AccessibleDescription = "Move the pointer over the target editor during the countdown" };
         readonly Label status = new Label { AutoEllipsis = true };
         readonly Label source = new Label { UseMnemonic = false };
         readonly CheckBox show = new CheckBox { Text = "Show agent cursors", Checked = true };
@@ -35,7 +37,9 @@ namespace SwarmDesktop {
         protected override bool ShowWithoutActivation { get { return true; } }
 
         internal OperatorPanel() {
-            Text = "SwarmOS | Native mode";
+            Text = "SwarmOS   /   Editor access";
+            BackColor = Color.FromArgb(248,249,246);
+            ForeColor = Color.FromArgb(16,29,55);
             Font = new Font("Segoe UI", 10);
             ClientSize = new Size(548, 446);
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -44,11 +48,13 @@ namespace SwarmDesktop {
             var area = Screen.PrimaryScreen.WorkingArea;
             Location = new Point(area.Right - Width - 16, area.Top + 16);
             TopMost = true;
-            Place(new Label { Text = "Hover over a Notepad or scratch editor and press F8.\r\nUse a disposable document. Keep the editor still and unchanged." }, 16, 12, 520, 48);
-            Place(scratchButton,16,64,142,36);
-            Place(arm,166,64,80,36);
-            Place(disarm,254,64,90,36);
-            Place(show,356,64,184,36);
+            Place(new Label { Text = "Choose Pick in 3s, then hover over a scratch or Notepad field.\r\nOr point at the editor and hold F8. Use a disposable document." }, 16, 12, 520, 48);
+            Place(scratchButton,16,64,126,36);
+            Place(pick,148,64,98,36);
+            Place(arm,252,64,69,36);
+            Place(disarm,327,64,78,36);
+            show.Text = "Cursors";
+            Place(show,412,64,120,36);
             Place(status,16,112,516,48);
             Place(source,16,164,516,26);
             Place(preview,16,194,516,132);
@@ -57,6 +63,24 @@ namespace SwarmDesktop {
             var stop = new Button { Text = "STOP  /  Esc", BackColor = Color.Firebrick, ForeColor = Color.White };
             Place(stop,350,338,182,38);
             Place(new Label { Text = "Approval appends the displayed text once. Stop closes the session\r\nand discards the temporary scratch editor." },16,390,516,52);
+            foreach(var button in new[]{scratchButton,pick,arm,disarm,allow,deny,stop}) {
+                button.FlatStyle=FlatStyle.Flat;
+                button.FlatAppearance.BorderColor=Color.FromArgb(184,193,207);
+                if(button!=stop) button.BackColor=Color.White;
+            }
+            foreach(var button in new[]{pick,allow}) {
+                button.BackColor=Color.FromArgb(32,73,220);
+                button.ForeColor=Color.White;
+            }
+            arm.Enabled=allow.Enabled=deny.Enabled=disarm.Enabled=false;
+            pick.Click += delegate {
+                if (armed || busy) return;
+                if (countdown.IsRunning) {
+                    countdown.Reset(); pick.Text="Pick in 3s"; State("Selection canceled."); return;
+                }
+                target=null;countdown.Restart();pick.Text="Cancel";
+                State("Move the pointer over the editor. Selecting in 3 seconds.");
+            };
             stop.Click += delegate { Program.Stop(); };
             FormClosing += delegate { Program.Stop(); };
             scratchButton.Click += async delegate {
@@ -85,6 +109,14 @@ namespace SwarmDesktop {
                     scratch = null;
                     Disarm("Scratch editor closed. Select a target with F8.");
                 }
+                if(countdown.IsRunning) {
+                    long left=3000-countdown.ElapsedMilliseconds;
+                    if(left>0) {status.Text="Hover over the target field. Selecting in "+((left+999)/1000)+" s.";return;}
+                    countdown.Reset();pick.Text="Pick in 3s";SelectEditor();return;
+                }
+                if(!busy && armed && target!=null && !target.Stationary()) {
+                    Disarm("The editor moved or closed. Select it again.");return;
+                }
                 bool key = Program.Pressed(Keys.F8);
                 if (key && !f8 && !armed && !busy) SelectEditor();
                 f8 = key;
@@ -104,7 +136,8 @@ namespace SwarmDesktop {
             status.Text = message;
             arm.Enabled = !busy && !armed && target != null;
             disarm.Enabled = !busy && target != null;
-            scratchButton.Enabled = !busy && !armed && target == null && scratch == null;
+            pick.Enabled = !busy && !armed;
+            scratchButton.Enabled = !busy && !armed && !countdown.IsRunning && target == null && scratch == null;
             allow.Enabled = deny.Enabled = !busy && armed && pending != null;
         }
 
@@ -146,6 +179,7 @@ namespace SwarmDesktop {
         }
 
         void Disarm(string message) {
+            countdown.Reset();pick.Text="Pick in 3s";
             armed = false;
             target = null;
             ClearProposal();
@@ -170,6 +204,7 @@ namespace SwarmDesktop {
 
         void Finish(string outcome,string detail) {
             string id = pending.Id;
+            if(outcome!="applied") overlay.ClearMarkers();
             ClearProposal();
             State(outcome + ". Armed for " + target.Label + ".");
             Program.Reply(id,outcome,detail);
@@ -187,7 +222,7 @@ namespace SwarmDesktop {
                 return;
             }
             busy = false;
-            overlay.Mark(pending,target.Bounds);
+            overlay.Mark(pending,target.Bounds,true);
             Finish("applied","append verified");
         }
 
