@@ -1,161 +1,157 @@
+//go:build !linux || nocgo || !cgo
+
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Eljo Mustafaj <mustafajeljo@gmail.com>
+
 package kernelbridge
 
 import (
-	"crypto/sha256"
+	"crypto/ed25519"
 	"encoding/binary"
 	"encoding/hex"
-	"hash"
-	"maps"
-	"math"
-	"sort"
-	"sync"
+	"encoding/json"
+	"math/big"
+	"slices"
+	"strconv"
 )
 
-type capability struct {
-	principal string
-	operation string
-	resource  string
+func publicKey(seed []byte) ([]byte, error) {
+	private := ed25519.NewKeyFromSeed(seed)
+	defer clear(private)
+	return private.Public().(ed25519.PublicKey), nil
 }
 
-// Immutable bodies let a snapshot share its data with the working map.
-type object struct {
-	body  string
-	label Label
+func receiptMessage(kind ReceiptKind, ts uint64, payload []byte) []byte {
+	const domain = "SwarmOS/receipt/v2"
+	b := make([]byte, 0, len(domain)+17+len(payload))
+	b = append(b, domain...)
+	b = append(b, byte(kind))
+	b = binary.BigEndian.AppendUint64(b, ts)
+	b = binary.BigEndian.AppendUint64(b, uint64(len(payload)))
+	return append(b, payload...)
 }
 
-type mirror struct {
-	policy map[capability]Grant
-	mu     sync.RWMutex
-	live   map[string]object
-	saved  map[string]map[string]object
+func sign(seed []byte, kind ReceiptKind, ts uint64, payload []byte) ([]byte, error) {
+	private := ed25519.NewKeyFromSeed(seed)
+	defer clear(private)
+	return ed25519.Sign(private, receiptMessage(kind, ts, payload)), nil
 }
 
-// New creates a local capability store for the tool gateway in either build.
-// It cannot invoke the jail. Use Open for the versioned kernel interface.
-// An empty policy denies every operation that reads or writes a labeled value.
-func New(grants []Grant) (Kernel, error) {
-	m := &mirror{
-		policy: make(map[capability]Grant, len(grants)),
-		live:   make(map[string]object),
-		saved:  make(map[string]map[string]object),
-	}
-	for _, g := range grants {
-		if !validName(g.Principal) || !validName(g.Operation) || !validName(g.Resource) || rank(g.Clearance) == 0 {
-			return nil, ErrInvalid
-		}
-		k := capability{g.Principal, g.Operation, g.Resource}
-		if _, exists := m.policy[k]; exists {
-			return nil, ErrInvalid
-		}
-		m.policy[k] = g
-	}
-	return m, nil
-}
-
-func (m *mirror) Check(operation, resource string, input Label) error {
-	if !input.Valid() || !validName(operation) || !validName(resource) {
-		return ErrInvalid
-	}
-	g, ok := m.policy[capability{input.Principal, operation, resource}]
-	if !ok || rank(input.Confidentiality) > rank(g.Clearance) || (input.Integrity == Untrusted && !g.AllowUntrusted) {
+func verify(key, payload []byte, r Receipt) error {
+	if !ed25519.Verify(key, receiptMessage(r.Kind, r.TimestampMS, payload), r.Signature) {
 		return ErrDenied
 	}
 	return nil
 }
 
-func (m *mirror) Put(key string, body []byte, input Label) error {
-	if err := m.Check("write", key, input); err != nil {
+func (p *portable) CallSigned(op Operation, request, seed []byte, ts uint64) ([]byte, Receipt, error) {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if p.closed {
+		return nil, Receipt{}, ErrClosed
+	}
+	if err := validateSignedCall(op, seed, ts); err != nil {
+		return nil, Receipt{}, err
+	}
+	// The portable EXEC dispatch always fails closed, without host execution.
+	result, err := p.call(op, request)
+	if err != nil {
+		return nil, Receipt{}, err
+	}
+	kind, payload := ClaimDAG, request
+	switch op {
+	case Snapshot:
+		var snapshot struct{ Root string }
+		if json.Unmarshal(result, &snapshot) != nil {
+			return nil, Receipt{}, ErrInternal
+		}
+		kind = CoWRoot
+		payload, err = hex.DecodeString(snapshot.Root)
+		if err != nil {
+			return nil, Receipt{}, ErrInternal
+		}
+	case Claims:
+	default:
+		return nil, Receipt{}, ErrUnsupported
+	}
+	r, err := Sign(seed, kind, ts, payload)
+	if err != nil {
+		return nil, Receipt{}, err
+	}
+	return result, r, nil
+}
+
+func (p *portable) RestoreVerified(root string, key []byte, r Receipt) error {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if p.closed {
+		return ErrClosed
+	}
+	digest, err := restoreDigest(root, key, r)
+	if err != nil {
 		return err
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if previous, exists := m.live[key]; exists {
-		joined, err := previous.label.Join(input)
-		if err != nil || joined != input {
-			return ErrDenied
+	if err := Verify(key, digest, r); err != nil {
+		return err
+	}
+	return p.data.Restore(root)
+}
+
+type aciState struct {
+	calibration          []float64
+	level, step, gamma   *big.Rat
+	observations, errors uint64
+}
+
+func openACI(calibration []float64, alpha, gamma float64, observations, errors uint64) (*aciState, error) {
+	sorted := slices.Clone(calibration)
+	slices.Sort(sorted)
+	// Preserve decimal rank boundaries through both resume and updates.
+	// Rounding .028 down before multiplying by 2000 loses one rank.
+	a, _ := new(big.Rat).SetString(strconv.FormatFloat(alpha, 'g', -1, 64))
+	g, _ := new(big.Rat).SetString(strconv.FormatFloat(gamma, 'g', -1, 64))
+	step := new(big.Rat).Mul(a, g)
+	level := new(big.Rat).Mul(step, new(big.Rat).SetUint64(observations))
+	level.Add(level, a)
+	level.Sub(level, new(big.Rat).Mul(g, new(big.Rat).SetUint64(errors)))
+	return &aciState{sorted, level, step, g, observations, errors}, nil
+}
+
+func (s *aciState) evaluate(score float64, observe bool) (ACIResult, error) {
+	if observe && s.observations == maxObservations {
+		return ACIResult{}, ErrLimit
+	}
+	var d ACIResult
+	d.LevelBefore, _ = s.level.Float64()
+	n := uint64(len(s.calibration))
+	switch {
+	case s.level.Sign() <= 0:
+		d.Rank = n + 1
+	case s.level.Num().Cmp(s.level.Denom()) >= 0:
+		d.Accepted = true
+	default:
+		tail := new(big.Int).SetUint64(n + 1)
+		tail.Mul(tail, s.level.Num())
+		d.Rank = n + 1 - tail.Quo(tail, s.level.Denom()).Uint64()
+		if d.Rank <= n {
+			threshold := s.calibration[d.Rank-1]
+			d.Threshold = &threshold
+			d.Accepted = score > threshold
 		}
 	}
-	m.live[key] = object{string(body), input}
-	return nil
+	d.LevelAfter = d.LevelBefore
+	if observe {
+		s.observations++
+		s.level.Add(s.level, s.step)
+		if d.Accepted {
+			s.errors++
+			s.level.Sub(s.level, s.gamma)
+		}
+		d.LevelAfter, _ = s.level.Float64()
+	}
+	d.Observations = s.observations
+	d.Errors = s.errors
+	return d, nil
 }
 
-func (m *mirror) Get(key, principal string) ([]byte, Label, error) {
-	if !validName(key) || !validName(principal) {
-		return nil, Label{}, ErrInvalid
-	}
-	if _, ok := m.policy[capability{principal, "read", key}]; !ok {
-		return nil, Label{}, ErrDenied
-	}
-	m.mu.RLock()
-	v, ok := m.live[key]
-	m.mu.RUnlock()
-	if !ok {
-		return nil, Label{}, ErrMissing
-	}
-	if principal != v.label.Principal || m.Check("read", key, v.label) != nil {
-		return nil, Label{}, ErrDenied
-	}
-	return []byte(v.body), v.label, nil
-}
-
-func writeField(h hash.Hash, field string) {
-	var size [8]byte
-	binary.BigEndian.PutUint64(size[:], uint64(len(field)))
-	h.Write(size[:])
-	h.Write([]byte(field))
-}
-
-// Snapshot hashes length-prefixed fields in key order. Labels participate in
-// the digest so replay cannot silently replace the provenance of a value.
-func (m *mirror) Snapshot() (string, error) {
-	m.mu.RLock()
-	view := maps.Clone(m.live)
-	m.mu.RUnlock()
-	keys := make([]string, 0, len(view))
-	for key := range view {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	h := sha256.New()
-	writeField(h, "swarmos/workspace/v1")
-	for _, key := range keys {
-		v := view[key]
-		writeField(h, key)
-		writeField(h, v.label.Principal)
-		writeField(h, string(v.label.Integrity))
-		writeField(h, string(v.label.Confidentiality))
-		writeField(h, v.body)
-	}
-	id := hex.EncodeToString(h.Sum(nil))
-	m.mu.Lock()
-	m.saved[id] = view
-	m.mu.Unlock()
-	return id, nil
-}
-
-func (m *mirror) Restore(id string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	view, exists := m.saved[id]
-	if !exists {
-		return ErrMissing
-	}
-	m.live = maps.Clone(view)
-	return nil
-}
-
-// Gate consumes a calibrated strict threshold. A threshold above one
-// represents abstention on all inputs when calibration data is insufficient.
-func (m *mirror) Gate(confidence, threshold float64, conflict bool) (Verdict, error) {
-	if math.IsNaN(confidence) || confidence < 0 || confidence > 1 ||
-		math.IsNaN(threshold) || math.IsInf(threshold, 0) || threshold < 0 {
-		return Abstain, ErrInvalid
-	}
-	if conflict {
-		return Contested, nil
-	}
-	if confidence <= threshold {
-		return Abstain, nil
-	}
-	return Verified, nil
-}
+func (s *aciState) close() {}

@@ -9,6 +9,19 @@ import (
 	"testing"
 )
 
+func TestPortableSignedExecutionFailsClosed(t *testing.T) {
+	h, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	request := []byte(`{"argv":["/usr/bin/true"],"timeout_ms":5000}`)
+	raw, r, err := h.CallSigned(Exec, request, make([]byte, 32), receiptTS)
+	if err != ErrUnsupported || raw != nil || r.Signature != nil {
+		t.Fatal(r, err)
+	}
+}
+
 func testMirror(t *testing.T) Kernel {
 	t.Helper()
 	var grants []Grant

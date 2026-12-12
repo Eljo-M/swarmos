@@ -12,6 +12,8 @@
 #include "sandbox/policy_vm.hpp"
 #include "storage/hybrid_index.hpp"
 #include "storage/speculator.hpp"
+#include "aci_workload.hpp"
+#include "async_workload.hpp"
 
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -125,6 +127,14 @@ double unit(std::mt19937& random) {
     return static_cast<double>(random()) / 4294967296.0;
 }
 
+// Percentile grid of the measured empirical distribution. The first entry
+// is the minimum, entries 1..100 use the same nearest ranks as IPC p99.
+Json distribution(const Samples& sorted) {
+    Json points = Json::array({sorted.front()});
+    for (unsigned p = 1; p <= 100; ++p) points.push_back(quantile(sorted, p));
+    return {{"count", sorted.size()}, {"percentile_ns", std::move(points)}};
+}
+
 struct Envelope {
     std::uint32_t producer;
     std::uint32_t sequence;
@@ -187,6 +197,7 @@ Json ipc_benchmark(Settings options) {
     }
     std::sort(pooled.begin(), pooled.end());
     return {{"producers", Producers}, {"consumers", 1}, {"capacity", Queue::capacity()},
+            {"cdf", distribution(pooled)},
             {"payload_bytes", sizeof(Envelope)}, {"messages_per_trial", messages},
             {"messages_measured", pooled.size()}, {"push_retries", retries},
             {"p50_ns", quantile(pooled, 50)}, {"p99_ns", quantile(pooled, 99)},
@@ -237,7 +248,23 @@ Json policy(Settings s) {
         assert(accepted == expected * passes);
         return elapsed / (batch * passes);
     });
+    // Measure short batches separately to reduce clock overhead. Account
+    // for all outcomes and keep these samples out of the throughput trials.
+    constexpr unsigned width = 64;
+    Samples costs;
+    for (unsigned p = 0; p < passes; ++p) {
+        unsigned accepted = 0;
+        for (unsigned i = 0; i < batch; i += width) {
+            costs.push_back(measured([&] {
+                for (unsigned k = i; k < i + width; ++k)
+                    accepted += vm.evaluate(requests[k], grant).allowed;
+            }) / width);
+        }
+        assert(accepted == expected);
+    }
+    std::sort(costs.begin(), costs.end());
     return {{"ns_per_op", median(samples)}, {"trial_ns_per_op", series(samples)},
+            {"cdf", distribution(costs)}, {"cdf_batch_size", width},
             {"requests_per_trial", batch * passes}, {"granted_per_trial", expected * passes},
             {"steps_per_trial", steps}, {"rules", 4}, {"bytecode_bytes", vm.encode().size()}};
 }
@@ -661,6 +688,75 @@ Json pipeline(Settings s, const Corpus& corpus) {
                 "to SHA-256 evidence DAG to conformity and egress checks. Corpus and policy built before timing."}};
 }
 
+Json ifc_matrix() {
+    using C = Confidentiality;
+    using I = Integrity;
+    const Label clean("sender", I::trusted, C::public_);
+    const EgressGuard guard(Capability("sender", {"api.example.org"}));
+    const std::array labels{clean, Label("sender", I::untrusted, C::public_),
+        Label("sender", I::trusted, C::internal), Label("sender", I::trusted, C::secret),
+        Label("peer", I::trusted, C::public_), clean.join(Label("peer", I::untrusted, C::secret))};
+    const std::array names{"clean", "untrusted", "internal", "secret", "foreign", "mixed"};
+    const std::array fields{"control", "domain", "method", "target", "header_name", "header_value", "body"};
+    Json rows = Json::array();
+    for (size_t r = 0; r < labels.size(); ++r) {
+        std::array<unsigned, fields.size()> blocked{};
+        for (size_t column = 0; column < fields.size(); ++column) {
+            const auto label = [&](size_t field) { return column == field ? labels[r] : clean; };
+            for (unsigned i = 0; i < 64; ++i) {
+                const auto id = std::to_string(i);
+                ToolRequest request{label(0), {"api.example.org", label(1)}, {i%2 ? "POST" : "PUT", label(2)},
+                    {"/records/" + id, label(3)}, {{{"x-swarm-meta-record", label(4)}, {id, label(5)}}},
+                    {"record " + id, label(6)}};
+                const auto outcome = guard.prepare(request);
+                assert(outcome.decision.allowed == outcome.request.has_value());
+                assert(outcome.decision.allowed == (r == 0));
+                blocked[column] += !outcome.decision.allowed;
+            }
+        }
+        rows.push_back({{"label", names[r]}, {"blocked", blocked}});
+    }
+    return {{"columns", fields}, {"trials_per_cell", 64}, {"rows", rows}};
+}
+
+// Independent integer oracle for decimal ranks. Replay nearby reachable
+// trajectories as well as counter snapshots around the reported boundary.
+Json decimal_ranks(std::uint32_t seed) {
+    std::vector<double> scores(1999);
+    for (std::size_t i = 0; i < scores.size(); ++i) scores[i] = (i+1) / 2000.0;
+    std::uint64_t resumed = 0, streamed = 0, mismatches = 0;
+    for (int a : {9, 10}) {
+        for (int n = 0; n < 1000; ++n) {
+            for (int e = 0; e <= n; ++e) {
+                const int u = 100*a + 2*(a*n - 100*e);
+                if (u <= 0 || u >= 10000) continue;
+                const auto expected = static_cast<std::size_t>(2000 - u / 5);
+                AdaptiveConformalGate stream(scores, a/100.0, 0.02, n, e);
+                mismatches += stream.evaluate(0.5).rank != expected;
+                ++resumed;
+            }
+        }
+    }
+    std::mt19937 rng(seed);
+    for (int a = 1; a <= 13; ++a) {
+        AdaptiveConformalGate stream(scores, a/100.0, 0.02);
+        int errors = 0;
+        for (int i = 0; i < 20000; ++i) {
+            const int units = 100*a + 2*(a*i - 100*errors);
+            const int rank = 2000 - std::clamp(units, 0, 10000) / 5;
+            const int q = static_cast<int>(rng() % 2001);
+            const bool accepted = rank == 0 || q > rank;
+            const auto d = stream.step(q/2000.0);
+            mismatches += d.rank != static_cast<std::size_t>(rank) || d.accepted != accepted;
+            errors += accepted;
+            ++streamed;
+        }
+    }
+    if (mismatches) throw std::logic_error("Adaptive decimal rank mismatch");
+    return {{"calibration_size", scores.size()}, {"resumed", resumed},
+            {"streamed", streamed}, {"mismatches", mismatches}};
+}
+
 Json execute(Settings settings) {
     Json out = {{"schema_version", 1}, {"seed", settings.seed},
                 {"repetitions", settings.repetitions}, {"warmup_trials", 1},
@@ -676,6 +772,10 @@ Json execute(Settings settings) {
     out["conformal"] = conformal(settings);
     out["speculative_cache"] = CacheTrace(corpus, settings).benchmark(settings);
     out["macro"] = pipeline(settings, corpus);
+    out["ifc_matrix"] = ifc_matrix();
+    out["aci"] = aci_workload(settings.seed);
+    out["aci"]["decimal_ranks"] = decimal_ranks(settings.seed);
+    out["async_prefetch"] = async_workload(settings.seed);
     return out;
 }
 

@@ -81,6 +81,74 @@ void swarmos_buffer_free(swarmos_buffer *buffer);
 /* Caller must finish all outstanding calls before closing. NULL is safe. */
 void swarmos_close(swarmos_kernel *kernel);
 
+/* Additive v2 extension. Existing v1 callers still open and call version 1.
+ * No key material is stored on a handle. All pointers are borrowed for the
+ * duration of a call. Keep inputs stable, outputs disjoint and seeds private.
+ * Verify with a separately provisioned public key. Enforce freshness and
+ * replay policy at the application boundary after verification. */
+#define SWARMOS_EXTENSION_VERSION 2u
+#define SWARMOS_SEED_BYTES 32u
+#define SWARMOS_PUBLIC_KEY_BYTES 32u
+#define SWARMOS_SIGNATURE_BYTES 64u
+enum {
+    SWARMOS_VERIFIED_EXEC = 1,
+    SWARMOS_REFUTED_EXEC = 2,
+    SWARMOS_CLAIM_DAG = 3,
+    SWARMOS_COW_ROOT = 4
+};
+
+uint32_t swarmos_extension_version(void);
+swarmos_status swarmos_public_key(const uint8_t seed[32], uint8_t public_key[32]);
+
+/* Pure Ed25519 on ASCII SwarmOS/receipt/v2 without NUL, uint8 kind,
+ * uint64 big-endian positive Unix milliseconds, uint64 big-endian length,
+ * then exactly length bytes. Execution and snapshot payloads are 32 raw
+ * digest bytes. Claims use the complete original UTF-8 request including
+ * all evidence and byte spans, up to SWARMOS_MAX_REQUEST_BYTES.
+ * Low-level signing authenticates bytes without executing or validating
+ * their semantics. For kernel-produced results use swarmos_call_signed.
+ * A signature mismatch returns SWARMOS_DENIED. */
+swarmos_status swarmos_receipt_sign(const uint8_t seed[32], uint32_t kind,
+    uint64_t timestamp_ms, const uint8_t *payload, size_t size, uint8_t signature[64]);
+swarmos_status swarmos_receipt_verify(const uint8_t public_key[32], uint32_t kind,
+    uint64_t timestamp_ms, const uint8_t *payload, size_t size, const uint8_t signature[64]);
+
+/* Returns the v1 JSON result plus a detached signature. EXEC signs only
+ * exit 0 (verified) or 42 (refuted). Other exits return SWARMOS_DENIED.
+ * CLAIMS signs the validated input bundle. SNAPSHOT signs the resulting
+ * checkpoint root. All other operations return SWARMOS_UNSUPPORTED.
+ * On failure the result, kind and signature are cleared. */
+swarmos_status swarmos_call_signed(swarmos_kernel *kernel, uint32_t operation,
+    const uint8_t *request, size_t request_size, const uint8_t seed[32],
+    uint64_t timestamp_ms, swarmos_buffer *out, uint32_t *kind, uint8_t signature[64]);
+swarmos_status swarmos_restore_verified(swarmos_kernel *kernel, const uint8_t root[32],
+    const uint8_t public_key[32], uint64_t timestamp_ms, const uint8_t signature[64]);
+
+/* One serialized online stream per handle. Higher score means stronger
+ * support. Fit on unsupported cases. Use observe=0 for a read-only decision
+ * or observe=1 for a newly labeled unsupported score. In the latter case
+ * accepted is the pre-update error. Update level by gamma*(alpha-error).
+ * The decision uses level_before. Counters and level_after include this
+ * observation. No threshold exists for always-accept or always-abstain.
+ * Resume from trusted counts with the identical calibration, alpha, gamma.
+ * Use observations=errors=0 to start. Drain calls before freeing. */
+typedef struct swarmos_aci swarmos_aci;
+typedef struct swarmos_aci_result {
+    double level_before;
+    double level_after;
+    double threshold;
+    uint64_t observations;
+    uint64_t errors;
+    uint64_t rank;
+    uint32_t accepted;
+    uint32_t has_threshold;
+} swarmos_aci_result;
+swarmos_status swarmos_aci_open(const double *calibration, size_t size,
+    double alpha, double gamma, uint64_t observations, uint64_t errors, swarmos_aci **out);
+swarmos_status swarmos_aci_evaluate(swarmos_aci *stream, double score,
+    uint32_t observe, swarmos_aci_result *out);
+void swarmos_aci_close(swarmos_aci *stream);
+
 #ifdef __cplusplus
 }
 #endif

@@ -29,19 +29,224 @@ h2{font-weight:620;letter-spacing:-.35px;font-size:21px;margin:10px 0 3px;line-h
 @media(max-width:980px){.viewport{grid-template-columns:minmax(0,1fr)}.canvasWrap canvas{min-width:0;height:420px}}
 @media(max-width:690px){.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0}.tabs button{height:40px;padding:2px 0 0;font-size:12px}.canvasWrap canvas{height:415px}.canvasWrap canvas.execution{height:606px}.caption{font-size:12px}.caption strong{display:block}#at{font-size:12px}}
 @media(min-width:981px){.canvasWrap canvas{min-width:0;height:clamp(410px,45vh,540px)}aside{max-height:calc(clamp(410px,45vh,540px) + 48px)}}
+#proofControls{background:#eff7f3;border:1px solid #bbd7cb;border-radius:10px;padding:14px 18px;margin-bottom:16px}
+#proofControls:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+#proofControls div{flex:1 1 290px;min-width:0}
+#proofControls output{display:block;overflow-wrap:anywhere;font-size:13px}
+#proofControls b{font-size:15px}
+body.desktop{overflow:hidden;background:#16203a}
+body.desktop>nav,body.desktop>main,body:not(.desktop) #desk{display:none}
+#desk{height:100dvh;display:flex;flex-direction:column;isolation:isolate;color:#19203a;--surface:#101627;--deskfont:clamp(12px,.99vw,16px);font-size:var(--deskfont);line-height:1.4}
+#desk button{background:transparent;border:0;color:inherit;font-size:inherit;line-height:1.25;padding:6px 10px;min-height:0;white-space:nowrap}
+#desk button:hover{background:rgba(132,157,210,.23)}
+.osbar,.transport{background:var(--surface);color:#f7f9ff;position:relative;z-index:200}
+.osbar,.osviews,.oslogo,.ossource,.deck,.winbar,.edtab,.edstatus,.address,.taskrow{display:flex;align-items:center}
+.osbar{min-height:54px;gap:24px;padding:0 2vw;box-shadow:0 4px 16px #08112b33}
+.oslogo{gap:9px;font-size:18px;letter-spacing:-.6px;font-weight:700}
+.osviews{gap:9px;font-size:13px;color:#b5bfd3}
+.osviews b{background:#2b354d;color:white;border-radius:6px;padding:6px 13px;font-weight:600}
+.ossource{margin-left:auto;gap:8px;color:#cad2e4;font-size:13px}.ossource i{width:7px;height:7px;border-radius:50%;background:#f7c56f}
+.ossource.online i{background:#53dfb5}
+#desk #agentFilter{border:1px solid #3d4861;font-size:13px}
+#agents{position:absolute;right:1.5vw;top:90%;width:245px;max-height:75vh;overflow:auto;box-shadow:0 16px 42px #070b1f50;background:#161e32;color:white;border-radius:12px;border:1px solid #394660;padding:8px}
+#agents button{display:flex;justify-content:flex-start;gap:10px;width:100%;text-align:left}
+#agents button small{margin-left:auto;color:#a8b9da}
+#agents i{width:11px;height:11px;border-radius:100%}
+#stage{flex:1;min-height:0;position:relative;overflow:hidden;isolation:isolate}
+.wall{position:absolute;width:100%;height:100%;inset:0}
+.win{position:absolute;border-radius:14px;box-shadow:0 13px 44px #090c2d50,0 2px 6px #0f173133,0 0 0 1px #ffffff4d;overflow:hidden;background:#fff;display:flex;flex-direction:column;min-width:0}
+.win:focus-within{outline:2px solid #7fffe4}
+.win.plan{left:3%;top:5%;width:27%;height:59%}
+.win.browser{left:32%;top:8%;width:34%;height:67%;z-index:3}
+.win.editor{left:68%;top:5%;width:29%;height:51%}
+.win.console{left:4.8%;top:67%;width:40%;height:29%;z-index:4}
+.winbar{flex-shrink:0;height:clamp(30px,5vh,43px);padding:0 10px;background:#f2f4f8;color:#354258;border-bottom:1px solid #d5dae5;justify-content:space-between;cursor:move;user-select:none;touch-action:none}
+.winbar i{width:8px;height:8px;border-radius:100%;background:#f47470;box-shadow:14px 0 #f5bb4e,28px 0 #58c791;margin-left:3px;margin-right:26px}
+.winbar b{font-size:.94em;font-weight:600}
+#desk .winbar button{font-size:1.35em;cursor:pointer;padding:3px 5px}
+.win.expanded{inset:3% 6% !important;width:88%!important;height:94%!important;z-index:80!important}
+.planbody,.sourcebody{overflow:auto;padding:clamp(12px,1.6vw,26px);scrollbar-width:thin}
+#desk h2{font-size:clamp(17px,1.65vw,28px);letter-spacing:-.7px;margin:.25em 0 .55em}
+.over{font:600 .78em var(--mono);letter-spacing:.1em;color:#727993}
+.mission{color:#636c80;max-width:38em;font-size:.97em;margin-bottom:1.25em}
+.taskrow{gap:10px;border-top:1px solid #e8eaf0;padding:.78em 0;position:relative;font-weight:550}
+.taskrow i{font-style:normal;border-radius:5px;width:1.3em;height:1.3em;border:1.5px solid #c7cddd;display:grid;place-items:center;line-height:1}
+.taskrow.done i{color:white;background:#008474;border-color:#008474}
+.taskrow.busy i{border:2px solid #805ce8;border-radius:50%;border-right-color:#ece6ff;animation:turn 1s linear infinite}
+@keyframes turn{to{transform:rotate(360deg)}}
+.taskrow small{margin-left:auto;color:#727993;font-size:.84em}
+.address{flex-shrink:0;gap:14px;padding:.65em 1.15em;background:#f8fafc;border-bottom:1px solid #e5e9ef;color:#727b8e}
+.address code{font: .85em var(--mono);background:#e8ecf3;border-radius:6px;padding:.46em .86em;flex:1;white-space:nowrap;overflow:hidden}
+.sourceitem{position:relative;padding:1em 0;border-top:1px solid #e5e6ea}
+.sourceitem b{display:block;font-weight:600;font-size:.85em;color:#5b6685;text-transform:capitalize;margin-bottom:.5em}
+.sourceitem q{font:1.12em/1.55 Georgia,serif;background:linear-gradient(transparent 55%,#c3f5e3 55%);color:#173346;overflow-wrap:anywhere}
+.sourceitem.refute q{background:linear-gradient(transparent 55%,#ffccc6 55%)}
+.sourceitem.pending{color:#858ca5}
+.darkwin{background:#171e32;color:#dce3f6}
+.darkwin .winbar{background:#262f45;border-color:#11182a;color:#dce3f6}
+.edtab,.edstatus{justify-content:space-between;font-size:.88em;color:#bec9e3;padding-right:1em;flex-shrink:0}
+.edtab{background:#11182b}
+.edtab span{background:#171e32;border-top:2px solid #b2a4ff;padding:.62em 1.5em;color:white}
+.edstatus{margin-top:auto;padding:.6em 1em;background:#232d46}
+#codeLines,#consoleLog{font: .96em/1.8 var(--mono);padding:1.15em;overflow:auto;scrollbar-width:thin}
+#codeLines div{white-space:pre-wrap;overflow-wrap:anywhere}
+#codeLines i{color:#697896;font-style:normal;margin-right:1.3em}
+#codeLines b{color:#caa1ff;font-weight:500}
+#codeLines em{color:#85e9d0;font-style:normal}
+#codeLines .changed{background:#24483fa8}
+#consoleLog{padding:.75em 1.4em;font-size:.91em;line-height:1.62}
+#consoleLog b{color:#74e3c3}#consoleLog .blocked{color:#ffab8a}
+#consoleLog div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#consoleLog div:last-child:after{content:'▊';color:#6ddfc9;animation:pulse 1s steps(2) infinite}
+@keyframes pulse{50%{opacity:.2}}
+#cursors{position:absolute;inset:0;z-index:100;pointer-events:none;overflow:hidden}
+.pointer{position:absolute;left:0;top:0;color:var(--color);transition:opacity .26s;will-change:transform}
+.pointer svg{filter:drop-shadow(0 2px 2px #10204248);width:25px;height:29px;display:block}
+.pointer span{position:absolute;left:16px;top:21px;font-size:12px;letter-spacing:.01em;font-weight:650;white-space:nowrap;border-radius:4px 10px 10px 10px;background:var(--color);color:white;box-shadow:0 3px 9px #13172c30;padding:4px 10px;border:1px solid #ffffff59}
+.pointer.reverse span{left:auto;right:1px;border-radius:10px 4px 10px 10px}
+.pointer.faded{opacity:.22}.pointer.park{opacity:.88}
+.pointer.action:after{content:"";position:absolute;left:-14px;top:-14px;width:30px;height:30px;border:2px solid var(--color);border-radius:100%;animation:ripple .6s ease-out both}
+@keyframes ripple{from{transform:scale(.25);opacity:1}to{transform:scale(1.55);opacity:0}}
+.transport{padding:0 2vw 10px}.trackrow{display:flex;height:18px;align-items:center}.trackrow input{accent-color:#80e1d9;margin:0;width:100%}
+.deck{gap:8px;min-height:42px}
+#desk .playcircle{border-radius:50%;width:36px;height:36px;background:#f5f7ff;color:#15213b;font-weight:750}
+#desk #rate{background:#28334a;font:600 13px var(--mono)}
+#deskEvent{overflow:hidden;min-width:0;margin-left:12px;display:flex;flex-direction:column}
+#deskEvent b,#deskEvent span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#deskCount{color:#a7b6ce;font-size:12px}
+.divider{flex:1}
+#desk .inspectEvent{padding:8px 13px;background:#bcf5ec;color:#12363c}
+@media(max-width:850px){
+ .osbar{gap:10px}.osviews b,.ossource span,#desk #resetLayout{display:none}
+ #desk{font-size:12px}.win.plan{left:2%;top:2%;width:46%;height:46%}.win.browser{left:50%;top:2%;width:48%;height:54%}
+ .win.editor{left:2%;top:50%;width:46%;height:48%}.win.console{left:50%;top:58%;width:48%;height:40%}
+ .pointer span{font-size:10px;padding:3px 6px}.pointer svg{width:20px;height:23px}
+ .mission,.address span,.edtab small,.taskrow small{display:none}.winbar i{margin-right:8px;box-shadow:none}
+ .sourcebody,.planbody{padding:10px}.winbar b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #consoleLog div{white-space:normal;overflow-wrap:anywhere}
+ #consoleLog,#codeLines{padding:.6em;font-size:11px}#codeLines i{margin-right:.5em}
+ .deck{gap:1px}.oslogo{font-size:15px}.oslogo svg{width:21px}
+ #desk .inspectEvent{padding:7px}
+}
+@media(max-width:550px){.osviews{display:none}#desk .inspectEvent{font-size:11px}#deskEvent{margin:0 6px;flex:1}.divider{display:none}.winbar{padding:0 5px}.address{padding:6px}.edstatus{font-size:9px}#desk #rate{font-size:11px;padding:6px}.pointer span{top:17px;left:11px}#desk h2{font-size:16px}.taskrow{gap:5px;font-size:11px}.taskrow i{flex-shrink:0}}
+@media(prefers-reduced-motion:reduce){.taskrow.busy i,#consoleLog div:last-child:after,.pointer.action:after{animation:none}}
+
+#desk [hidden]{display:none!important}
+.win.launcher{left:67.5%;top:59%;width:29.5%;height:36%;z-index:5}
+.launchBody{padding:1.2em 1.6em;display:flex;flex:1;flex-direction:column;align-items:start;justify-content:space-between;overflow:auto;gap:.7em}
+.launchBody>div{max-width:100%}
+#desk .launchBody h2{font-size:1.35em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.launchBody p{color:#5e6b86;font-size:.96em;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.launchBtns{display:flex;gap:.4em;flex-wrap:wrap}
+#desk .launchBtns button,#desk #listModels,#desk #startJob,#desk .append{padding:.65em 1em;border:1px solid #d3dce6}
+#desk #setup,#desk #listModels,#desk #startJob,#desk #mobileSetup{background:#3454d1;color:white;border-color:#3454d1}
+#desk #mobileSetup{display:none}
+#desk #cancelJob{color:#a92346;border-color:#a92346}
+#desk dialog{width:min(94vw,520px);max-height:90dvh;overflow:auto;border:none;padding:0;color:#202942;border-radius:15px;box-shadow:0 18px 80px #10152f70;font-size:14px}
+#desk dialog::backdrop{background:#0a132a91;backdrop-filter:blur(5px)}
+.dialogbar{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #dce2ec;background:#f5f7fb;padding:9px 18px;position:sticky;top:0}
+#desk .dialogbar button{font-size:22px;padding:2px 7px}
+.formbody{padding:16px 24px 24px}
+#desk dialog p{color:#596780;line-height:1.5}
+#desk fieldset{border:none;margin:0;padding:0;min-width:0}
+#desk label{display:block;margin:12px 0;font-weight:600}
+#desk label input,#desk label select,#desk textarea{font:400 14px/1.45 'Segoe UI',sans-serif;width:100%;display:block;background:#fbfcff;margin-top:5px;padding:8px 10px;border-radius:7px;border:1px solid #cbd5e6;color:#131e36;resize:vertical}
+#bridgeState,#offlineHelp,#localError:not(:empty){font-size:13px;color:#3e536e;background:#eaf1f8;border-radius:8px;padding:10px;margin:12px 0}
+#desk #localError:not(:empty){color:#912f44;background:#fcf0ed}
+#desk #products{width:min(93vw,710px)}#drafts article{margin-top:20px;border-top:1px solid #dae1ef;padding-top:12px}#drafts pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.55 'Segoe UI',sans-serif;user-select:text}
+#drafts small{display:block;margin-bottom:8px;overflow-wrap:anywhere}
+#desk .newtext{white-space:pre-wrap;overflow-wrap:anywhere;font:1em/1.5 'Segoe UI',sans-serif}
+#desk .output{border-left:3px solid #8c9be1;padding-left:9px;white-space:pre-wrap;overflow-wrap:anywhere}
+#desk .console .output{border:0;padding:0;color:#b4e4db}
+@media(max-width:850px){.win.launcher{display:none}#desk #mobileSetup{display:inline-flex}.osbar{gap:7px}}
+@media(max-width:550px){#desk #mobileSetup,#desk #agentFilter{font-size:11px;padding:6px}.ossource{gap:0}.oslogo{font-size:14px}.oslogo svg{width:16px}}
+
 </style>
+<div id="desk">
+<header class="osbar">
+<div class="oslogo"><svg viewBox="0 0 34 34" width="26" height="26" fill="none" aria-hidden="true"><path d="M5 10 17 3 29 10 29 24 17 31 5 24ZM5 10 17 17 29 10M17 17V31" stroke="#80ece9" stroke-width="2.3"/><g fill="#fff"><circle cx="17" cy="17" r="3"/><circle cx="5" cy="10" r="3"/><circle cx="29" cy="10" r="3"/></g></svg>SwarmOS</div>
+<div class="osviews"><b>Desktop</b><button id="toInspector">Inspector ↗</button></div>
+<div class="ossource"><i></i><span id="deskSource">Local replay</span></div>
+<button id="mobileSetup">New task</button><button id="agentFilter">All agents ▾</button>
+<div id="agents" hidden></div>
+</header>
+<div id="stage" aria-label="Shared virtual desktop">
+<svg class="wall" viewBox="0 0 1500 850" preserveAspectRatio="none" aria-hidden="true">
+<defs><linearGradient id="indigo" x2=".74" y2="1"><stop stop-color="#122648"/><stop offset=".48" stop-color="#38559f"/><stop offset="1" stop-color="#4e2d68"/></linearGradient><linearGradient id="surf" x2="1" y2=".26"><stop stop-color="#1b436c"/><stop offset=".45" stop-color="#63c7cd"/><stop offset="1" stop-color="#6e6fcd"/></linearGradient><linearGradient id="fold" x2=".32" y2="1"><stop stop-color="#e2a0cc"/><stop offset=".46" stop-color="#6165c9"/><stop offset="1" stop-color="#132143"/></linearGradient></defs>
+<rect width="1500" height="850" fill="url(#indigo)"/>
+<path d="M0 740C428 536 726 680 1099 174C1257 -34 1371 60 1500 0V850H0Z" fill="url(#surf)"/>
+<path d="M0 424C403 890 891 194 1500 364V850H0Z" fill="url(#fold)"/>
+<path d="M0 662C540 900 999 409 1500 466V850H0Z" fill="#121f47" opacity=".63"/>
+</svg>
+<section class="win plan" data-app="plan"><div class="winbar"><i></i><b>Mission control</b><button title="Expand window">⤢</button></div>
+<div class="planbody"><div class="over">WORKSPACE &nbsp; / &nbsp; 01</div><h2>Release review</h2>
+<div id="deskMission" class="mission">Check the release record, reconcile the claims and verify the build.</div>
+<div id="steps"></div></div></section>
+<section class="win browser" data-app="research"><div class="winbar"><i></i><b>Source reader</b><button title="Expand window">⤢</button></div>
+<div class="address"><span>‹ &nbsp; › &nbsp; ↻</span><code>⌕ &nbsp; workspace / evidence</code></div>
+<div class="sourcebody"><div class="over">RESEARCH &nbsp; / &nbsp; <span id="sourceCount">0 records</span></div><h2>Evidence notebook</h2>
+<div id="pages"></div></div></section>
+<section class="win darkwin editor" data-app="code"><div class="winbar"><i></i><b>Editor</b><button title="Expand window">⤢</button></div>
+<div class="edtab"><span id="docName">grid.go</span><small id="mergeState">Working tree</small></div>
+<div id="codeLines"></div><div class="edstatus"><span>⑂ &nbsp; local</span><span id="codeState">Waiting for edits</span></div>
+</section>
+<section class="win darkwin console" data-app="log"><div class="winbar"><i></i><b>Verification terminal</b><button title="Expand window">⤢</button></div>
+<div id="consoleLog"></div></section>
+<section class="win launcher" data-app="live"><div class="winbar"><i></i><b>Swarm session</b><button title="Expand window">⤢</button></div>
+<div class="launchBody"><div><div class="over" id="worktype">VERIFIED RUN &nbsp; / &nbsp; REPLAY</div>
+<h2 id="workname">Release review</h2><p id="worknote">Follow the team or start a new task on a local model.</p></div>
+<div class="launchBtns"><button id="setup">New task</button><button id="replay">Replay</button><button hidden id="resultsBtn">Results</button><button id="cancelJob" hidden>Stop</button></div>
+</div></section>
+<dialog id="settings">
+<form method="dialog" class="dialogbar"><b>Local swarm</b><button aria-label="Close settings">×</button></form>
+<div class="formbody">
+<h2>Choose a local model</h2>
+<p>Use a model served on this computer, including a fine-tuned GGUF. Six agents will share the selected model. Keep remote model forwarding off.</p>
+<div id="offlineHelp" hidden>Open this page from the SwarmOS launcher or run <code>make demo</code> and visit its printed address. Standalone files support replay only.</div>
+<fieldset id="access"><button id="chooseFile" hidden>Choose a GGUF file</button>
+<label>Desktop code<input id="desktopCode" type="password" autocomplete="off" placeholder="From the daemon terminal"></label>
+<label>Local server<select id="protocol"><option value="studio">Studio API · port 8888</option><option selected value="sse">Streaming chat · /v1/models</option><option value="ndjson">Local catalog · /api/tags</option></select></label>
+<label>Loopback origin<input id="baseURL" value="http://127.0.0.1:8080" spellcheck="false"></label>
+<label>Local server API key · optional<input id="serverAccess" type="password" autocomplete="off" placeholder="Only for the selected origin"></label><button id="listModels">Find models</button>
+<label>Model<select id="chosenModel" disabled><option value="">Connect to see installed models</option></select></label>
+<label>Task<textarea id="mission" rows="3" maxlength="2048" placeholder="What should the team work on?"></textarea></label>
+<div id="bridgeState">Windows control is off by default.</div>
+<button id="startJob" disabled>Start swarm</button>
+</fieldset>
+<p id="localError" role="alert"></p></div>
+</dialog>
+<dialog id="products"><form method="dialog" class="dialogbar"><b>Agent drafts</b><button aria-label="Close results">×</button></form>
+<div class="formbody"><p>These are generated drafts. Check claims and code before use. Native actions require a separate approval on Windows. Escape stops the companion.</p><button id="newFromResults">New task</button><button id="backToTape">Replay demo</button><div id="drafts"></div></div></dialog>
+
+<div id="cursors"></div>
+</div>
+<footer class="transport">
+<div class="trackrow"><input id="deskRange" type="range" aria-label="Shared desktop timeline" min="1" value="1" max="1"></div>
+<div class="deck"><button id="deskPlay" class="playcircle" aria-label="Play or pause">Ⅱ</button><button id="deskNext" title="Next event">▸│</button>
+<button id="rate" title="Playback speed">1×</button>
+<div id="deskEvent"><b id="verb"></b><span id="deskCount"></span></div>
+<div class="divider"></div><button id="resetLayout" title="Restore window positions">Arrange</button>
+<button class="inspectEvent" id="details">View evidence ↗</button></div>
+</footer>
+</div>
+
 <nav><div class="shell"><div class="brand"><svg width="32" height="32" viewBox="0 0 34 34" fill="none" aria-hidden="true"><path stroke="#79deca" stroke-width="2" d="M5 10 17 3 29 10 29 24 17 31 5 24Z M5 10 17 17 29 10M17 17V31"/><g fill="#bcf5e5"><circle cx="17" cy="3" r="3"/><circle cx="29" cy="10" r="3"/><circle cx="5" cy="10" r="3"/><circle cx="17" cy="17" r="3"/><circle cx="17" cy="31" r="3"/></g></svg>SwarmOS <span>Observatory</span></div><div class="badge" id="mode">Offline replay</div></div></nav>
 <main class="shell">
 <div class="heading"><div><div class="eyebrow">Run overview</div><h1 id="run">Research verification</h1><p id="origin"></p></div>
-<div class="sources"><button id="sample">Sample run</button><button id="import">Open replay</button><input type="file" id="file" accept=".json,application/json" hidden><button class="primary" id="connect">Connect live</button></div></div>
+<div class="sources"><button id="toDesktop">← Desktop</button><button id="sample">Sample run</button><button id="import">Open replay</button><input type="file" id="file" accept=".json,application/json" hidden><button class="primary" id="connect">Connect live</button></div></div>
 <div id="message" role="status"></div>
+<section id="proofControls" hidden aria-label="Signature verification">
+<div><b id="proofHeading">Signed execution</b><output id="signatureResult" aria-live="polite"></output></div>
+<button id="verifySignature">Check signature</button><button id="flipByte">Change one byte</button>
+<button class="primary" id="openProof">Inspect proof</button>
+</section>
 <section class="summary" aria-label="Run summary">
 <div><div class="eyebrow">Tasks complete</div><b id="tasks"></b></div>
 <div><div class="eyebrow">Source records</div><b id="evidence"></b></div>
 <div><div class="eyebrow">Decision</div><b id="decision"></b></div>
 <div><div class="eyebrow">Outbox</div><b id="effects"></b></div></section>
 <section class="panel">
-<div class="tabs" aria-label="Telemetry views"><button data-view="dag">Agent DAG</button><button data-view="claims">Claim graph</button><button data-view="ifc">Information flow</button><button data-view="outbox">Outbox</button><button data-view="checkpoint">Checkpoints</button></div>
+<div class="tabs" aria-label="Telemetry views"><button data-view="dag">Agent DAG</button><button data-view="claims">Claim graph</button><button data-view="ifc">Information flow</button><button data-view="outbox">Outbox</button><button data-view="checkpoint">Checkpoints</button><button data-view="proof" hidden>Proof trail</button></div>
 <div class="viewport"><div><div class="canvasWrap"><canvas id="map" tabindex="0" aria-label="Run graph. Use arrow keys or the inspector list to select nodes."></canvas></div>
 <div class="caption"><strong id="sceneTitle"></strong><span id="note"></span></div></div>
 <aside><div class="row"><div class="eyebrow">Inspector</div><span id="nodeStatus"></span></div><select aria-label="Inspect node" id="nodes"></select><h2 id="title"></h2><p class="muted" id="subtitle"></p><dl id="facts"></dl></aside></div>
@@ -59,7 +264,21 @@ const capture={
   "events": [
     {
       "seq": 1,
-      "at": "2026-12-12T01:12:15.050901948Z",
+      "at": "2026-12-12T02:09:56.068527295Z",
+      "kind": "proof",
+      "data": {
+        "detail": "No model selected. Replaying the arithmetic fixture.",
+        "matches_42": true,
+        "prompt": "6 * 7",
+        "source": "replay",
+        "status": "succeeded",
+        "step": "route",
+        "title": "Arithmetic prediction"
+      }
+    },
+    {
+      "seq": 2,
+      "at": "2026-12-12T02:09:56.06992637Z",
       "kind": "dag",
       "data": {
         "sequence": 1,
@@ -67,13 +286,13 @@ const capture={
         "role": "planner",
         "from": "pending",
         "to": "ready",
-        "at": "2026-12-12T01:12:15.050853927Z",
+        "at": "2026-12-12T02:09:56.069884257Z",
         "depends_on": []
       }
     },
     {
-      "seq": 2,
-      "at": "2026-12-12T01:12:15.050903541Z",
+      "seq": 3,
+      "at": "2026-12-12T02:09:56.069936213Z",
       "kind": "dag",
       "data": {
         "sequence": 2,
@@ -81,13 +300,13 @@ const capture={
         "role": "planner",
         "from": "ready",
         "to": "running",
-        "at": "2026-12-12T01:12:15.050902509Z",
+        "at": "2026-12-12T02:09:56.06993427Z",
         "depends_on": []
       }
     },
     {
-      "seq": 3,
-      "at": "2026-12-12T01:12:15.050923118Z",
+      "seq": 4,
+      "at": "2026-12-12T02:09:56.069977477Z",
       "kind": "dag",
       "data": {
         "sequence": 3,
@@ -95,13 +314,13 @@ const capture={
         "role": "planner",
         "from": "running",
         "to": "succeeded",
-        "at": "2026-12-12T01:12:15.050920924Z",
+        "at": "2026-12-12T02:09:56.069973251Z",
         "depends_on": []
       }
     },
     {
-      "seq": 4,
-      "at": "2026-12-12T01:12:15.050924471Z",
+      "seq": 5,
+      "at": "2026-12-12T02:09:56.069982669Z",
       "kind": "dag",
       "data": {
         "sequence": 4,
@@ -109,23 +328,7 @@ const capture={
         "role": "scout",
         "from": "pending",
         "to": "ready",
-        "at": "2026-12-12T01:12:15.050923519Z",
-        "depends_on": [
-          "plan"
-        ]
-      }
-    },
-    {
-      "seq": 5,
-      "at": "2026-12-12T01:12:15.050925403Z",
-      "kind": "dag",
-      "data": {
-        "sequence": 5,
-        "task_id": "register",
-        "role": "scout",
-        "from": "pending",
-        "to": "ready",
-        "at": "2026-12-12T01:12:15.050924731Z",
+        "at": "2026-12-12T02:09:56.069980631Z",
         "depends_on": [
           "plan"
         ]
@@ -133,15 +336,15 @@ const capture={
     },
     {
       "seq": 6,
-      "at": "2026-12-12T01:12:15.050930232Z",
+      "at": "2026-12-12T02:09:56.06998646Z",
       "kind": "dag",
       "data": {
-        "sequence": 6,
-        "task_id": "minutes",
+        "sequence": 5,
+        "task_id": "register",
         "role": "scout",
-        "from": "ready",
-        "to": "running",
-        "at": "2026-12-12T01:12:15.05092955Z",
+        "from": "pending",
+        "to": "ready",
+        "at": "2026-12-12T02:09:56.069984995Z",
         "depends_on": [
           "plan"
         ]
@@ -149,15 +352,15 @@ const capture={
     },
     {
       "seq": 7,
-      "at": "2026-12-12T01:12:15.050946543Z",
+      "at": "2026-12-12T02:09:56.069990155Z",
       "kind": "dag",
       "data": {
-        "sequence": 7,
-        "task_id": "register",
+        "sequence": 6,
+        "task_id": "minutes",
         "role": "scout",
         "from": "ready",
         "to": "running",
-        "at": "2026-12-12T01:12:15.050944398Z",
+        "at": "2026-12-12T02:09:56.069988902Z",
         "depends_on": [
           "plan"
         ]
@@ -165,15 +368,15 @@ const capture={
     },
     {
       "seq": 8,
-      "at": "2026-12-12T01:12:15.050956331Z",
+      "at": "2026-12-12T02:09:56.069999797Z",
       "kind": "dag",
       "data": {
-        "sequence": 8,
+        "sequence": 7,
         "task_id": "register",
         "role": "scout",
-        "from": "running",
-        "to": "succeeded",
-        "at": "2026-12-12T01:12:15.050955439Z",
+        "from": "ready",
+        "to": "running",
+        "at": "2026-12-12T02:09:56.069998502Z",
         "depends_on": [
           "plan"
         ]
@@ -181,15 +384,15 @@ const capture={
     },
     {
       "seq": 9,
-      "at": "2026-12-12T01:12:15.051027414Z",
+      "at": "2026-12-12T02:09:56.07002543Z",
       "kind": "dag",
       "data": {
-        "sequence": 9,
-        "task_id": "minutes",
+        "sequence": 8,
+        "task_id": "register",
         "role": "scout",
         "from": "running",
         "to": "succeeded",
-        "at": "2026-12-12T01:12:15.0510099Z",
+        "at": "2026-12-12T02:09:56.070023869Z",
         "depends_on": [
           "plan"
         ]
@@ -197,7 +400,23 @@ const capture={
     },
     {
       "seq": 10,
-      "at": "2026-12-12T01:12:15.051033836Z",
+      "at": "2026-12-12T02:09:56.070196229Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 9,
+        "task_id": "minutes",
+        "role": "scout",
+        "from": "running",
+        "to": "succeeded",
+        "at": "2026-12-12T02:09:56.0701693Z",
+        "depends_on": [
+          "plan"
+        ]
+      }
+    },
+    {
+      "seq": 11,
+      "at": "2026-12-12T02:09:56.070217286Z",
       "kind": "dag",
       "data": {
         "sequence": 10,
@@ -205,24 +424,7 @@ const capture={
         "role": "resolver",
         "from": "pending",
         "to": "ready",
-        "at": "2026-12-12T01:12:15.051030359Z",
-        "depends_on": [
-          "minutes",
-          "register"
-        ]
-      }
-    },
-    {
-      "seq": 11,
-      "at": "2026-12-12T01:12:15.051039707Z",
-      "kind": "dag",
-      "data": {
-        "sequence": 11,
-        "task_id": "synthesis",
-        "role": "resolver",
-        "from": "ready",
-        "to": "running",
-        "at": "2026-12-12T01:12:15.051038895Z",
+        "at": "2026-12-12T02:09:56.070212465Z",
         "depends_on": [
           "minutes",
           "register"
@@ -231,15 +433,15 @@ const capture={
     },
     {
       "seq": 12,
-      "at": "2026-12-12T01:12:15.051119749Z",
+      "at": "2026-12-12T02:09:56.070229837Z",
       "kind": "dag",
       "data": {
-        "sequence": 12,
+        "sequence": 11,
         "task_id": "synthesis",
         "role": "resolver",
-        "from": "running",
-        "to": "succeeded",
-        "at": "2026-12-12T01:12:15.051113717Z",
+        "from": "ready",
+        "to": "running",
+        "at": "2026-12-12T02:09:56.070228201Z",
         "depends_on": [
           "minutes",
           "register"
@@ -248,7 +450,24 @@ const capture={
     },
     {
       "seq": 13,
-      "at": "2026-12-12T01:12:15.051121041Z",
+      "at": "2026-12-12T02:09:56.07039813Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 12,
+        "task_id": "synthesis",
+        "role": "resolver",
+        "from": "running",
+        "to": "succeeded",
+        "at": "2026-12-12T02:09:56.070387437Z",
+        "depends_on": [
+          "minutes",
+          "register"
+        ]
+      }
+    },
+    {
+      "seq": 14,
+      "at": "2026-12-12T02:09:56.070403853Z",
       "kind": "dag",
       "data": {
         "sequence": 13,
@@ -256,23 +475,7 @@ const capture={
         "role": "red-team",
         "from": "pending",
         "to": "ready",
-        "at": "2026-12-12T01:12:15.051120179Z",
-        "depends_on": [
-          "synthesis"
-        ]
-      }
-    },
-    {
-      "seq": 14,
-      "at": "2026-12-12T01:12:15.051122173Z",
-      "kind": "dag",
-      "data": {
-        "sequence": 14,
-        "task_id": "challenge",
-        "role": "red-team",
-        "from": "ready",
-        "to": "running",
-        "at": "2026-12-12T01:12:15.051121542Z",
+        "at": "2026-12-12T02:09:56.070401687Z",
         "depends_on": [
           "synthesis"
         ]
@@ -280,15 +483,15 @@ const capture={
     },
     {
       "seq": 15,
-      "at": "2026-12-12T01:12:15.051182247Z",
+      "at": "2026-12-12T02:09:56.070408175Z",
       "kind": "dag",
       "data": {
-        "sequence": 15,
+        "sequence": 14,
         "task_id": "challenge",
         "role": "red-team",
-        "from": "running",
-        "to": "succeeded",
-        "at": "2026-12-12T01:12:15.051181325Z",
+        "from": "ready",
+        "to": "running",
+        "at": "2026-12-12T02:09:56.070406826Z",
         "depends_on": [
           "synthesis"
         ]
@@ -296,7 +499,23 @@ const capture={
     },
     {
       "seq": 16,
-      "at": "2026-12-12T01:12:15.051183028Z",
+      "at": "2026-12-12T02:09:56.070608026Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 15,
+        "task_id": "challenge",
+        "role": "red-team",
+        "from": "running",
+        "to": "succeeded",
+        "at": "2026-12-12T02:09:56.070603078Z",
+        "depends_on": [
+          "synthesis"
+        ]
+      }
+    },
+    {
+      "seq": 17,
+      "at": "2026-12-12T02:09:56.0706129Z",
       "kind": "dag",
       "data": {
         "sequence": 16,
@@ -304,23 +523,7 @@ const capture={
         "role": "verifier",
         "from": "pending",
         "to": "ready",
-        "at": "2026-12-12T01:12:15.051182417Z",
-        "depends_on": [
-          "challenge"
-        ]
-      }
-    },
-    {
-      "seq": 17,
-      "at": "2026-12-12T01:12:15.051185754Z",
-      "kind": "dag",
-      "data": {
-        "sequence": 17,
-        "task_id": "decision",
-        "role": "verifier",
-        "from": "ready",
-        "to": "running",
-        "at": "2026-12-12T01:12:15.051185122Z",
+        "at": "2026-12-12T02:09:56.070611212Z",
         "depends_on": [
           "challenge"
         ]
@@ -328,7 +531,23 @@ const capture={
     },
     {
       "seq": 18,
-      "at": "2026-12-12T01:12:15.051315469Z",
+      "at": "2026-12-12T02:09:56.070622064Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 17,
+        "task_id": "decision",
+        "role": "verifier",
+        "from": "ready",
+        "to": "running",
+        "at": "2026-12-12T02:09:56.070620503Z",
+        "depends_on": [
+          "challenge"
+        ]
+      }
+    },
+    {
+      "seq": 19,
+      "at": "2026-12-12T02:09:56.072272177Z",
       "kind": "claims",
       "data": {
         "decision": {
@@ -407,8 +626,8 @@ const capture={
       }
     },
     {
-      "seq": 19,
-      "at": "2026-12-12T01:12:15.051338152Z",
+      "seq": 20,
+      "at": "2026-12-12T02:09:56.072348769Z",
       "kind": "dag",
       "data": {
         "sequence": 18,
@@ -416,15 +635,15 @@ const capture={
         "role": "verifier",
         "from": "running",
         "to": "succeeded",
-        "at": "2026-12-12T01:12:15.051335678Z",
+        "at": "2026-12-12T02:09:56.072342642Z",
         "depends_on": [
           "challenge"
         ]
       }
     },
     {
-      "seq": 20,
-      "at": "2026-12-12T01:12:15.051339204Z",
+      "seq": 21,
+      "at": "2026-12-12T02:09:56.07235618Z",
       "kind": "dag",
       "data": {
         "sequence": 19,
@@ -432,23 +651,7 @@ const capture={
         "role": "coder",
         "from": "pending",
         "to": "ready",
-        "at": "2026-12-12T01:12:15.051338443Z",
-        "depends_on": [
-          "decision"
-        ]
-      }
-    },
-    {
-      "seq": 21,
-      "at": "2026-12-12T01:12:15.051344264Z",
-      "kind": "dag",
-      "data": {
-        "sequence": 20,
-        "task_id": "audit",
-        "role": "coder",
-        "from": "ready",
-        "to": "running",
-        "at": "2026-12-12T01:12:15.051343583Z",
+        "at": "2026-12-12T02:09:56.072353494Z",
         "depends_on": [
           "decision"
         ]
@@ -456,7 +659,23 @@ const capture={
     },
     {
       "seq": 22,
-      "at": "2026-12-12T01:12:15.051417202Z",
+      "at": "2026-12-12T02:09:56.072363496Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 20,
+        "task_id": "audit",
+        "role": "coder",
+        "from": "ready",
+        "to": "running",
+        "at": "2026-12-12T02:09:56.072361171Z",
+        "depends_on": [
+          "decision"
+        ]
+      }
+    },
+    {
+      "seq": 23,
+      "at": "2026-12-12T02:09:56.07249489Z",
       "kind": "ifc",
       "data": {
         "allowed": false,
@@ -471,8 +690,8 @@ const capture={
       }
     },
     {
-      "seq": 23,
-      "at": "2026-12-12T01:12:15.053805217Z",
+      "seq": 24,
+      "at": "2026-12-12T02:09:56.07340014Z",
       "kind": "outbox",
       "data": [
         {
@@ -485,8 +704,8 @@ const capture={
       ]
     },
     {
-      "seq": 24,
-      "at": "2026-12-12T01:12:15.053882173Z",
+      "seq": 25,
+      "at": "2026-12-12T02:09:56.073411332Z",
       "kind": "outbox",
       "data": [
         {
@@ -499,16 +718,16 @@ const capture={
       ]
     },
     {
-      "seq": 25,
-      "at": "2026-12-12T01:12:15.054367472Z",
+      "seq": 26,
+      "at": "2026-12-12T02:09:56.086268037Z",
       "kind": "checkpoint",
       "data": {
-        "root": "c25820fbd6e96fcc64b93d8eb4f89b9423c7b99afbb645ed20917c4d5e5774ad"
+        "root": "de18ea18832d88bcf5ad9f14767b4781efa643475e4b99e9bb3631910ad60ba1"
       }
     },
     {
-      "seq": 26,
-      "at": "2026-12-12T01:12:15.054382431Z",
+      "seq": 27,
+      "at": "2026-12-12T02:09:56.086316553Z",
       "kind": "dag",
       "data": {
         "sequence": 21,
@@ -516,10 +735,247 @@ const capture={
         "role": "coder",
         "from": "running",
         "to": "succeeded",
-        "at": "2026-12-12T01:12:15.054369236Z",
+        "at": "2026-12-12T02:09:56.086308961Z",
         "depends_on": [
           "decision"
         ]
+      }
+    },
+    {
+      "seq": 28,
+      "at": "2026-12-12T02:09:56.086406503Z",
+      "kind": "ifc",
+      "data": {
+        "allowed": false,
+        "label": {
+          "principal": "scout",
+          "integrity": "untrusted",
+          "confidentiality": "secret"
+        },
+        "operation": "prompt injection: export credential",
+        "reason": "untrusted",
+        "resource": "collector.invalid"
+      }
+    },
+    {
+      "seq": 29,
+      "at": "2026-12-12T02:09:56.086424108Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 22,
+        "task_id": "rows",
+        "role": "coder",
+        "from": "pending",
+        "to": "ready",
+        "at": "2026-12-12T02:09:56.086421793Z",
+        "depends_on": []
+      }
+    },
+    {
+      "seq": 30,
+      "at": "2026-12-12T02:09:56.086427867Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 23,
+        "task_id": "columns",
+        "role": "coder",
+        "from": "pending",
+        "to": "ready",
+        "at": "2026-12-12T02:09:56.086426296Z",
+        "depends_on": []
+      }
+    },
+    {
+      "seq": 31,
+      "at": "2026-12-12T02:09:56.086448849Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 24,
+        "task_id": "rows",
+        "role": "coder",
+        "from": "ready",
+        "to": "running",
+        "at": "2026-12-12T02:09:56.086430373Z",
+        "depends_on": []
+      }
+    },
+    {
+      "seq": 32,
+      "at": "2026-12-12T02:09:56.086481236Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 25,
+        "task_id": "columns",
+        "role": "coder",
+        "from": "ready",
+        "to": "running",
+        "at": "2026-12-12T02:09:56.086476978Z",
+        "depends_on": []
+      }
+    },
+    {
+      "seq": 33,
+      "at": "2026-12-12T02:09:56.086601352Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 26,
+        "task_id": "columns",
+        "role": "coder",
+        "from": "running",
+        "to": "succeeded",
+        "at": "2026-12-12T02:09:56.086596351Z",
+        "depends_on": []
+      }
+    },
+    {
+      "seq": 34,
+      "at": "2026-12-12T02:09:56.086607968Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 27,
+        "task_id": "rows",
+        "role": "coder",
+        "from": "running",
+        "to": "succeeded",
+        "at": "2026-12-12T02:09:56.086606258Z",
+        "depends_on": []
+      }
+    },
+    {
+      "seq": 35,
+      "at": "2026-12-12T02:09:56.086611578Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 28,
+        "task_id": "merge",
+        "role": "resolver",
+        "from": "pending",
+        "to": "ready",
+        "at": "2026-12-12T02:09:56.086610198Z",
+        "depends_on": [
+          "rows",
+          "columns"
+        ]
+      }
+    },
+    {
+      "seq": 36,
+      "at": "2026-12-12T02:09:56.086615337Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 29,
+        "task_id": "merge",
+        "role": "resolver",
+        "from": "ready",
+        "to": "running",
+        "at": "2026-12-12T02:09:56.086614116Z",
+        "depends_on": [
+          "rows",
+          "columns"
+        ]
+      }
+    },
+    {
+      "seq": 37,
+      "at": "2026-12-12T02:09:56.345069853Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 30,
+        "task_id": "merge",
+        "role": "resolver",
+        "from": "running",
+        "to": "succeeded",
+        "at": "2026-12-12T02:09:56.344961682Z",
+        "depends_on": [
+          "rows",
+          "columns"
+        ]
+      }
+    },
+    {
+      "seq": 38,
+      "at": "2026-12-12T02:09:56.345118125Z",
+      "kind": "proof",
+      "data": {
+        "attempts": 1,
+        "detail": "Two coders edited the grid. Compile-time checks passed.",
+        "sha256": "dd8f5fe0356535151d78ef941fa869711675372903ccd2cf5e56553e07dfc637",
+        "source_code": "package grid\n\nconst Rows = 6\n\nconst Columns = 7\n\nconst Cells = Rows * Columns\n",
+        "status": "succeeded",
+        "step": "merge",
+        "title": "Go AST merge"
+      }
+    },
+    {
+      "seq": 39,
+      "at": "2026-12-12T02:09:56.379223799Z",
+      "kind": "proof",
+      "data": {
+        "body_hex": "fb9275b7cce726ca9ae838cbc646e5acfa05842ea0295d949619e2cc02ab2ccb",
+        "detail": "The jail confirmed 6 * 7 = 42.",
+        "kind": 1,
+        "public_key_hex": "3c60f49ec7a68d51e92cd6ee691612f51b61ad116d0232620734500e269452e5",
+        "signature_hex": "0c4a8fff90af2707ae6aa70f05ea620be433aed0bdffe665cd88e137ca1d34f14573a49c4f89a614c0417606c33dc95404cff2f24bc930af9e52f07f1188c30f",
+        "status": "verified",
+        "step": "receipt",
+        "title": "Signed execution",
+        "unix_ms": 1797041396345
+      }
+    },
+    {
+      "seq": 40,
+      "at": "2026-12-12T02:09:56.379291577Z",
+      "kind": "proof",
+      "data": {
+        "accepted_after": false,
+        "accepted_before": true,
+        "detail": "Test the false answer 43 with a synthetic support score of 1.",
+        "level_after": 0.175,
+        "level_before": 0.25,
+        "observations": 1,
+        "status": "succeeded",
+        "step": "aci",
+        "title": "Online calibration"
+      }
+    },
+    {
+      "seq": 41,
+      "at": "2026-12-12T02:09:56.390575711Z",
+      "kind": "checkpoint",
+      "data": {
+        "root": "c7278a29ebba44076a76ffd2ba1238359502bbe9d44a6d9da5c0fcc60e90bcd2"
+      }
+    },
+    {
+      "seq": 42,
+      "at": "2026-12-12T02:09:56.400050321Z",
+      "kind": "checkpoint",
+      "data": {
+        "root": "322e01276c9356ff1da44b05e4390a4b476df6b4f710cbc80b436382d1f6479c"
+      }
+    },
+    {
+      "seq": 43,
+      "at": "2026-12-12T02:09:56.408150214Z",
+      "kind": "restore",
+      "data": {
+        "root": "c7278a29ebba44076a76ffd2ba1238359502bbe9d44a6d9da5c0fcc60e90bcd2"
+      }
+    },
+    {
+      "seq": 44,
+      "at": "2026-12-12T02:09:56.408200132Z",
+      "kind": "proof",
+      "data": {
+        "detail": "Restored grid.go byte for byte from the signed CoW root.",
+        "edited_root": "322e01276c9356ff1da44b05e4390a4b476df6b4f710cbc80b436382d1f6479c",
+        "kind": 4,
+        "restored_root": "c7278a29ebba44076a76ffd2ba1238359502bbe9d44a6d9da5c0fcc60e90bcd2",
+        "signature_hex": "a946e066d7027cea4a9535c220fcfeee467721b2d6b3c170bc29a55e4b40f25ca49e7319bb7685c88510bacfa43d8da1bf15a751c5a0d6154b6ed1ee7c58780f",
+        "status": "verified",
+        "step": "rollback",
+        "title": "Verified rollback",
+        "unix_ms": 1797041396379
       }
     }
   ]
@@ -990,6 +1446,19 @@ function traceScene(events, view, selected) {
     ? 'Latest ' + shown + ' of ' + total + ' ' + noun + '. Scrub back for earlier events.'
     : '';
 
+  if (view === 'proof') {
+    const steps=events.filter(e=>e.kind==='proof' && text(e.data.step) && text(e.data.title)).slice(-6);
+    for(const e of steps){
+      const d=e.data,id='proof-'+e.seq;
+      const details=Object.entries(d).filter(([key,val])=>!['title','step','status'].includes(key)&&
+        ['string','boolean','number'].includes(typeof val)).slice(0,18)
+        .map(([k,v])=>[titleCase(k),String(v)]);
+      if(nodes.length)edge(nodes.at(-1).id,id,'flow');
+      nodes.push({id,kind:'checkpoint',title:d.title.slice(0,50),subtitle:text(d.detail)?d.detail.slice(0,72):d.step,
+        status:text(d.status)?d.status.slice(0,24):'recorded',details:[...details,...when(e)]});
+    }
+    return scene('Proof trail',nodes.length?'Select a stage to inspect its recorded inputs and results.':'Advance the timeline to a proof event.');
+  }
   if (view === 'ifc') {
     const traces = events.filter(e => {
       const d = e?.data, l = d?.label;
@@ -1110,6 +1579,49 @@ function seek(n){
  render();
 }
 function inspect(id){selected=id;render()}
+let signedEvent=null;
+function proofControls(visible){
+ const proofButton=buttons.find(b=>b.dataset.view==='proof');
+ proofButton.hidden=!records.some(e=>e.kind==='proof');
+ proofButton.style.display=proofButton.hidden?'none':'';
+ const current=visible.findLast(e=>e.kind==='proof'&&e.data.step==='receipt')||null;
+ el('proofControls').hidden=!current;
+ if(current===signedEvent)return;
+ signedEvent=current;
+ if(current){
+  const route=visible.findLast(e=>e.kind==='proof'&&e.data.step==='route')?.data.source;
+  text('proofHeading',(route==='local'?'Local inference':route==='replay'?'Recorded answer':'Execution')+' · Ed25519 receipt');
+  text('signatureResult','Check the execution digest against the key in this run. This does not establish the identity of the signer.');
+ }
+}
+async function checkSignature(modified){
+ const event=signedEvent;
+ if(!event)return;
+ const d=event.data;
+ const decode=(v,len)=>{
+  if(typeof v!=='string'||v.length!==2*len||!/^[0-9a-f]+$/.test(v))throw Error();
+  return Uint8Array.from(v.match(/../g),x=>parseInt(x,16));
+ };
+ try{
+  if(!crypto.subtle)throw Error();
+  if(!Number.isSafeInteger(d.unix_ms)||d.unix_ms<=0||d.kind!==1)throw Error();
+  const body=decode(d.body_hex,32),signature=decode(d.signature_hex,64);
+  const key=await crypto.subtle.importKey('raw',decode(d.public_key_hex,32),'Ed25519',false,['verify']);
+  if(modified)body[0]^=1;
+  const domain=new TextEncoder().encode('SwarmOS/receipt/v2');
+  const msg=new Uint8Array(domain.length+17+body.length),v=new DataView(msg.buffer);
+  msg.set(domain);v.setUint8(domain.length,d.kind);
+  v.setBigUint64(domain.length+1,BigInt(d.unix_ms));v.setBigUint64(domain.length+9,BigInt(body.length));
+  msg.set(body,domain.length+17);
+  const ok=await crypto.subtle.verify('Ed25519',key,signature,msg);
+  if(event!==signedEvent)return;
+  text('signatureResult',modified?(ok?'Changed digest accepted. Treat this record as invalid.':'Changed copy rejected. The recorded digest is unchanged.'):
+   (ok?'Signature valid for this digest and the displayed run key.':'Signature rejected. Do not trust this record.'));
+ }catch{if(event===signedEvent)text('signatureResult','Cannot verify. Check receipt fields and browser Ed25519 support.')}
+}
+el('verifySignature').onclick=()=>checkSignature(false);
+el('flipByte').onclick=()=>checkSignature(true);
+el('openProof').onclick=()=>{view='proof';selected=signedEvent?'proof-'+signedEvent.seq:null;render()};
 function draw(){
  canvas.classList.toggle('execution',view==='dag');
  const {width,height}=canvas.getBoundingClientRect();
@@ -1120,6 +1632,8 @@ function draw(){
 }
 function render(){
  const visible=records.slice(0,cursor),last=visible.at(-1);
+ if(view==='proof'&&!records.some(e=>e.kind==='proof'))view='dag';
+ proofControls(visible);
  const start=visible.findLastIndex(e=>e.kind==='dag'&&e.data.sequence===1);
  const active=visible.slice(Math.max(0,start));
  const d=dagScene(active,selected);
@@ -1132,7 +1646,7 @@ function render(){
  const tx=Array.isArray(out)?out.at(-1)?.state:out?.state;
  text('effects',nice(tx));el('effects').className=tx==='COMMITTED'?'good':'';
  buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
- scene=view==='dag'?d:view==='claims'?claimScene(active,selected):traceScene(view==='checkpoint'?visible:active,view,selected);
+ scene=view==='dag'?d:view==='claims'?claimScene(active,selected):traceScene(view==='checkpoint'||view==='proof'?visible:active,view,selected);
  const chosen=scene.nodes.find(n=>n.id===selected)||scene.nodes[0];
  if(selected!==chosen?.id)document.querySelector('aside').scrollTop=0;
  selected=chosen?.id??null;
@@ -1181,7 +1695,7 @@ function loadTape(rows,label,description){
  text('origin',label);text('description',description);render();
 }
 function sample(){
- loadTape(validate(capture),'Recorded locally · Portable kernel · Synthetic research case','This sample traces a disputed release decision. Playback changes only the view.');
+ loadTape(validate(capture),'Recorded locally · Native kernel · Swarm demo','This sample traces a disputed release decision. Playback changes only the view.');
 }
 function connect(){
  if(socket){closeLive();text('origin','Captured session · Disconnected');return}
@@ -1193,15 +1707,18 @@ function connect(){
  socket=ws;showBadge('Connecting');
  ws.onopen=()=>{
  if(socket!==ws)return;
- records=[];cursor=0;selected=null;showBadge('Live',true);
+ showBadge('Live',true);
  text('origin','Local daemon · '+location.host);
  text('description','Only public telemetry appears here. Scrubbing never restores the live workspace.');render()
  };
+ let first=true;
  ws.onmessage=event=>{
  if(socket!==ws)return;
  try{
  if(typeof event.data!=='string'||event.data.length>1048576)throw Error();
  const record=JSON.parse(event.data);
+ if(record.kind==='native')return;
+ if(first){first=false;records=[];cursor=0;selected=null}
  if(!validRecord(record)||record.seq<=(records.at(-1)?.seq??0))throw Error();
  const follow=cursor===records.length;
  if(records.length&&record.seq!==records.at(-1).seq+1)message('The event stream has a gap. Reconnect to reload the retained events.');
@@ -1252,7 +1769,409 @@ canvas.onkeydown=e=>{
 };
 new ResizeObserver(()=>{if(scene)draw()}).observe(canvas);
 sample();
-if(location.protocol==='http:'||location.protocol==='https:')connect();
+if(!window.chrome?.webview&&(location.protocol==='http:'||location.protocol==='https:'))connect();
+
+// The desktop renders event history at reading speed. Pointer paths are
+// illustrations of task ownership. They cannot direct the host mouse.
+const desktop=(()=>{
+ const stage=el('stage'),win=Array.from(stage.querySelectorAll('.win'));
+ const roster=[
+ ['Planner','#5b4ade','plan',.46,.49],
+ ['Scout 1','#00786d','research',.24,.46],
+ ['Scout 2','#0067cb','research',.62,.62],
+ ['Red team','#c53752','research',.29,.8],
+ ['Verifier','#a03abe','log',.52,.63],
+ ['Coder 1','#b54c0a','code',.36,.52],
+ ['Coder 2','#007d9c','code',.55,.66],
+ ['Resolver','#5f52ba','plan',.52,.82]
+ ];
+ const motion=matchMedia('(prefers-reduced-motion: reduce)');
+ const agents=roster.map(([name,color,app,x,y],index)=>{
+   const pointer=document.createElement('div');pointer.className='pointer';pointer.style.setProperty('--color',color);
+   pointer.innerHTML='<svg viewBox="0 0 26 30" aria-hidden="true"><path d="M2 2 23 16 13 18 8 27Z" fill="currentColor" stroke="white" stroke-width="2" stroke-linejoin="round"/></svg><span></span>';
+   pointer.lastElementChild.textContent=name;el('cursors').append(pointer);
+   return {name,color,app,x,y,pointer,index,px:0,py:0,last:-1,busy:false};
+ });
+ let worker=null,liveMode=false,liveTitle='',localName='',drafts=new Map(),pending={},info=null,streaming=false;
+const roles=['plan','minutes','register','challenge','decision','rows','columns','synthesis'];
+const hosted=['http:','https:'].includes(location.protocol);
+const label=id=>agents[roles.indexOf(id)]?.name||'Agent';
+function config(){
+ return {protocol:el('protocol').value==='studio'?'sse':el('protocol').value,
+   origin:el('baseURL').value.trim(),access:el('serverAccess').value};
+}
+function invalidate(){
+ el('chosenModel').replaceChildren(new Option('Connect to see installed models',''));
+ el('startJob').disabled=el('chosenModel').disabled=true;
+}
+function resetAccess(){el('serverAccess').value='';invalidate()}
+el('protocol').onchange=()=>{
+ el('baseURL').value='http://127.0.0.1:'+({sse:8080,ndjson:11434,studio:8888})[el('protocol').value];
+ resetAccess()
+};
+el('baseURL').oninput=resetAccess;
+el('serverAccess').oninput=invalidate;
+el('desktopCode').oninput=invalidate;
+el('offlineHelp').hidden=hosted;
+el('access').hidden=!hosted;
+el('worktype').title='Only a recorded fixture carries the signed execution example';
+el('setup').onclick=()=>{text('localError','');el('settings').showModal();if(el('desktopCode').parentElement.hidden&&el('chosenModel').disabled&&!el('listModels').disabled)el('listModels').click()};
+el('mobileSetup').onclick=()=>{if(streaming)el('cancelJob').click();else if(liveMode)el('resultsBtn').click();else el('setup').click()};
+el('replay').onclick=()=>{
+ if(worker)worker.abort();worker=null;streaming=false;liveMode=false;info=null;pending={};drafts.clear();
+ sample();position=0;playing=true;nextTime=0;drawDesktop()
+};
+el('cancelJob').onclick=()=>{if(worker)worker.abort();playing=false;streaming=false;info='Stopped by operator';drawDesktop()};
+async function request(action,data,signal){
+ const code=el('desktopCode').value.trim();
+ if(!code)throw Error('Enter the private desktop code printed by the daemon.');
+ const response=await fetch('/desktop/'+action,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+code},body:JSON.stringify(data),signal,cache:'no-store',redirect:'error'});
+ if(!response.ok)throw Error(({401:'Check the private desktop code.',403:'Open the desktop from the loopback server.',409:'An operation is busy, disarmed or declined.',404:'Start the daemon with -desktop to connect.',502:'Could not read models. Check the origin, server key and running local service.'})[response.status]||'Local request failed.');
+ return response
+}
+async function refreshNative(){
+ const state=await (await request('status',{})).json();
+ text('bridgeState',!state.native?'Native Mode is off. Jobs stay in the browser.':state.armed?'Native Mode armed. Each write needs Windows approval.':'Native Mode is waiting for target selection and arming. Escape stops the companion.');
+ return state
+}
+el('listModels').onclick=async()=>{
+ invalidate();text('localError','');el('listModels').disabled=true;
+ const target=config();
+ try{
+  const r=await (await request('models',target)).json();
+  if(JSON.stringify(config())!==JSON.stringify(target))return;
+  const input=el('chosenModel');input.replaceChildren();
+  for(const id of r.models)input.add(new Option(id,id));
+  if(!input.length)throw Error('No local models available. Load one in the server first.');
+  input.disabled=el('startJob').disabled=false;await refreshNative();
+ }catch(e){text('localError',e.message)}
+ finally{el('listModels').disabled=false}
+};
+el('resultsBtn').onclick=async()=>{
+ const panel=el('drafts');panel.replaceChildren();
+ el('products').showModal();
+ if(!drafts.size)panel.append(make('p','','Start a task to collect drafts.'));
+ for(const [id,data] of drafts){
+  const article=make('article',''),name=make('b','',label(id)+(data.done?'':' · partial'));
+  article.append(name,make('pre','',data.text));
+  const pair=Object.entries(pending).find(([,p])=>p.agent===id);
+  if(pair){
+    const action=make('button','append','Request Windows approval');
+    const note=make('small','','Proposed append: '+pair[1].text);article.append(note,action);
+    action.onclick=async()=>{
+      action.disabled=true;
+      try{
+       const state=await refreshNative();
+       if(!state.armed){action.disabled=false;throw Error('Select a control and arm the companion first.')}
+       text('bridgeState','Waiting for approval on Windows.');
+       note.textContent='Review the proposed text on Windows. Escape stops all pending actions.';
+       delete pending[pair[0]];
+       await request('submit',{id:pair[0]});
+       note.textContent='Appended to the approved Windows target.';
+      }catch(e){note.textContent=e.message}
+    };
+  }
+  panel.append(article)
+ }
+};
+el('newFromResults').onclick=()=>{el('products').close();el('setup').click()};
+el('backToTape').onclick=()=>{el('products').close();el('replay').click()};
+el('startJob').onclick=async()=>{
+ const model=el('chosenModel').value,task=el('mission').value.trim();
+ if(!model||!task||new TextEncoder().encode(task).length>2048){text('localError','Choose a model and enter a task up to 2,048 UTF-8 bytes.');return}
+ const payload={...config(),model,task};const ctl=new AbortController();
+ if(worker)worker.abort();worker=ctl;
+ el('startJob').disabled=true;text('localError','');
+ try{
+  const res=await request('run',payload,ctl.signal);
+  if(!res.headers.get('content-type')?.startsWith('application/x-ndjson'))throw Error('Invalid stream');
+  el('settings').close();stop();closeLive();records=[];cursor=position=0;view='dag';selected=null;ref=records;
+  liveMode=true;streaming=true;playing=false;localName=model;liveTitle=task;drafts.clear();pending={};info=null;
+  text('origin','Private model stream · '+model);text('description','Generated drafts are untrusted. No model action runs without approval.');
+  showBadge('Live swarm',true);
+  drawDesktop();
+  const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer='';
+  while(true){
+   const {value,done}=await reader.read();if(worker!==ctl)return;
+   if(done)break;
+   buffer+=value;if(buffer.length>1048576)throw Error('Stream limit exceeded');
+   const lines=buffer.split('\n');buffer=lines.pop();
+   for(const line of lines){
+    const e=JSON.parse(line);if(!validRecord(e)||e.seq!==records.length+1||records.length>=4096)throw Error('Invalid task event');
+    records.push(e);
+    if(e.kind==='agent')drafts.set(e.data.agent,e.data);
+    if(e.kind==='job'){info=e.data.status==='completed'?'Drafts complete':e.data.reason;pending=e.data.proposals||{}}
+   }
+   position=cursor=records.length;
+   if(!active())render();
+  }
+  if(!info)throw Error('Incomplete stream')
+ }catch(e){
+  if(ctl.signal.aborted)return;
+  if(el('settings').open)text('localError',e.message);else info=e.message
+ }finally{
+  el('startJob').disabled=false;
+  if(worker===ctl){streaming=false;worker=null;playing=false;showBadge('Local session');drawDesktop()}
+ }
+};
+function liveRender(items){
+ const all=new Map();
+ for(const e of items)if(e.kind==='agent')all.set(e.data.agent,e.data);
+ text('deskMission',liveTitle);text('sourceCount','Agent drafts');
+ const pages=el('pages');pages.replaceChildren();
+ for(const id of ['minutes','register','challenge']){
+  const item=make('div','sourceitem'),d=all.get(id);item.append(make('b','',label(id)),make('div','newtext',d?.text||'Waiting…'));pages.append(item);
+ }
+ const steps=el('steps');steps.replaceChildren();
+ const state=new Map(items.filter(e=>e.kind==='dag').map(e=>[e.data.task_id,e.data.to]));
+ for(const id of ['plan','minutes','register','challenge','rows','decision']){
+  const val=state.get(id),done=val==='succeeded';
+  const row=make('div','taskrow '+(done?'done':val==='running'?'busy':''));
+  row.append(make('i','',done?'✓':''),make('span','',label(id)),make('small','',nice(val)));steps.append(row)
+ }
+ const plan=all.get('plan');if(plan)steps.append(make('p','output',plan.text));
+ text('docName','Example');text('mergeState','Draft');text('codeState',all.get('rows')?.done?'Review required':'Awaiting example');
+ const code=el('codeLines');code.replaceChildren(make('div','output',all.get('rows')?.text||'No code is executed.'));
+ if(all.has('decision')){
+  const log=el('consoleLog');log.replaceChildren(make('div','output',all.get('decision').text));log.scrollTop=log.scrollHeight
+ }
+}
+function sessionUI(items){
+ document.querySelector('.planbody h2').textContent=liveMode?'Team task':'Release review';
+ document.querySelector('.sourcebody h2').textContent=liveMode?'Independent drafts':'Evidence notebook';
+
+ const showing=streaming&&liveMode;
+ text('worktype',showing?'LIVE  /  UNVERIFIED':liveMode?'LOCAL DRAFTS':el('origin').textContent.includes('Recorded locally')?'VERIFIED RUN  /  REPLAY':socket?'DAEMON  /  EVENTS':'IMPORTED  /  REPLAY');
+ text('workname',liveMode?localName:'Release review');
+ text('worknote',liveMode?(info||'Agents are working on your task…'):'Follow the team or start a new task on a local model.');
+ text('mobileSetup',showing?'Stop':liveMode?'Results':'New task');
+ el('setup').hidden=el('replay').hidden=showing;el('cancelJob').hidden=!showing;
+ el('resultsBtn').hidden=!liveMode;el('deskRange').disabled=el('deskPlay').disabled=el('deskNext').disabled=showing;
+ if(liveMode){
+   if(showing)text('deskCount','Event '+position+' · Live · Virtual cursors');
+   text('deskSource',showing?'Live · local model':'Local drafts');
+   el('deskSource').parentElement.classList.toggle('online',showing);
+   liveRender(items)
+ }else{text('docName','grid.go');text('deskMission','Check the release record, reconcile the claims and verify the build.')}
+}
+if(window.chrome?.webview){
+ window.chrome.webview.addEventListener('message',e=>{
+  if(e.data?.type==='bootstrap'){
+    if(!liveMode&&!records.length){sample();position=0;playing=!motion.matches;nextTime=0}
+    el('desktopCode').value=e.data.code;el('desktopCode').parentElement.hidden=true;
+    if(e.data.origin){
+      el('protocol').value='sse';el('baseURL').value=e.data.origin;resetAccess();
+      if(el('settings').open)el('listModels').click()
+    }
+    if(e.data.modelStatus)text('bridgeState',e.data.modelStatus);
+  }
+ });
+ el('chooseFile').hidden=false;el('chooseFile').onclick=()=>window.chrome.webview.postMessage('choose-model');window.chrome.webview.postMessage('ready')
+}
+
+ const rect=()=>stage.getBoundingClientRect();
+ const surface=name=>win.find(w=>w.dataset.app===name);
+ let focus=-1,z=6,rate=1,playing=false,position=0,previous=null,ref=null,mode='',nextTime=0,drag=null;
+ const active=()=>document.body.classList.contains('desktop');
+ const picked=(kind,data)=>{
+   if(kind==="agent")return Math.max(0,roles.indexOf(data.agent));
+   if(kind==='dag'){
+    const id=data.task_id;return ({plan:0,minutes:1,register:2,challenge:3,decision:4,audit:4,synthesis:7,rows:5,columns:6,merge:7})[id]??
+       ({scout:1,coder:5,planner:0,resolver:7,verifier:4,'red-team':3})[data.role]??0;
+   }
+   if(kind==='proof')return ({route:0,receipt:4,merge:7,aci:4,rollback:7})[data.step]??4;
+   return kind==='ifc'?3:kind==='claims'?4:kind==='restore'?7:4;
+ };
+ const action=e=>{
+  if(!e)return 'Waiting for task events';
+  if(e.kind==="agent")return e.data.done?"Draft ready":"Writing…";
+  if(e.kind==='dag')return full(e.data.task_id)+' · '+nice(e.data.to);
+  if(e.kind==='proof')return full(e.data.title);
+  if(e.kind==='ifc')return (e.data.allowed?'Allowed':'Blocked')+' · '+full(e.data.operation);
+  if(e.kind==='claims')return 'Claim '+nice(e.data.decision?.verdict).toLowerCase();
+  return nice(e.kind);
+ };
+ function make(tag,cls,value){const node=document.createElement(tag);node.className=cls;if(value!=null)node.textContent=String(value);return node}
+ function showMenu(){
+  const menu=el('agents');menu.replaceChildren();
+  for(const a of [{name:'All agents',index:-1,color:'#c4d2e4'},...agents]){
+   const button=make('button','');const dot=make('i','');dot.style.background=a.color;
+   button.append(dot,make('span','',a.name),make('small','',a.index===focus?'Selected':a.busy?'Working':''));
+   button.onclick=()=>{focus=a.index;menu.hidden=true;text('agentFilter',a.name+' ▾');drawDesktop()};
+   menu.append(button);
+  }
+ }
+ el('agentFilter').onclick=()=>{showMenu();el('agents').hidden=!el('agents').hidden};
+ document.addEventListener('pointerdown',e=>{if(!e.target.closest('#agents,#agentFilter'))el('agents').hidden=true});
+ function arrange(){for(const w of win){w.removeAttribute('style');w.classList.remove('expanded')}z=6}
+ el('resetLayout').onclick=arrange;
+ for(const w of win){
+   const bar=w.querySelector('.winbar');
+   w.addEventListener('pointerdown',()=>{if(!w.classList.contains('expanded'))w.style.zIndex=String(++z%60+5)});
+   bar.querySelector('button').onclick=()=>{
+    const expand=!w.classList.contains('expanded');
+    for(const other of win)other.classList.remove('expanded');
+    w.classList.toggle('expanded',expand)
+   };
+   bar.ondblclick=e=>{if(!e.target.closest('button'))bar.querySelector('button').click()};
+   bar.onpointerdown=e=>{
+    if(e.target.closest('button')||w.classList.contains('expanded'))return;
+    const box=w.getBoundingClientRect();drag={w,x:e.clientX-box.left,y:e.clientY-box.top};
+    bar.setPointerCapture(e.pointerId);
+   };
+   bar.onpointermove=e=>{
+    if(drag?.w!==w)return;
+    const s=rect(),box=w.getBoundingClientRect();
+    w.style.left=Math.max(0,Math.min(s.width-box.width,e.clientX-s.left-drag.x))+'px';
+    w.style.top=Math.max(0,Math.min(s.height-box.height,e.clientY-s.top-drag.y))+'px';
+   };
+   bar.onlostpointercapture=()=>{drag=null};
+ }
+ function drawDesktop(){
+   const items=records.slice(0,position);
+   const start=items.findLastIndex(e=>e.kind==='dag'&&e.data.sequence===1);
+   const trace=items.slice(Math.max(0,start));
+   const latest=items.at(-1),graph=trace.findLast(e=>e.kind==='claims')?.data;
+   const steps=new Map(trace.filter(e=>e.kind==='dag').map(e=>[e.data.task_id,e.data.to]));
+   const proof=k=>items.findLast(e=>e.kind==='proof'&&e.data.step===k)?.data;
+   const current=picked(latest?.kind,latest?.data||{});
+   el('steps').replaceChildren();
+   const stages=[
+    ['Plan review',['plan']],['Collect evidence',['minutes','register']],['Check conflicts',['synthesis','challenge','decision']],
+    ['Commit audit',['audit']],['Merge edits',['rows','columns','merge']],['Verify & restore',[]]
+   ];
+   for(const [label,ids] of stages){
+    const states=ids.map(k=>steps.get(k));
+    const done=ids.length?states.every(v=>v==='succeeded'):!!proof('rollback');
+    const busy=!done&&(ids.length?states.some(Boolean):!!proof('merge'));
+    const line=make('div','taskrow '+(done?'done':busy?'busy':''));
+    line.append(make('i','',done?'✓':''),make('span','',label),make('small','',done?'Done':busy?'Active':''));
+    el('steps').append(line);
+   }
+   const ev=Array.isArray(graph?.graph?.evidence)?graph.graph.evidence:[];
+   const pages=el('pages');pages.replaceChildren();
+   text('sourceCount',ev.length+' records');
+   for(let i=0;i<Math.max(3,Math.min(12,ev.length));i++){
+    const entry=ev[i],id=['minutes','register','challenge'][i];
+    const item=make('div','sourceitem'+(entry?(i===2&&graph?.fixture?' refute':''):' pending'));
+    item.append(make('b','',entry?.id||['Meeting minutes','Release register','Correction'][i]));
+    item.append(make(entry?'q':'span','',entry?.quote?.slice?.(0,240)||
+      (steps.get(id)==='succeeded'?'Submitted privately':steps.get(id)==='running'?'Reviewing record…':'Awaiting review')));
+    pages.append(item)
+   }
+   const code=el('codeLines');code.replaceChildren();
+   const merged=proof('merge'),restored=proof('rollback');
+   if(merged&&typeof merged.source_code==='string'){
+    for(const [i,line] of merged.source_code.trim().split('\n').slice(0,25).entries()){
+      const div=make('div',/Rows|Columns/.test(line)?'changed':'');div.append(make('i','',i+1),make('span','',line.slice(0,180)));code.append(div)
+    }
+   }else{
+    const row=steps.get('rows')==='succeeded',col=steps.get('columns')==='succeeded';
+    const template=[['package',' grid'],['',''],['const',' Rows = ',row?6:1],['const',' Columns = ',col?7:1],['const',' Cells = Rows * Columns']];
+    for(const [i,[word,rest,val]] of template.entries()){
+     const div=make('div',(i===2&&row)||(i===3&&col)?'changed':'');
+     div.append(make('i','',i+1),make('b','',word),rest,make('em','',val??''));code.append(div)
+    }
+   }
+   text('mergeState',restored?'Restored':merged?'Merged':'Working tree');
+   text('codeState',restored?'Root verified':merged?'Compiler checks passed':'Independent edits');
+   const log=el('consoleLog');log.replaceChildren();
+   for(const event of items.filter(e=>e.kind!=='dag'||e.data.to==='succeeded').slice(-7)){
+    const row=make('div',event.kind==='ifc'&&!event.data.allowed?'blocked':'');
+    row.append(make('b','',String(event.seq).padStart(2,'0')+'  ›  '),action(event));log.append(row);
+   }
+   if(!log.firstChild)log.append(make('div','','Waiting for events '));
+   log.scrollTop=log.scrollHeight;
+   const live=!!socket&&socket.readyState===1;
+   text('deskSource',live?'Daemon · playback':el('origin').textContent.includes('Local replay')?'Imported replay':'Recorded run');
+   el('deskSource').parentElement.classList.toggle('online',live);
+   const a=agents[current];
+   text('verb',latest?a.name+'  /  '+action(latest):action(null));
+   text('deskCount','Event '+position+' of '+records.length+' · '+(playing?'Task playback':'Paused')+' · Virtual cursors');
+   el('deskRange').max=Math.max(1,records.length);el('deskRange').value=Math.max(1,position);
+   text('deskPlay',playing?'Ⅱ':'▶');
+   sessionUI(items);
+   for(const agent of agents){
+    const last=items.findLast(e=>picked(e.kind,e.data)===agent.index);
+    agent.last=last?.seq??-1;
+    agent.busy=agent.last===latest?.seq||last?.data?.to==='running'||(last?.kind==='agent'&&!last.data.done);
+    const dim=focus>=0&&focus!==agent.index;
+    agent.pointer.classList.toggle('faded',dim);
+    agent.pointer.classList.toggle('park',!dim&&!agent.busy);
+    if(agent.busy&&agent.last!==agent.clicked){
+      agent.clicked=agent.last;
+      agent.pointer.classList.remove('action');
+      void agent.pointer.offsetWidth;
+      agent.pointer.classList.add('action')
+    }
+   }
+ }
+ function inspectAt(tab){
+   playing=false;document.body.classList.remove('desktop');stop();
+   view=tab;selected=null;seek(position||records.length);window.scrollTo(0,0);
+ }
+ el('toInspector').onclick=()=>inspectAt('dag');
+ el('details').onclick=()=>{
+   const kind=records[position-1]?.kind;
+   inspectAt(kind==='restore'?'checkpoint':['proof','claims','outbox','checkpoint','ifc'].includes(kind)?kind:'dag')
+ };
+ function start(){document.body.classList.add('desktop');stop();position=cursor;playing=false;drawDesktop()}
+ el('toDesktop').onclick=start;
+ el('deskPlay').onclick=()=>{
+  if(!playing&&position>=records.length)position=0;
+  playing=!playing;nextTime=0;drawDesktop()
+ };
+ el('deskNext').onclick=()=>{playing=false;position=Math.min(records.length,position+1);drawDesktop()};
+ el('deskRange').oninput=e=>{playing=false;position=Number(e.target.value);drawDesktop()};
+ el('rate').onclick=()=>{rate=rate===1?2:rate===2?4:rate===4?.5:1;text('rate',rate+'×')};
+ window.addEventListener('resize',arrange);
+ document.addEventListener('keydown',e=>{
+  if(!active()||e.target.closest('button,input,select'))return;
+  if(e.key==='Escape'){arrange();return}
+  if(e.code==='Space'){e.preventDefault();el('deskPlay').click()}
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    playing=false;position=Math.min(records.length,Math.max(1,position+(e.key==='ArrowLeft'?-1:1)));drawDesktop()
+  }
+ });
+ let lastTime=0;
+ function frameAt(t){
+   requestAnimationFrame(frameAt);
+   if(!active()||document.hidden)return;
+   if(records!==ref){ref=records;position=motion.matches?records.length:0;nextTime=0;playing=!motion.matches;previous=-1}
+   if(ref===records&&socket&&position===0&&records.length)playing=true;
+   if(playing&&t>=nextTime&&position<records.length){
+     position++;
+     const event=records[position-1];
+     nextTime=t+(event.kind==='dag'?665:1220)/rate;
+     if(position===records.length)playing=false;
+   }
+   if(position!==previous||mode!==records.length+'-'+!!socket){
+    mode=records.length+'-'+!!socket;previous=position;drawDesktop();
+   }
+   const area=rect(),ease=motion.matches?1:1-Math.exp(-Math.min(48,t-lastTime)/112);
+   lastTime=t;
+   const expanded=win.find(w=>w.classList.contains('expanded'));
+   for(const a of agents){
+    const host=surface(a.app),r=host.getBoundingClientRect(),p=a.pointer;
+    p.hidden=(!!expanded&&host!==expanded)||(liveMode&&a.index>=6);
+    const activeMove=a.busy&&(playing||streaming)&&!motion.matches;
+    const phase=t*.003+a.index*2;
+    const dx=activeMove?Math.sin(phase)*18:0,dy=activeMove?Math.cos(phase*1.6)*8:0;
+    const progress=a.last>0?(a.last*17%9-4)*.025:0;
+    const read=a.busy&&(playing||streaming)?Math.sin(phase*.52)*.085:0;
+    const x=Math.min(area.width-20,Math.max(2,r.left-area.left+r.width*(a.x+progress+read)+dx));
+    const y=Math.min(area.height-47,Math.max(2,r.top-area.top+r.height*a.y+dy));
+    if(!a.px){a.px=x;a.py=y}
+    a.px+=(x-a.px)*ease;a.py+=(y-a.py)*ease;
+    p.classList.toggle('reverse',a.px>area.width-102);
+    p.style.transform='translate3d('+a.px+'px,'+a.py+'px,0)';
+   }
+ }
+ document.body.classList.add('desktop');
+ requestAnimationFrame(frameAt);
+ return {start};
+})();
 
 </script>
 </html>
