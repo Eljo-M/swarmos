@@ -117,6 +117,7 @@ pub struct Preview {
 }
 #[derive(Clone)]
 pub struct Plan {
+    split: Option<tauri::AppHandle>,
     seal: String,
     id: String,
     dir: PathBuf,
@@ -378,6 +379,7 @@ pub fn prepare(
         expires_utc_ms: expires,
     };
     let mut plan = Plan {
+        split: None,
         seal: String::new(),
         id: run,
         dir,
@@ -412,6 +414,16 @@ fn commitment(slot: usize, lane: &Lane, file: &str, call: &mcp::Bound) -> Result
     ))?))
 }
 impl Plan {
+    pub fn enable_split(&mut self, app: &tauri::AppHandle) -> Result<()> {
+        self.verify_connections()?;
+        if let Some(m) = &self.model {
+            self.split = Some(app.clone());
+            self.preview.note.push_str(" Role routing is enabled. Each worker request sent to a server or provider needs a separate text review.");
+            self.preview.model_label = format!("{} · {}", m.label, m.provider);
+            self.seal = self.digest()?;
+        }
+        Ok(())
+    }
     pub(crate) fn handoff_scope(&self) -> (String, bool) {
         (self.goal.clone(), !self.calls.is_empty())
     }
@@ -420,6 +432,7 @@ impl Plan {
     fn digest(&self) -> Result<String> {
         Ok(hash(bytes(&(
             "work.execution.v1",
+            self.split.is_some(),
             &self.id,
             &self.dir,
             &self.goal,

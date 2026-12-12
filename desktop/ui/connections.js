@@ -217,7 +217,8 @@
   const name=provider(),stored=saved.has(name),reuse=stored&&checked('useSaved')
   const blocked=connecting||!!busy||scanning
   for(const el of $('onlineModels').querySelectorAll('button,input,select'))el.disabled=blocked
-  $('showOnline').disabled=$('showLocal').disabled=blocked
+  $('showServers').disabled=$('showOnline').disabled=$('showLocal').disabled=blocked
+  window.endpointUI?.sync(blocked)
   $('forgetKey').hidden=!stored&&!sessions.has(name)
   $('lockOnline').hidden=!sessions.size
   $('useSavedField').hidden=!stored
@@ -242,9 +243,12 @@
   cloudStatus('')
   syncCloud()
  }
- async function chooseSource(online){
-  $('localModels').hidden=online;$('onlineModels').hidden=!online
-  $('showLocal').setAttribute('aria-pressed',String(!online));$('showOnline').setAttribute('aria-pressed',String(online))
+ async function chooseSource(online,servers=false){
+  if(window.endpointUI?.pending())return
+  $('localModels').hidden=online||servers;$('onlineModels').hidden=!online;$('serverModels').hidden=!servers
+  $('showLocal').setAttribute('aria-pressed',String(!online&&!servers));$('showOnline').setAttribute('aria-pressed',String(online))
+  $('showServers').setAttribute('aria-pressed',String(servers))
+  window.endpointUI?.source(servers)
   clearKey()
   if(!online)return
   if(!savedLoaded&&!connecting){
@@ -262,9 +266,10 @@
  }
  window.openModelPicker=()=>{
   if(onlineModel(selected))$('onlineProvider').value=selected.provider
-  chooseSource(onlineModel(selected))
+  chooseSource(onlineModel(selected),!!window.endpointUI?.has(selected?.id))
  }
  $('showLocal').onclick=()=>chooseSource(false)
+ $('showServers').onclick=()=>chooseSource(false,true)
  $('showOnline').onclick=()=>chooseSource(true)
  $('picker').addEventListener('close',clearKey)
  $('onlineProvider').onchange=updateProvider

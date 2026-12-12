@@ -434,11 +434,22 @@ pub fn run(
     if let Some(source) = plan.source.as_ref() {
         source.approved_bytes(&source.preview.plan_hash)?;
     }
-    let opened = plan
+    let mut opened = plan
         .model
         .as_ref()
         .map(|m| chat::connect(m, true, stop))
         .transpose()?;
+    if let (Some((conn, _)), Some(app), Some((m, n))) = (&mut opened, &plan.split, plan.model_use())
+    {
+        crate::roles::attach(
+            app,
+            conn,
+            m,
+            crate::roles::Role::WorkWriter,
+            n,
+            Some(plan.preview.expires_utc_ms),
+        )?;
+    }
     if now()? > plan.preview.expires_utc_ms || stop.load(Ordering::SeqCst) {
         return Err("Work cancelled before launch.".into());
     }

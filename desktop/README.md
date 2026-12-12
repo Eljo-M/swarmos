@@ -6,7 +6,7 @@ Keep the extracted folder together. Run SwarmOS.exe as a regular Windows x64 use
 
 **Models** opens a metadata catalog. It checks the standard Ollama manifests and blobs, OLLAMA_MODELS, the Hugging Face cache, LM Studio, Unsloth, Downloads and the bundled models folder. Split GGUF files appear once when all numbered parts are present. This is discovery by filename and manifest. Compatibility depends on the installed llama.cpp build, available memory and model architecture. Use **Open GGUF** for another file or **Find folder** for a custom library. For split weights choose part 00001. Only open trusted files.
 
-**Connect Ollama** requests the catalog from 127.0.0.1:11434/api/tags. Select an Ollama API entry for its native chat template, or choose a disk entry to use the CPU runner directly. Ollama disk entries reference the base weights and may omit adapters or template settings. Local servers have their own data policies. Scanning and selecting do not issue inference requests. An alternate model needs confirmation on Send.
+**Connect Ollama** opens the server settings. **Check models** requests the local catalog and load status after Windows approval. Select an Ollama API entry to use its native template, or choose a disk entry to run the weights directly. Disk entries can omit adapters or template settings. Scanning and selecting send no inference requests.
 
 - **Recommended** lets the selected model divide the request using the embedded coordinator instructions. Auto may answer directly. Swarm and Swarm + WSL request two to four specialists by default. Move the **Agents** slider to request exactly one to four specialists. The coordinating model plans and combines responses separately. Workers share the selected model, with up to two concurrent model requests. A server can queue requests. Review the team plan and expand individual contributions. The model can repeat tasks, use an unsuitable role or get facts wrong.
 - **Solo** sends one request. Recent context uses excerpts of up to three preceding replies on the same model. New chat clears the conversation window and model context. Text is kept in memory for up to 24 recent turns for saving and editor actions. Saved files, signed hashes and on-screen evidence remain.
@@ -50,7 +50,21 @@ Use **Esc** to request an emergency stop while the companion runs. The companion
 
 ## Models
 
-The included Qwen2.5 0.5B Q4_K_M runs through llama.cpp on CPU when requested. The local model process runs in a kill-on-close Windows Job Object. Select another trusted local GGUF or find chat models served on a user-specified 127.0.0.1 port. This client supports OpenAI-compatible /v1/models and /v1/chat/completions without an external key. Authenticated Studio access in the earlier client is separate. A server can forward a request elsewhere. Only use a server you trust. An incompatible reply is refused. Signed planner and report records live beside their local run data.
+**On this PC** runs a trusted GGUF through a bundled llama.cpp worker. CPU and supported Vulkan builds use a Windows Job Object that limits CPU use and closes the worker on exit. The CPU limit applies to SwarmOS workers, not to an independently started model server. Available memory and accelerator support guide the default selection between bundled Qwen2.5 0.5B and Qwen3.5 4B when both are present.
+
+**Servers** connects to a running listener on 127.0.0.1. Choose its type and port. Enter only a token issued by that server, then use **Check models**. Review the Windows prompt before discovery and choose a model explicitly. Repeat for another endpoint. Each session stays separate. Rechecking a connection successfully replaces its old model choices. Disconnect, rescan the disk catalog or quit to clear server credentials. New chat keeps your connections.
+
+| Server | Initial port | Requirements |
+| --- | ---: | --- |
+| Ollama | 11434 | Local models with a digest. The app checks metadata and the digest again before use. |
+| Unsloth Studio | 8888 | Use an inference-only Studio key. Load a text model in Studio before checking. |
+| LM Studio | 1234 | Start the developer server. Load one instance of the selected model. |
+| llama.cpp | 8080 | Run llama-server with its model and properties endpoints available. |
+| OpenAI-compatible | 1234 | Supply a local models endpoint and a chat completions endpoint. |
+
+Listed sizes, context and load status come from the server. The connection does not attest to the server's identity, weights, downstream routing or price. A server may forward your data, load a model or charge for use. SwarmOS asks before sending. A request already delivered can finish after Stop. This connection supports text inference. It does not start a server or train a model.
+
+**Online** is separate. Choose a supported cloud provider and enter its API key there. Saved cloud credentials use Windows user protection. Review the destination and permissions on each task. Signed execution receipts and reports stay with their local run data.
 
 ## Optional editor prerequisites
 

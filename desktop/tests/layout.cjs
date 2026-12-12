@@ -13,7 +13,7 @@ Object.assign(process.env, {TMP:scratch, TEMP:scratch, TMPDIR:scratch})
 const {chromium} = require(require.resolve('playwright', {
   paths:[__dirname,path.dirname(path.dirname(process.execPath))]
 }))
-const assets = new Map(['index.html','app.js','chat.js','commands.js','app.css','chat.css','replay.js','replay.css','studio.js','studio.css','work.js','work.css','code-review.js','code-review.css','connections.js','connections.css','mcp.js','mcp.css','parallel-access.js','parallel-access.css','access.js','access.css','gallery.js','gallery-replay.js','gallery-replay.css','gallery.css','sources.js','sources.css','local-search.js','local-search.css','web-reader.js','research.js','research-export.js','queue.js','queue.css','parallel-read.js','parallel-read.css','browser-seats.js','browser-seats.css','activity.js','activity.css','research-export.css','research.css','web-reader.css','intents.js','launch.js','launch.css','compute.js','compute.css','skills.js','skills.css'].map(file => [
+const assets = new Map(['index.html','app.js','chat.js','commands.js','app.css','chat.css','replay.js','replay.css','studio.js','studio.css','work.js','work.css','code-review.js','code-review.css','connections.js','connections.css','endpoints.js','endpoints.css','mcp.js','mcp.css','parallel-access.js','parallel-access.css','access.js','access.css','gallery.js','gallery-replay.js','gallery-replay.css','gallery.css','sources.js','sources.css','local-search.js','local-search.css','web-reader.js','research.js','research-export.js','queue.js','queue.css','parallel-read.js','parallel-read.css','browser-seats.js','browser-seats.css','activity.js','activity.css','research-export.css','research.css','web-reader.css','intents.js','launch.js','launch.css','compute.js','compute.css','skills.js','skills.css'].map(file => [
   'http://swarm.test/'+file, {
     contentType:({'html':'text/html','css':'text/css','js':'application/javascript'})[file.split('.').pop()]+'; charset=utf-8',
     body:fs.readFileSync(path.join(ui,file))
@@ -164,7 +164,7 @@ async function check(page,width,height,light) {
       node.append(work)
       $('messages').append(node)
       if(sample===first){
-        busy='Thinking';activeTurn={node,status,work}
+        busy='Thinking';activeTurn={node,status,work,requestId:'1'.repeat(32),generation:stopGeneration}
         window.progressFixture({role:'Coordinator',stage:'assigned',text:JSON.stringify(first.agents.map(a=>({role:a.role,task:'Test'})))})
         for(const i of [1,0])window.progressFixture({role:'agent'+(i+1),stage:'done',text:first.agents[i].draft})
         busy='';activeTurn=null
@@ -266,7 +266,7 @@ async function run(){
       window.threadResets=0
       window.hostCalls=0
       const listeners={}
-      window.progressFixture=payload=>listeners['agent-progress']({payload})
+      window.progressFixture=payload=>listeners['agent-progress']({payload:{request_id:'1'.repeat(32),...payload}})
       window.__TAURI__={event:{listen:async(name,fn)=>{listeners[name]=fn;return ()=>{if(listeners[name]===fn)delete listeners[name]}}},core:{invoke:async(cmd,args)=>{
         if(cmd==='inventory')return [{provider:'Bundled',label:'Qwen2.5-0.5B-Instruct-Q4_K_M',id:'offline',bytes:491400032,parts:1}]
         if(cmd==='compute_info'&&JSON.stringify(args)==='{}')return {mode:'auto',threads:4,ram_mib:8192,free_mib:4096,vulkan:false,can_gpu:false,adapters:[],recommend_4b:false}

@@ -26,6 +26,7 @@ mod queue;
 mod research;
 mod research_export;
 mod router;
+mod roles;
 mod seats;
 mod source_tool;
 mod sources;
@@ -452,6 +453,8 @@ async fn converse(
     mode: String,
     count: usize,
     discuss_only: Option<bool>,
+    routes: Option<roles::Routes>,
+    request_id: Option<String>,
 ) -> Result<router::Reply> {
     work(state, move |t, stop| {
         if count>4 || prompt.trim().is_empty() || prompt.chars().count()>2400 || !matches!(mode.as_str(),"auto"|"swarm"|"desks"|"single"){return Err("Check the message and selected team.".into())}
@@ -462,7 +465,9 @@ async fn converse(
         }else{
             "Send the current message, any figures included in it and contributions from this turn to prepare a reply."
         };
-        permissions::selected(&app,t,&model,purpose,max,stop)?;
+        if routes.is_none() {
+            permissions::selected(&app,t,&model,purpose,max,stop)?;
+        }
         chat::ask(
             &app,
             &root(&app)?,
@@ -472,6 +477,8 @@ async fn converse(
             &mode,
             count,
             consider,
+            routes,
+            request_id.as_deref(),
             stop,
         )
     })
@@ -716,6 +723,7 @@ async fn work_plan(
     model: String,
     count: usize,
     offers: Option<Vec<mcp::Offer>>,
+    split: Option<bool>,
 ) -> Result<dispatch::Proposal> {
     work(state, move |t, stop| {
         t.desk.pending = None;
@@ -733,6 +741,7 @@ async fn work_plan(
             count,
             t.desk.source.is_some(),
             &offers,
+            split.unwrap_or(false).then_some(&app),
             stop,
         )
     })
@@ -782,11 +791,12 @@ async fn work_preview(
     bindings: Option<Vec<mcp::Binding>>,
     find: String,
     replace: String,
+    split: Option<bool>,
 ) -> Result<dispatch::Preview> {
     work(state, move |t, stop| {
         t.desk.pending = None;
         let calls = t.connections.bind(&jobs, bindings.unwrap_or_default())?;
-        let plan = dispatch::prepare(
+        let mut plan = dispatch::prepare(
             &root(&app)?,
             &t.chat,
             t.desk.source.as_ref(),
@@ -797,6 +807,9 @@ async fn work_preview(
             &replace,
             calls,
         )?;
+        if split.unwrap_or(false) {
+            plan.enable_split(&app)?;
+        }
         if stop.load(Ordering::SeqCst) {
             return Err("Preview cancelled.".into());
         }
@@ -948,6 +961,7 @@ fn main() {
             endpoints::endpoint_probe,
             endpoints::endpoint_disconnect,
             converse,
+            roles::review::work_critique,
             queue::queue_plan,
             queue::handoff::queue_revision,
             queue::handoff::queue_accept,

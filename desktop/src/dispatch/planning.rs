@@ -246,6 +246,7 @@ pub fn propose(
     count: usize,
     has_source: bool,
     offers: &mcp::Offers,
+    split: Option<&tauri::AppHandle>,
     stop: &AtomicBool,
 ) -> Result<Proposal> {
     validate_goal(goal)?;
@@ -297,8 +298,22 @@ pub fn propose(
             offers.commitment(),
         ))?)
     };
-    let policy = hash("read-only-model-plan/no-attachments/no-authority");
-    let (conn, _host) = chat::connect(&source, true, stop)?;
+    let policy = hash(if split.is_some() {
+        "role.work-planner.v1/review-each-external-transfer/no-attachments/no-authority"
+    } else {
+        "read-only-model-plan/no-attachments/no-authority"
+    });
+    let (mut conn, _host) = chat::connect(&source, true, stop)?;
+    if let Some(app) = split {
+        crate::roles::attach(
+            app,
+            &mut conn,
+            &source,
+            crate::roles::Role::WorkPlanner,
+            2,
+            None,
+        )?;
+    }
     let run = token();
     let dir = base.join(format!("proposal-{run}"));
     fs::create_dir(&dir).map_err(|e| e.to_string())?;

@@ -225,6 +225,20 @@ fn locate(m: &Model) -> Result<Arc<Server>> {
 pub fn is_server(m: &Model) -> bool {
     matches!(m.provider.as_str(), "Ollama API" | "Local API")
 }
+pub(crate) fn destination(m: &Model) -> Result<String> {
+    let server = locate(m)?;
+    let selected = server.item(m)?;
+    if matches!(server.ep.kind, Kind::Unsloth | Kind::LmStudio)
+        && selected.facts.loaded != Some(true)
+    {
+        return Err("Load the selected role model and refresh this server first.".into());
+    }
+    Ok(format!(
+        "{} · http://127.0.0.1:{}",
+        server.ep.name(),
+        server.ep.port
+    ))
+}
 pub fn safe_model_id(s: &str) -> bool {
     catalog::safe_id(s)
 }

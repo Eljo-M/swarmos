@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="work.css">
 <link rel="stylesheet" href="code-review.css">
 <link rel="stylesheet" href="connections.css">
+<link rel="stylesheet" href="endpoints.css">
 <link rel="stylesheet" href="mcp.css">
 <link rel="stylesheet" href="access.css">
 <link rel="stylesheet" href="parallel-access.css">
@@ -28,6 +29,7 @@
 <script src="code-review.js" defer></script>
 <script src="mcp.js" defer></script>
 <script src="connections.js" defer></script>
+<script src="endpoints.js" defer></script>
 <script src="parallel-access.js" defer></script>
 <script src="access.js" defer></script>
 <script src="gallery.js" defer></script>
@@ -437,15 +439,39 @@
 <div class="actions left"><button id="readCsv" class="primary">Choose CSV</button><button id="useCsv" class="primary" hidden>Insert figures</button><button id="skipCsv">Cancel</button></div></dialog>
 <dialog id="picker" aria-labelledby="heading">
 <div class="between"><h2 id="heading">Choose a model</h2><button id="close" aria-label="Close">✕</button></div>
-<div id="modelSources" role="group" aria-label="Model source"><button id="showLocal" aria-pressed="true">On this PC</button><button id="showOnline" aria-pressed="false">Online</button></div>
+<div id="modelSources" role="group" aria-label="Model source"><button id="showLocal" aria-pressed="true">On this PC</button><button id="showServers" aria-pressed="false">Servers</button><button id="showOnline" aria-pressed="false">Online</button></div>
 <div id="localModels">
 <p>Scanning reads only the catalog. Send, Plan work and approved model tasks can run a model.</p>
 <div class="actions left"><button data-source="file" class="primary">Open GGUF</button><button data-source="folder">Find folder</button><button data-source="scan">Rescan</button></div>
 <div id="choices"></div>
 <div id="ollamaInfo"></div>
-<div class="actions left"><button data-source="ollama">Connect Ollama</button><label>127.0.0.1 <input id="chatPort" type="number" min="1024" max="65535" value="1234" aria-label="Local API port"></label><button data-source="server">Find API models</button></div>
-<p>Only connect servers you trust. They can forward prompts. Use Find folder to locate an Ollama models directory.</p>
+<div class="actions left"><button id="ollamaServer">Connect Ollama</button><button id="unslothServer">Unsloth Studio</button></div>
+<p>Find folder also accepts an Ollama models directory. Rescan refreshes files and disconnects local servers.</p>
 <div role="status" id="catalogStatus"></div>
+</div>
+<div id="serverModels" hidden>
+ <div class="epRow">
+  <label>Model server
+   <select id="serverKind">
+    <option value="ollama">Ollama</option>
+    <option value="unsloth">Unsloth Studio</option>
+    <option value="lmstudio">LM Studio</option>
+    <option value="llamacpp">llama.cpp</option>
+    <option value="openai">OpenAI-compatible</option>
+   </select>
+  </label>
+  <label>Local address<span class="epHost">127.0.0.1<span aria-hidden="true">:</span><input id="chatPort" type="number" min="1024" max="65535" value="11434" step="1" aria-label="Local server port"></span></label>
+ </div>
+ <p id="serverHelp"></p>
+ <label id="serverSecret" hidden><span id="serverKeyLabel">Session token</span><input type="password" id="serverKey" maxlength="1024" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="serverHelp"></label>
+ <div class="epRow epCheck">
+  <button id="serverCheck" class="primary">Check models</button>
+  <small>Metadata only. No inference.</small>
+ </div>
+ <p id="serverNotice">Use a server you trust. It may forward requests or charge for them. Windows asks before sending. Tokens stay in memory until disconnect, rescan or exit.</p>
+ <div role="status" id="serverStatus" aria-live="polite"></div>
+ <input id="serverFilter" type="search" hidden placeholder="Filter server models" aria-label="Filter server models" autocomplete="off">
+ <div id="serverSessions"></div>
 </div>
 <div id="onlineModels" hidden>
  <p>Use your provider account. Cloud requests may cost money. Only the current request is sent, without chat history. Windows asks before inference.</p>

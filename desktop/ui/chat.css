@@ -65,6 +65,20 @@ body:is([data-view=seats],[data-view=log],:is([data-view=pc],[data-view=panels])
 .turn details .body{border-left:2px solid var(--edge);padding-left:16px;margin:14px 0;color:var(--dim)}
 .status{color:var(--accent);font-size:13px;margin:15px 0 10px;font-weight:550;overflow-wrap:anywhere}
 .status.complete{color:var(--sky)}
+.turn .turnIssue{color:var(--warn);margin-bottom:7px}
+.turn .status:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:3px}
+.turnRecovery{display:flex;align-items:center;justify-content:space-between;gap:10px 18px;flex-wrap:wrap;background:var(--panel);padding:13px 15px;border-radius:11px;border:1px solid var(--edge)}
+.turnRecovery p{color:var(--dim);font-size:14px;line-height:1.5;flex:1 1 240px}
+.turnRecovery button{flex:none}
+.turn .completedTeam{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.turn .completedTeam details{min-width:0;max-width:100%;padding:4px 0;overflow-wrap:anywhere}
+.turn .completedTeam details[open]{flex:1 0 100%;margin-bottom:0}
+.turn .completedTeam summary{padding:4px 0;cursor:pointer}
+.turn .completedTeam summary:hover{color:var(--fg)}
+.turn .completedTeam .assignments summary{color:var(--fg)}
+.turn .replyActions{justify-content:flex-start;gap:7px}
+.turn .replyActions button{min-height:32px}
+.turn .replyActions button:first-child{background:var(--shade);color:var(--accent)}
 .turn .actions{margin-top:20px}
 .turn button{font-size:12px;padding:7px 11px}
 #chatProof:not(:empty){margin:0 0 20px}

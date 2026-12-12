@@ -6,7 +6,7 @@ let hostTurn=null
 let selected=null,scanning=false,turns=0,activeTurn=null
 const line=(v,c)=>make('div',v,c)
 const modelTitle=m=>m.label.replace(/^Qwen3\.5-4B-Q4_K_M$/i,'Qwen 3.5 · 4B').replace(/^Qwen2\.5-0\.5B-Instruct-Q4_K_M$/i,'Qwen 2.5 · 0.5B')
-const info=m=>[m.provider,m.bytes?(m.bytes>1e9?(m.bytes/1e9).toFixed(1)+' GB':Math.round(m.bytes/1e6)+' MB'):'',m.parts>1?m.parts+' parts':''].filter(Boolean).join('  ·  ')
+const info=m=>[window.endpointUI?.describe(m.id)||m.provider,m.bytes?(m.bytes>1e9?(m.bytes/1e9).toFixed(1)+' GB':Math.round(m.bytes/1e6)+' MB'):'',m.parts>1?m.parts+' parts':''].filter(Boolean).join('  ·  ')
 function chooseModel(m){
  selected=m
  text('selected',m?modelTitle(m):'Select a model')
@@ -19,7 +19,7 @@ function chooseModel(m){
 function listModels(){
  $('choices').replaceChildren()
  for(const m of catalog.values()){
- if(onlineModel(m))continue
+ if(onlineModel(m)||window.endpointUI?.has(m.id))continue
  const b=addButton($('choices'),'',()=>{
   chooseModel(m);$('picker').close()
   const field=$('revisionEditor').hidden?'workGoal':'revisionFeedback'
@@ -37,7 +37,10 @@ async function inventory(mode){
  scanning=true;syncChat();text('catalogStatus','Reading catalog…')
  try{
  const items=await invoke('inventory',{mode,port:mode==='server'?Number($('chatPort').value):0})
- if(mode==='scan')for(const [id,m] of catalog)if(!onlineModel(m))catalog.delete(id)
+ if(mode==='scan'){
+  window.endpointUI?.clear()
+  for(const [id,m] of catalog)if(!onlineModel(m))catalog.delete(id)
+ }
  for(const m of items)catalog.set(m.id,m)
  const small=items.find(m=>m.provider==='Bundled'&&/^qwen2\.5-0\.5b-instruct-q4_k_m$/i.test(m.label))
  const large=items.find(m=>m.provider==='Bundled'&&/^qwen3\.5-4b-q4_k_m$/i.test(m.label)&&m.bytes===2740937888)
@@ -192,6 +195,8 @@ function toolCard(panel,route,prompt){
  panel.node.append(body,actions);scrollEnd()
 }
 async function directTask(route,prompt,panel,workerCount){
+ const generation=stopGeneration
+ if(!panel.node.isConnected)return
  if(route.kind==='parallel'){
   if(window.prepareParallelRead)window.prepareParallelRead({jobs:route.jobs,workers:workerCount},panel)
   else {panel.status.textContent='Search planning is unavailable. Nothing was sent.';$('prompt').value=prompt}
@@ -203,7 +208,7 @@ async function directTask(route,prompt,panel,workerCount){
  if(route.kind==='limit'||route.kind==='connect'){toolCard(panel,route,prompt);return}
  const label={gallery:'Finding pictures',sources:'Finding sources',launch:'Looking up apps'}[route.kind]
  if(!label)return
- let started=false
+ let started=false,failed=false
  await action(label,async()=>{
   started=true
   try{
@@ -212,6 +217,7 @@ async function directTask(route,prompt,panel,workerCount){
     $('members').replaceChildren()
     for(let i=0;i<workerCount;i++)member('photo'+i,'Agent '+(i+1),route.query,['mint','lilac','sky','peach'][i%4],'Waiting')
     const result=await window.runGallery({query:route.query,count:route.count,workers:workerCount},panel)
+    if(generation!==stopGeneration||!panel.node.isConnected)return
     for(let i=0;i<workerCount;i++){
      const count=result.photos.filter(p=>p.slot%workerCount===i).length
      text('statusphoto'+i,count?count+' saved':'No result')
@@ -222,15 +228,16 @@ async function directTask(route,prompt,panel,workerCount){
     await window.runLauncher({query:route.query},panel)
    }
   }catch(err){
+   failed=true
    if(route.kind==='gallery')for(let i=0;i<workerCount;i++)text('statusphoto'+i,'Stopped')
-   panel.status.textContent=String(err||'Task interrupted.')
-   if(!$('prompt').value)$('prompt').value=prompt
-   throw err
+   if(panel.node.isConnected)offerRecovery(panel,prompt,generation!==stopGeneration,err)
   }
  })
- if(!started)$('prompt').value=prompt
+ if(!panel.node.isConnected)return
+ if(!started&&!$('prompt').value)$('prompt').value=prompt
+ if(route.kind==='gallery'&&generation!==stopGeneration)retireTeam(true)
  syncChat()
- if(current==='chat')$('prompt').focus({preventScroll:true})
+ if(failed)focusTurn(panel)
 }
 function stageTask(route){
  if(!route)return false
@@ -396,8 +403,23 @@ document.addEventListener('keydown',e=>{
 $('prompt').onkeydown=e=>{
  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('send').click()}
 }
-const agentEvents=window.__TAURI__.event.listen('agent-progress',({payload:{role,stage:state,text:body}})=>{
- if(!activeTurn||busy!=='Thinking')return
+function retireTeam(stopped){
+ for(const state of $('members').querySelectorAll('.member>small')){
+  if(['Working','Waiting','Queued','Review','Idle','Searching','Selecting','Fetching','Retrying'].includes(state.textContent)){
+   state.textContent=state.textContent==='Queued'?'Not started':stopped?'Stopped':'Interrupted'
+  }
+ }
+}
+$('stop').addEventListener('click',()=>{
+ if(busy!=='Thinking'||!activeTurn)return
+ retireTeam(true)
+ text('hint','Stop requested')
+ activeTurn.status.textContent='Stopping…'
+})
+const agentEvents=window.__TAURI__.event.listen('agent-progress',({payload})=>{
+ if(!activeTurn||busy!=='Thinking'||activeTurn.generation!==stopGeneration||
+    !activeTurn.requestId||payload?.request_id!==activeTurn.requestId||!activeTurn.node.isConnected)return
+ const {role,stage:state,text:body}=payload
  if(role==='Runtime'&&state==='ready'){
   activeTurn.runtime=body
   text('modelInfo',info(selected)+' · '+body)
@@ -415,7 +437,7 @@ const agentEvents=window.__TAURI__.event.listen('agent-progress',({payload:{role
  if($('recommend').checked){text('sizeValue',n||'Solo');if(n)$('size').value=n}
  text('howMany',n?n+(n===1?' agent':' agents'):'Direct answer')
  text('hint',n?'Starting '+n+(n===1?' agent':' agents')+'…':'Writing a reply…')
- $('statusCoordinator').textContent='Waiting'
+ if($('statusCoordinator'))text('statusCoordinator','Waiting')
  const planDetails=make('details','','assignments')
  planDetails.append(make('summary',n?'Team plan · '+n+(n===1?' assignment':' assignments'):'Plan · Direct answer'))
  for(const [i,a] of assignments.entries()){
@@ -438,13 +460,23 @@ const agentEvents=window.__TAURI__.event.listen('agent-progress',({payload:{role
  const complete=assignments.filter((_,i)=>$('statusagent'+(i+1))?.textContent==='Done').length
  text('hint',role==='Model'?'Connecting to model…':role.startsWith('agent')?complete+' of '+assignments.length+' assignments complete':activeTurn.status.textContent)
 })
-async function desktops(turn){
+async function desktops(turn,generation=stopGeneration){
+ if(generation!==stopGeneration||busy)return
  tab('seats')
  await action('Running editors',async()=>{
- await listen;resetSeats()
+ await listen
+ if(generation!==stopGeneration)return
+ resetSeats()
  turn.agents.forEach((a,i)=>{roles['agent'+(i+1)]=a.role})
  text('seatIntro','Each agent writes its own response in a separate WSL editor. Windows verifies the saved notes.')
- summaries=await invoke('write_desks',{guest:guest(),id:turn.id})
+ let reports
+ try{reports=await invoke('write_desks',{guest:guest(),id:turn.id})}
+ catch(error){if(generation===stopGeneration)throw error}
+ if(generation!==stopGeneration){
+  text('seatIntro','Stop requested. Some files may have been written. Check Saved files before trying again.')
+  return
+ }
+ summaries=reports
  finishSeats()
  for(const r of summaries)evidence(roles[r.role]+' editor',r.anchor)
  })
@@ -455,27 +487,74 @@ function originalDraft(parent,draft,value){
  detail.append(make('summary','Original model draft'),make('pre',draft))
  parent.append(detail)
 }
+function focusTurn({node,status}){
+ if(current!=='chat'||!node.isConnected||document.querySelector('dialog[open]'))return
+ const active=document.activeElement
+ if(active!==document.body&&active!==$('prompt')&&active!==$('cancel'))return
+ status.tabIndex=-1
+ status.focus({preventScroll:true})
+ const room=$('stream').getBoundingClientRect(),top=status.getBoundingClientRect().top
+ const bottom=node.getBoundingClientRect().bottom
+ if(bottom-top<=room.height&&bottom>room.bottom)$('stream').scrollTop+=bottom-room.bottom
+ else if(top<room.top||bottom>room.bottom)$('stream').scrollTop+=top-room.top-6
+}
+function offerRecovery(panel,prompt,stopped,error){
+ const {node,work,status}=panel
+ if(!node.isConnected)return
+ const field=$('prompt')
+ if(!field.value)field.value=prompt
+ const reason=String(error||'')
+ const cancelled=stopped||/^(?:canceled|cancelled|stopped|declined)\b/i.test(reason)
+ const interrupted=work.querySelectorAll('[data-agent]').length
+ const title=cancelled?'Stopped · No final result':'Could not finish this request'
+ status.classList.remove('complete')
+ status.classList.add('turnIssue')
+ status.textContent=title
+ const help=line('','turnRecovery')
+ let hint='Check the request and your connection before trying again.'
+ if(cancelled)hint='Edit the request to try again. A service already contacted may still finish.'
+ else if(/credential|secret|password/i.test(reason))hint='Remove credentials and private information before trying again.'
+ else if(/deadline|timeout|timed out|did not respond/i.test(reason))hint='The model took too long. Try a shorter request or choose another model.'
+ else if(/assignment|team|roster/i.test(reason))hint='Try a more specific request, change the number of agents or choose Solo.'
+ else if(/model|gguf|gpu|memory/i.test(reason))hint='Check the selected model and its runtime in Models, then try again.'
+ if(interrupted)hint='Partial agent drafts are unconfirmed. '+hint
+ help.append(make('p',hint))
+ const edit=addButton(help,'Edit request',()=>{
+  if(busy||scanning||!node.isConnected)return
+  if(field.value&&field.value!==prompt&&!confirm('Replace your current draft with this request?'))return
+  field.value=prompt;syncChat();field.focus()
+ })
+ edit.type='button'
+ node.querySelector(':scope > .turnRecovery')?.remove()
+ status.after(help)
+}
 function showTurn(turn,panel){
  chatTurns.set(panel.node,turn)
+ panel.node.querySelector(':scope > .turnRecovery')?.remove()
+ panel.status.classList.remove('turnIssue')
  if(typeof turn.assignment_note==='string'&&turn.assignment_note.trim()){
   const summary=panel.work.querySelector('.assignments summary')
   const note=line(turn.assignment_note.trim(),'assignment')
   if(summary)summary.after(note)
   else panel.work.prepend(note)
  }
+ const reorder=!panel.work.contains(document.activeElement)
  for(const [i,agent] of turn.agents.entries()){
   const key='agent'+(i+1)
   let section=panel.work.querySelector('details[data-agent="'+key+'"]')
   if(!section){
    section=make('details');section.dataset.agent=key
    section.append(make('summary'),line(agent.output,'body'))
-   panel.work.append(section)
   }
-  section.querySelector('summary').textContent=agent.role
+  if(reorder||!section.parentNode)panel.work.append(section)
+  section.querySelector('summary').textContent=(i+1)+' · '+agent.role
   const output=section.querySelector('.body')
   if(output)output.textContent=agent.output
   originalDraft(section,agent.draft,agent.output)
  }
+ panel.work.classList.add('completedTeam')
+ const submittedPlan=panel.work.querySelector('.assignments')
+ if(submittedPlan&&!submittedPlan.contains(document.activeElement))submittedPlan.open=false
  panel.status.textContent=(turn.agents.length?'Coordinator':'Assistant')+'   ·   '+turn.model
  panel.status.classList.add('complete')
  if(turn.analysis){
@@ -483,7 +562,8 @@ function showTurn(turn,panel){
  stats.append(make('summary','Calculated in WSL · '+turn.analysis.anchor.final_hash.slice(0,10)),make('pre',turn.analysis.summary))
  panel.node.append(stats)
  }
- const controls=line('','actions left')
+ const controls=line('','actions left replyActions')
+ controls.setAttribute('role','group');controls.setAttribute('aria-label','Reply actions')
  const save=addButton(controls,'Save to Windows',()=>action('Saving notes',async()=>{
  const anchor=await invoke('save_turn',{id:turn.id})
  evidence('Windows notes',anchor)
@@ -492,7 +572,7 @@ function showTurn(turn,panel){
  save.dataset.export='true'
  }))
  prepareHost(turn)
- addButton(controls,'Use this PC',()=>{prepareHost(turn);window.openOffice('chat')})
+ addButton(controls,'Use in Office',()=>{prepareHost(turn);window.openOffice('chat')})
  addButton(controls,'SwarmOS panels',()=>{prepareHost(turn);tab('panels')})
  if(turn.agents.length)addButton(controls,'Write in WSL',()=>desktops(turn))
  const receipt=evidence('Chat · '+turn.model,turn.anchor)
@@ -501,41 +581,52 @@ function showTurn(turn,panel){
  panel.node.append(line(turn.answer,'body'))
  if(typeof turn.check==='string'&&turn.check.trim())panel.node.append(line(turn.check.trim(),'answerCheck'))
  originalDraft(panel.node,turn.draft,turn.answer)
- if(turn.agents.length)panel.node.append(line('Save to Windows keeps the answer and agent contributions. Use this PC previews separate desktop actions.','exportScope'))
+ if(turn.agents.length)panel.node.append(line('Save to Windows keeps the answer and agent contributions. Office opens a separate review.','exportScope'))
  panel.node.append(controls)
  scrollEnd()
 }
 function confirmSelected(m){
  if(!m)return false
- if(onlineModel(m)||m.provider==='Bundled')return true
+ if(onlineModel(m)||m.provider==='Bundled'||window.endpointUI?.has(m.id))return true
  return confirm('Send to '+m.label+' ('+info(m)+')? '+(m.provider.endsWith('API')?'The server can forward your messages.':'Only load files you trust. Large models may use substantial RAM.'))
 }
 async function modelTurn(panel,prompt,mode,discussOnly=false){
  const choice=selected
  if(!choice||busy)throw Error('Choose a model to continue.')
+ const routes=window.roleUI?.chatRoutes(mode)
+ const requestId=[...crypto.getRandomValues(new Uint8Array(16))].map(n=>n.toString(16).padStart(2,'0')).join('')
+ const generation=stopGeneration
+ const live=()=>generation===stopGeneration&&panel.node.isConnected
  let result,failed=false
- const {status}=panel
  await action('Thinking',async()=>{
   clearHost()
+  if(panel.status.classList.contains('turnIssue')){
+   panel.status.classList.remove('turnIssue')
+   panel.node.querySelector(':scope > .turnRecovery')?.remove()
+   panel.work.replaceChildren();panel.planned=false
+   panel.status.textContent='Connecting…'
+  }
+  panel.generation=generation;panel.requestId=requestId
   activeTurn=panel
   try{
    await agentEvents
-   result=await invoke('converse',{model:choice.id,prompt,mode,count:mode==='single'||$('recommend').checked?0:Number($('size').value),...(discussOnly?{discussOnly:true}:{})})
+   if(!live())throw Error('Stopped')
+   result=await invoke('converse',{model:choice.id,prompt,mode,requestId,...(routes?{routes}:{}),count:mode==='single'||$('recommend').checked?0:Number($('size').value),...(discussOnly?{discussOnly:true}:{})})
+   if(!live())throw Error('Stopped')
    if(result?.proposal){
     if(mode!=='auto'||discussOnly||result.proposal.goal!==prompt||result.proposal.model!==choice.label)throw Error('Proposal does not match this request.')
     presentTask(result.proposal,panel,choice)
    }else showTurn(result,panel)
   }catch(err){
    failed=true
-   status.textContent='No final answer'
-   if(!$('prompt').value)$('prompt').value=prompt
-   for(const el of document.querySelectorAll('.member>small'))if(el.textContent==='Working')el.textContent='Stopped'
-   throw err
+   retireTeam(generation!==stopGeneration)
+   offerRecovery(panel,prompt,generation!==stopGeneration,err)
   }finally{activeTurn=null}
  })
- if(failed)return false
- if(result&&!result.proposal&&mode==='desks')await desktops(result)
- else if(current==='chat')$('prompt').focus({preventScroll:true})
+ if(failed){focusTurn(panel);return false}
+ if(!live())return false
+ if(result&&!result.proposal&&mode==='desks')await desktops(result,generation)
+ else focusTurn(panel)
  return !!result
 }
 function presentTask(proposal,panel,model){

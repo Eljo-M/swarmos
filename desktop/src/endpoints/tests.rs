@@ -382,6 +382,71 @@ fn identity_and_credential_rules_are_exact() {
 }
 
 #[test]
+fn split_role_bindings_send_each_text_only_to_its_reserved_local_fixture() {
+    use crate::{
+        chat,
+        roles::{fixture_gate, Role, Routes},
+    };
+    let _guard = single();
+    let mut conversation = chat::Conversation::default();
+    let mut joins = vec![];
+    for (i, kind) in ["unsloth", "ollama", "openai"].into_iter().enumerate() {
+        let name = format!("fixture/model-{}", i + 1);
+        let ollama = kind == "ollama";
+        let catalog = if ollama {
+            ok(json!({"models":[{"name":name,"digest":"a".repeat(64)}]}))
+        } else {
+            ok(json!({"data":[{"id":name,"loaded":true}]}))
+        };
+        let mut replies = vec![];
+        for _ in 0..2 {
+            replies.push(catalog.clone());
+            if ollama {
+                replies.push(ok(json!({"models":[]})))
+            }
+        }
+        if ollama {
+            replies.push(ok(json!({"capabilities":["completion"]})))
+        }
+        replies.push(ok(answer(ollama)));
+        let (ep, recv) = listen(kind, replies);
+        conversation.pin(begin(kind, ep).models);
+        joins.push(recv);
+    }
+    let models = &conversation.library;
+    let plan = Routes {
+        planner: models[0].id.clone(),
+        worker: models[1].id.clone(),
+        reviewer: models[2].id.clone(),
+    };
+    let team = plan.resolve(&conversation, &models[0].id, true).unwrap();
+    let roles = [
+        (&team.planner, Role::Planner),
+        (&team.worker, Role::Worker),
+        (&team.reviewer, Role::Reviewer),
+    ];
+    for ((model, role), recv) in roles.into_iter().zip(joins) {
+        authorize(model, 1, &locate(model).unwrap()).unwrap();
+        let (mut connection, host) = chat::connect(model, false, &go()).unwrap();
+        assert!(host.is_none());
+        connection.role_gate = Some(fixture_gate(model, role));
+        let mut body = input(connection.ollama);
+        body["model"] = json!(connection.model);
+        body["messages"][1]["content"] = json!(role.name());
+        assert_eq!(
+            chat::call(&connection, body.clone(), &go()).unwrap(),
+            "Synthetic text."
+        );
+        assert!(chat::call(&connection, body.clone(), &go()).is_err());
+        let log = recv.join().unwrap();
+        let sent = &log.last().unwrap().1;
+        assert_eq!(sent, &body);
+        assert_eq!(sent["model"], model.label);
+    }
+    clear().unwrap()
+}
+
+#[test]
 fn secret_in_a_turn_or_returned_in_text_is_blocked_without_blocking_url_examples() {
     let _guard = single();
     for case in ["credential", "plain"] {
