@@ -24,6 +24,7 @@ mod permissions;
 mod planner;
 mod proof;
 mod queue;
+mod reconcile;
 mod research;
 mod research_export;
 mod roles;
@@ -75,6 +76,8 @@ struct Task {
     gallery_replays: std::collections::HashMap<String, gallery::ReplayPin>,
     notepad_pending: Option<windows::notepad::Plan>,
     office_pending: Option<windows::office::Plan>,
+    reconciliation: Option<reconcile::Plan>,
+    reconciled: Option<reconcile::Done>,
     project_pending: Option<studio::Plan>,
     projects: std::collections::HashMap<String, studio::Project>,
     windows_runs: std::collections::HashMap<String, proof::Anchor>,
@@ -96,7 +99,13 @@ impl Task {
         self.lab = Default::default();
         self.chat
             .exports
-            .retain(|k, _| !k.starts_with("work-") && !k.starts_with("training-") && !k.starts_with("lab-"));
+            .retain(|k, _| {
+                !["work-", "training-", "lab-", "reconcile-"]
+                    .iter()
+                    .any(|prefix| k.starts_with(prefix))
+            });
+        self.reconciliation = None;
+        self.reconciled = None;
         self.office_pending = None;
         self.notepad_pending = None;
         self.access = Default::default();
@@ -115,6 +124,7 @@ impl Task {
 
     fn revoke_previews(&mut self) {
         self.lab.cancel();
+        self.reconciliation = None;
         self.access = Default::default();
         self.layout = Default::default();
         self.launch_batch = None;
@@ -334,6 +344,7 @@ async fn reveal(app: tauri::AppHandle, state: State<'_, Session>, kind: String) 
                 || key.starts_with("reads-")
                 || key.starts_with("browser-")
                 || key.starts_with("lab-")
+                || key.starts_with("reconcile-")
                 || key.starts_with("research-")
                 || key.starts_with("code-")
                 || key.starts_with("training-")
@@ -951,6 +962,8 @@ fn main() {
             browser_seats::lab::lab_preview,
             browser_seats::lab::lab_test,
             browser_seats::lab::lab_export,
+            reconcile::reconcile_preview,
+            reconcile::reconcile_export,
             research_export::research_preview,
             research_export::research_export,
             web_reader::web_read,

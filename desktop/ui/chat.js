@@ -139,9 +139,10 @@ function intentLabel(route){
   }
   case 'web':return 'Review exact public links · WSL reads text without running page scripts'
   case 'research':return 'Research library · Review the topic before searching public indexes'
+  case 'reconcile':return 'Compare a statement and ledger · Choose two files before any local read'
   case 'local':return 'Local search · Pick a folder before reading any files'
   case 'sources':return 'English Wikipedia · Review the search before sharing the subject'
-  case 'launch':return route.apps?route.apps.length+' Windows apps · Review launches before selecting windows':'Installed Windows apps · Choose and approve before launch'
+  case 'launch':return route.arrange?route.apps.length+' Windows apps · Review launches, then choose windows to arrange':route.apps?route.apps.length+' Windows apps · Review launches before selecting windows':'Installed Windows apps · Choose and approve before launch'
   case 'connect':return 'Choose a connection and review permissions first'
   case 'arrange':return 'Choose two to four open windows · Preview positions and approve before moving or resizing'
   case 'readers':return 'Compare visible controls · Choose two to four windows and approve one read-only scan'
@@ -211,6 +212,7 @@ async function directTask(route,prompt,panel,workerCount){
  }
  if(route.kind==='web'){window.prepareWebReader(route,panel);syncChat();return}
  if(route.kind==='research'){window.prepareResearch(route,panel);syncChat();return}
+ if(route.kind==='reconcile'){window.prepareReconcile(panel);syncChat();return}
  if(route.kind==='local'){window.prepareLocalSearch(route,panel);syncChat();return}
  if(route.kind==='limit'||route.kind==='connect'){toolCard(panel,route,prompt);return}
  const label={gallery:'Finding pictures',sources:'Finding sources',launch:'Looking up apps'}[route.kind]
@@ -232,7 +234,7 @@ async function directTask(route,prompt,panel,workerCount){
    }else if(route.kind==='sources'){
     await window.runSources({query:route.query},panel)
    }else if(route.kind==='launch'){
-    await window.runLauncher({query:route.query,apps:route.apps},panel)
+    await window.runLauncher({query:route.query,apps:route.apps,arrange:route.arrange},panel)
    }
   }catch(err){
    failed=true
@@ -290,6 +292,7 @@ function syncChat(){
  const destinations=desks?(api?'Send to your server · Save in WSL and on Windows':'Send also saves WSL and Windows copies via '+guest().distro):api?'Send to your server · Prompts may leave this device':'Enter to send   ·   Shift + Enter for a new line'
  $('hint').dataset.busy=String(!!busy)
  text('hint',busy||(cloud?'Cloud · '+selected.provider+' · No chat history'+(desks?' · Saves to WSL and Windows':' · Windows asks before sending'):destinations))
+ text('planWork',route&&route.kind!=='work'?'Plan files':'Plan work')
  if(route&&!busy){
   const tip=intentLabel(route)
   text('scope',tip);text('hint',tip);$('send').title=tip
@@ -299,6 +302,7 @@ function syncChat(){
  }
  window.roleUI?.hint(route)
  window.syncDock?.()
+ window.syncReconcile?.()
  window.syncStudioReview?.()
  if(current==='lab')window.buildLab?.sync()
  window.syncWork?.()
@@ -428,6 +432,7 @@ function resetChat(){
   '? Saved files and signed records stay on this PC.'))return
  action('New chat',async()=>{
  await invoke('new_thread');turns=0;clearHost();window.taskQueue?.reset();window.resetWorkSession?.();window.trainingUI?.reset();window.arrangeUI?.reset();window.setWorkFigures?.('');$('messages').replaceChildren()
+ window.resetReconcile?.()
  window.buildLab?.reset()
  $('welcome').hidden=$('starters').hidden=false
  $('prompt').value='';$('mode').value='auto';team();tab('chat')

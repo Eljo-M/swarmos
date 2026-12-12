@@ -3,6 +3,28 @@
 'use strict'
 const assert=require('node:assert/strict')
 const {parse,workers}=require('../ui/intents.js')
+for(const s of ['Reconcile statements','Reconcile statement and ledger','Match a PDF statement to an Excel ledger','Please reconcile a bank statement against the CSV ledger'])
+ assert.deepEqual(parse(s),{kind:'reconcile'})
+for(const s of ['Explain how to reconcile statements','Reconcile statements and send the email','Do not match my statement against a ledger'])
+ assert.notEqual(parse(s)?.kind,'reconcile')
+const thermometer='Build a temperature converter web app. Enter a Celsius number, press Convert and show Fahrenheit as a number without units. Test 20 degrees.'
+assert.deepEqual(parse(thermometer),{kind:'lab',goal:thermometer})
+for(const s of ['Do not '+thermometer,'Build a calculator web app without review','Open Paint without units','Find seven pictures of landscapes without units',
+ thermometer+' Then send the results.',thermometer+' Download data from https://test.invalid',thermometer+' Never open a file.'])
+ assert.equal(parse(s),null,s)
+for(const goal of ['Build me a countdown timer app','Make a small budgeting app that calculates daily spend','Build and test a flash card web app'])
+ assert.deepEqual(parse(goal),{kind:'lab',goal})
+for(const input of ['Create an iPhone timer app','Build a desktop timer app','Build a finance app with login','Make a new app icon','Create a mobile app'])
+ assert.notEqual(parse(input)?.kind,'lab',input)
+for(const input of ['Find seven pictures of bunnies and summarize three papers about rabbit welfare',
+ 'Find two images of rabbits and summarize them','Search Wikipedia for rabbits and prepare a report',
+ 'Deep research on solar panels and draft a note','Find pictures of rabbits plus describe three papers'])
+ assert(!['gallery','research','sources','parallel'].includes(parse(input)?.kind),input)
+assert.equal(parse('Find photos of black and white pandas').query,'black and white pandas')
+for(const input of ['Open Paint and Calculator, then arrange them side by side','Launch Paint and Calculator side by side','Open Paint and Calculator and tile the windows'])
+ assert.deepEqual(parse(input),{kind:'launch',apps:['Paint','Calculator'],query:'Paint and Calculator',arrange:true})
+for(const input of ['Open Paint and Calculator and tile them then type hello','Open Paint and a private file side by side','Explain how to open Paint and Calculator side by side'])
+ assert(!parse(input)?.arrange,input)
 for(const goal of ['Build me an app that compares two numbers','Build and test a responsive web app','Please create a web page for a club','Create a seed sorting website','Make a small interactive app to count votes']){
  assert.deepEqual(parse(goal),{kind:'lab',goal},goal)
 }

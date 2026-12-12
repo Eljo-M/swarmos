@@ -10,7 +10,7 @@
  const back=new RegExp('^(?:'+qty+'\\s+)?(?:different |distinct |unique |real |public |online )*(.{1,88}?)\\s+'+media+'$','iu')
  const denied=/\b(?:do not|don['’]t|never|not|without|instead of|imagine|pretend|suppose|why|how|instead|can i|avoid|if you|what if|translate|example|sample prompt)\b/iu
  const privateWords=/\b(?:my|our|private|your|clipboard|personal|documents|downloads|onedrive|folder|directory|password|passphrase|vault|contacts|api key|token|credential|ssn|secret|account|desktop|laptop|local|pc|logins?|login|e-?mails?|mailboxes|mailbox|inbox|messages|calendar|contacts|nsfw|nude|porn)\b/iu
- const extra=/\b(?:then|also|and (?:use|find|show|open|look|start|pull|write|search|download|save|take|post|send|put|delete|copy|rename|attach|create|make|translate|email|upload|share)|(?:send|give|mail|show) (?:it|them)|ignore (?:this|all|the|previous))\b/iu
+ const extra=/\b(?:then|also|(?:and|plus|while)\s+(?:use|find|show|open|look|start|pull|write|search|download|save|take|post|send|put|delete|copy|rename|attach|create|make|translate|email|upload|share|summari[zs]e|analy[sz]e|draft|prepare|collect|describe|review|export|explain|generate|compile|build|turn|compare|print)|(?:send|give|mail|show) (?:it|them)|ignore (?:this|all|the|previous))\b/iu
  const subject=/^[\p{Letter}\p{Number}][\p{Letter}\p{Number} '’\-]{0,87}$/u
  function photo(text){
   const t=text.replace(/^(?:i (?:want|need|would like) you to |would you mind )?/iu,'')
@@ -117,13 +117,14 @@
  // Only unambiguous, argument-free lists of known apps reach this picker.
  // Matching supplies hints for review, never a path or launch permission.
  function launchSet(t){
-  const match=/^(?:open|launch|start) (?:(?:the following )?(?:apps|applications): )?([a-zA-Z+,& ]{4,160})$/i.exec(t)
+  const arrange=/(?:,? (?:and(?: then)?|then) (?:arrange|tile) (?:them|the windows)(?: side by side)?| side by side)$/i.exec(t)
+  const match=/^(?:open|launch|start) (?:(?:the following )?(?:apps|applications): )?([a-zA-Z+,& ]{4,160})$/i.exec(arrange?t.slice(0,arrange.index):t)
   if(!match)return null
   const names=match[1].split(/, *(?:and )?| (?:and|&) /i)
   if(names.length<2||names.length>4)return null
   const known=/^(?:paint|ms paint|mspaint|microsoft paint|notepad|notepad\+\+|calculator|clock|word|microsoft word|excel|microsoft excel|powerpoint|microsoft powerpoint|onenote|visual studio code|vs code|vscode|bambu studio|blender|chrome|google chrome|edge|microsoft edge|firefox|mozilla firefox|vlc|inkscape|krita|libreoffice|obs studio|audacity|photos|snipping tool)$/i
   if(names.some(s=>!known.test(s))||new Set(names.map(s=>s.toLowerCase())).size!==names.length)return null
-  return {kind:'launch',query:match[1],apps:names}
+  return {kind:'launch',query:match[1],apps:names,...(arrange?{arrange:true}:{})}
  }
  function parse(input){
   if(typeof input!=='string'||!input.trim()||input.length>2400)return null
@@ -142,15 +143,21 @@
    /^(?:type|write|enter|add)\s+([\s\S]+?)\s+(?:in|into|to) (?:windows |microsoft )?notepad[.!?]?$/iu.exec(trimmed)
   if(note&&(/[\r\n]/.test(trimmed)||/^(?:"[^"]*"|“[^”]*”|'[^']*'|‘[^’]*’)[.!?]?$/u.test(note[1])))
    return {kind:'notepad',text:note[1].replace(/^(?:"([^"]*)"|“([^”]*)”|'([^']*)'|‘([^’]*)’)[.!?]?$/u,'$1$2$3$4')}
-  if(denied.test(t))return null
+  // Only an explicit local web project may specify unitless numeric output.
+  // The exception never reaches a tool, launch, or public search rule.
+  const blocked=denied.test(t)
+  if(blocked&&(!/\bweb app(?:lication)?\b/iu.test(t)||denied.test(t.replace(/\bwithout units\b/giu,''))))return null
   // This route opens an editable brief only. Avoid treating a native app,
   // external system or multi-action request as a self-contained web project.
   const staticPage=/\b(?:static|offline) (?:website|web page|webpage)\b/iu.test(t)&&!/(?:test|interactive|javascript)/iu.test(t)
-  if(/^(?:build|make|create|develop|code)(?: and test)?(?: me)? (?:an? |the |my )?(?:(?:simple|small|single-page|local|interactive|responsive|offline|browser-based|working|basic) )*(?:(?:web|html|javascript|browser) )?(?:app(?:lication)?|webapp|website|web page|webpage|(?:[\p{L}\p{N}-]+ ){1,3}(?:web app|web application|website))\b/iu.test(t)&&
+  if(/^(?:build|make|create|develop|code)(?: and test)?(?: me)? (?:an? |the |my )?(?:(?:simple|small|single-page|local|interactive|responsive|offline|browser-based|working|basic) )*(?:(?:web|html|javascript|browser) )?(?:app(?:lication)?|webapp|website|web page|webpage|(?:[\p{L}\p{N}-]+ ){1,3}(?:app(?:lication)?|web app|web application|website))\b/iu.test(t)&&
+   !/\b(?:desktop|mobile|phone|iphone|mac|linux|electron|store|extension|plugin|logo|icon|mockup|screenshot|proposal|plan for|instructions for|review of|guide to)\b/iu.test(t.split(/\b(?:app(?:lication)?|webapp|website|web page|webpage)\b/iu)[0])&&!/\bapp(?:lication)? (?:store|icon|logo|mockup|screenshot|proposal|review|plan|letter)\b/iu.test(t)&&
    !staticPage&&!/(?:https?:|[\\/]|@|\b(?:native|ios|android|windows|macos|desktop app|swift|electron|tauri|flutter|react|backend|server|database|api|login|payments?|sign in|upload|publish|send|email|password|token|secret|credential|deploy|open|launch|install|download|explain|tutorial|pretend|example)\b)/iu.test(t)){
    if(Array.from(raw).length>1200)return {kind:'limit',message:'Keep your web app brief to 1,200 characters or fewer.'}
    return {kind:'lab',goal:raw}
   }
+  if(blocked)return null
+  if(/^(?:reconcile|match) (?:(?:an?|the|my) )?(?:(?:pdf|csv|bank) )?statements?(?: (?:against|with|to|and) (?:(?:an?|the|my) )?(?:(?:excel|xlsx|csv) )?ledger)?$/iu.test(t))return {kind:'reconcile'}
   const launches=launchSet(t)
   if(launches)return launches
   if(/^(?:arrange|tile) (?:(?:my|the) )?(?:(?:open|visible) )?windows(?: side by side)?$/iu.test(t))return {kind:'arrange'}

@@ -21,7 +21,7 @@
    return {id,name,kind}
   })
  }
- window.runLauncher=async({query,apps:requested},panel)=>{
+ window.runLauncher=async({query,apps:requested,arrange=false},panel)=>{
   const {node,status}=panel
   const root=make('section','','launchPicker'),tools=line('','launchTools'),list=make('ul','','launchOptions')
   const search=make('input'),summary=make('p','','launchSummary'),scope=make('p','','launchScope')
@@ -167,8 +167,9 @@
     root.replaceChildren(summary,order,scope,alternatives)
     status.textContent=halted?'Windows · Launch sequence stopped':'Windows · Launch requests accepted'
     summary.textContent=count+' of '+chosen.length+' requests accepted. Visible windows are unconfirmed.'
-    scope.textContent='Arrange two to four windows on one display. Choose each window and approve a read-only comparison of supported controls.'
+    scope.textContent='Choose two to four visible windows on one display. Moving windows and comparing controls need separate approval.'
     alternatives.replaceChildren()
+    addButton(alternatives,'Choose windows to arrange',()=>{if(!busy)window.openAccess({arrange:true})},arrange?'primary':'')
     addButton(alternatives,'Choose windows to compare',()=>{if(!busy)window.openAccess({compare:true})})
     addButton(alternatives,'Launch receipt',()=>openReceipt(receipt))
    }catch(error){
@@ -209,7 +210,8 @@
     return
    }
    summary.textContent=matches.length+(matches.length===1?' eligible app':' eligible apps')+(multiple?' · Choose two to four different apps.':' · Choose one to review in Windows.')
-   scope.textContent='Opening may bring the app forward and restore its session. No file or command is passed. Window access needs separate approval.'
+   scope.textContent='Opening may bring the app forward and restore its session. No file or command is passed. '+
+    (arrange&&multiple?'Choose windows and approve a layout separately after launch.':'Window access needs separate approval.')
    for(const app of matches){
     const item=make('li'),title=line('','launchName')
     const kind=app.kind==='packaged'?'Packaged app':'Desktop app'

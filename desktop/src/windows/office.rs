@@ -32,6 +32,7 @@ const CHANGED: &str = "Office approval expired or the source changed. Preview ag
 const INVALID: &str = "Office did not return the approved sequence.";
 const STOPPED: &str = "Office stopped. Check the workspace for any completed files.";
 const TABLE: &str = "Choose a verified aggregate table with 1–12 columns and Excel-safe numbers.";
+mod reconciled;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -47,6 +48,8 @@ pub struct Request {
     pub live: bool,
     pub chat: Option<String>,
     pub run: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reconcile: Option<String>,
     pub slot: Option<usize>,
     pub brief: String,
     pub display: Display,
@@ -223,6 +226,8 @@ fn build(base: &Path, t: &Task, r: Request, id: String, expires: u64) -> Result<
     directory(base)?;
     if !r.excel && !r.word
         || r.run.is_some() && r.chat.is_some()
+        || r.reconcile.is_some()
+            && (r.chat.is_some() || r.run.is_some() || r.slot.is_some() || !r.brief.is_empty())
         || r.slot.is_some() != (r.run.is_some() && r.word)
         || (!r.word || r.chat.is_some() || r.run.is_some()) && !r.brief.is_empty()
     {
@@ -230,7 +235,20 @@ fn build(base: &Path, t: &Task, r: Request, id: String, expires: u64) -> Result<
     }
     let selected = display::select(&t.displays, Some(&r.display))?;
     let mut source = Vec::new();
-    let (table, brief) = if let Some(run) = &r.run {
+    let (table, brief) = if let Some(run) = &r.reconcile {
+        let done = t
+            .reconciled
+            .as_ref()
+            .filter(|d| &d.anchor.run == run)
+            .ok_or(CHANGED)?;
+        let (table, brief) = crate::reconcile::completed(base, done)?;
+        reconciled::check(&table)?;
+        if brief.contains('\r') || !revisions::plain(&brief) {
+            return Err(CHANGED.into());
+        }
+        source.push(done.anchor.final_hash.clone());
+        (r.excel.then_some(table), r.word.then_some(brief))
+    } else if let Some(run) = &r.run {
         let done = t
             .desk
             .finished
@@ -288,7 +306,7 @@ fn build(base: &Path, t: &Task, r: Request, id: String, expires: u64) -> Result<
         };
         (table, r.word.then(|| body.clone()))
     };
-    if let Some(text) = &table {
+    if let Some(text) = table.as_deref().filter(|_| r.reconcile.is_none()) {
         validate_table(text)?;
     }
     let brief = brief.map(|s| s.replace("\r\n", "\n").replace('\r', "\n"));
@@ -460,10 +478,10 @@ fn failure(code: Option<i32>) -> String {
         Some(2)=>"Run SwarmOS without administrator privileges.",
         Some(5)=>STOPPED,
         Some(6)=>"Office refused the brief, numeric precision or destination.",
-        Some(10)=>"The Office window moved, took focus or could not be shown safely. Check any files and try background mode.",
+        Some(10)=>"Office changed visibility or focus, or a dialog appeared. Review the app and any new files before continuing.",
         Some(11)=>"The approved display changed. Preview again.",
         Some(12)=>"An Office app is already running. No existing documents are authorized.",
-        Some(13)=>"Install a supported desktop edition of Microsoft Office.",
+        Some(13)=>"Could not verify the Microsoft signature or machine registration for Office 16.",
         Some(14)=>"Office automation or document verification failed. Inspect the workspace.",
         Some(15)=>"Office timed out. Check for any unfinished documents.",
         _=>"Office did not complete. Check the workspace before retrying.",
@@ -819,6 +837,7 @@ mod tests {
             live: false,
             chat: None,
             run: None,
+            reconcile: None,
             slot: None,
             brief: TEXT.into(),
             display: d,
@@ -915,6 +934,20 @@ mod tests {
         bad.chat = Some(token());
         bad.run = Some(token());
         assert!(build(&base, &t, bad, token(), TTL + 1).is_err());
+        let mut separate = r.clone();
+        separate.reconcile = Some(token());
+        assert!(build(&base, &t, separate.clone(), token(), TTL + 1).is_err());
+        separate.brief.clear();
+        // No completed reconciliation. Never silently substitute the selected
+        // CSV or accept a caller-supplied run, manual brief or chat.
+        assert!(build(&base, &t, separate.clone(), token(), TTL + 1).is_err());
+        separate.chat = Some(token());
+        assert!(build(&base, &t, separate, token(), TTL + 1).is_err());
+        assert!(!serde_json::to_value(&r)
+            .unwrap()
+            .as_object()
+            .unwrap()
+            .contains_key("reconcile"));
         let mut bad = r.clone();
         bad.brief = "a\u{202e}b".into();
         assert!(build(&base, &t, bad, token(), TTL + 1).is_err());

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Framework csc /target:exe /platform:x64 /codepage:65001 /r:System.Drawing.dll /out:work\devbuild\OfficeTests.exe desktop\windows\OfficeTests.cs
-// Run at the repository root. No app starts unless --excel, --word or --both
+// Run at the repository root. No app starts unless --excel, --word, --reconcile or --both
 // is explicitly passed. --live additionally leaves approved files open.
 using System;
 using System.IO;
@@ -14,6 +14,8 @@ using System.Security.Cryptography;
 
 static class OfficeTests {
     const string Table="column\tblank\tnumeric\tsum\n1\t0\t4\t15.75\n2\t1\t3\t-0.25\n3\t0\t0\t\n4\t0\t4\t177.125\n";
+    const string Header="reference\tstatement\tledger\tdelta\tstatus\n";
+    const string Reconciled=Header+"0001\t12.34\t13.34\t-1.00\tvariance\n1E03\t\t\t\tduplicate\nA1\t0.00\t0.00\t0.00\tmatched\nB\t-1.23\t\t\tstatement_only\nb.x_y-1\t\t9999999999999.99\t\tledger_only\n";
     const string Brief="Quarterly operations review\n\nThe first group totals 15.75, and the second totals -0.25.\nThe last group totals 177.125.\n\nReview exceptions with the team · café Ω 東京";
     static readonly UTF8Encoding Utf8=new UTF8Encoding(false,true);
     static readonly string[] Files={"Table.xlsx","Brief.docx"};
@@ -26,6 +28,16 @@ static class OfficeTests {
     static void Headless(){
         var office=Assembly.Load(File.ReadAllBytes(exe)).GetType("Host+Office",true);
         const BindingFlags flags=BindingFlags.NonPublic|BindingFlags.Static;
+        var guard=office.GetMethod("MustYield",flags);
+        foreach(bool live in new[]{true,false})foreach(bool foreground in new[]{true,false})
+        foreach(bool visible in new[]{true,false})foreach(bool modal in new[]{true,false}){
+            bool answer=(bool)guard.Invoke(null,new object[]{live,foreground,visible,modal});
+            Assert(answer==(foreground||modal||(visible&&!live)),"Unrequested visibility or operator takeover");
+        }
+        var publisher=office.GetMethod("Publisher",flags);
+        using(var file=File.OpenRead(exe))
+            Assert(!(bool)publisher.Invoke(null,new object[]{file,0}),"Wrong Office publisher accepted");
+        Console.WriteLine("PASS 16 takeover combinations and non-Office publisher refusal.");
         var matrix=office.GetMethod("Table",flags);
         var compare=office.GetMethod("SameTable",flags);
         var data=(object[,])matrix.Invoke(null,new object[]{Table});
@@ -48,6 +60,28 @@ static class OfficeTests {
             throw new InvalidDataException("Rejected brief was accepted");
         }
         Console.WriteLine("PASS typed numeric matrix, exact readback, 13 malformed-input refusals.");
+        var rows=(object[,])matrix.Invoke(null,new object[]{Reconciled});
+        Assert(rows.GetLength(0)==6&&rows.GetLength(1)==5&&(string)rows[1,0]=="0001"&&
+            (string)rows[2,0]=="1E03"&&rows[2,1]==null&&(double)rows[1,3]==-1.00&&
+            (double)rows[5,2]==9999999999999.99,"Exact typed reconciliation");
+        var badRows=new System.Collections.Generic.List<string>();
+        foreach(string key in new[]{"=1+2","+A1","@SUM","-1","'1"," a","a\t1","a\n1","a_x003D_1","a\ufeff","a\u202e","1E03","z"})
+            badRows.Add(Reconciled.Replace("0001",key));
+        foreach(string number in new[]{"-0.00","=1+2","1e9","+1.23","1.011","1,00","01.22","10000000000000.00"})
+            badRows.Add(Reconciled.Replace("-1.23",number));
+        badRows.Add(Reconciled.Replace("variance","matched"));
+        badRows.Add(Reconciled.Replace("-1.00","1.00"));
+        badRows.Add(Reconciled.Replace("duplicate","=1+1"));
+        badRows.Add(Reconciled.TrimEnd());
+        string limit=Header+String.Concat(Enumerable.Range(0,100).Select(i=>i.ToString("D3")+"\t\t\t\tduplicate\n"));
+        Assert(((object[,])matrix.Invoke(null,new object[]{limit})).GetLength(0)==101,"100 row boundary");
+        badRows.Add(limit+"100\t\t\t\tduplicate\n");
+        foreach(string value in badRows){
+            try{matrix.Invoke(null,new object[]{value});}
+            catch(TargetInvocationException){continue;}
+            throw new InvalidDataException("Invalid reconciliation accepted");
+        }
+        Console.WriteLine("PASS typed reconciliation, cents, ordering and "+badRows.Count+" unsafe row refusals.");
         var candidate=office.GetMethod("Candidate",flags);
         var tile=new Rectangle(-1560,10,1300,900);
         var args=new object[]{tile,-1500,210,60,24,Point.Empty};
@@ -64,6 +98,19 @@ static class OfficeTests {
         Assert((int)fragment.Invoke(null,new object[]{"Title\rBody",0})==5,"No line crossing");
         Assert((int)fragment.Invoke(null,new object[]{new string('x',13)+"\ud83d\udc1d.",0})==15,"No split surrogate");
         Console.WriteLine("PASS native range boundaries, Word hit identity limits and Unicode probes.");
+    }
+    static void PublisherChecks(){
+        var office=Assembly.Load(File.ReadAllBytes(exe)).GetType("Host+Office",true);
+        const BindingFlags flags=BindingFlags.NonPublic|BindingFlags.Static;
+        for(int i=0;i<2;i++){
+            // Read the two registered binaries only. Never create a COM server.
+            var path=(string)office.GetMethod("Installed",flags).Invoke(null,new object[]{i});
+            Assert(path!=null,"Expected a trusted Office 16 installation");
+            using(var file=File.OpenRead(path))
+                Assert(!(bool)office.GetMethod("Publisher",flags).Invoke(null,new object[]{file,1-i}),
+                    "Signed app accepted for another role");
+        }
+        Console.WriteLine("PASS offline Excel + Word signature, machine registration and cross-role rejection.");
     }
     static string Invoke(string mode,string input="",string pin=null){
         using(var proc=new Process()){
@@ -92,7 +139,7 @@ static class OfficeTests {
     }
     static void Run(string apps,bool live){
         var test=new[]{apps!="--word",apps!="--excel"};
-        var bodies=new[]{Table,Brief};
+        var bodies=apps=="--reconcile"?new[]{Reconciled,"Synthetic statement review\nOne match, four exceptions. Review duplicate 1E03."}:new[]{Table,Brief};
         var payload=new StringBuilder();
         var status=Invoke("office-status");
         Console.WriteLine("Before "+status);
@@ -133,12 +180,13 @@ static class OfficeTests {
     }
     public static int Main(string[] args){
         try{
-            Assert(args.Length>=1&&args.Length<=3,"Expected companion path [--excel|--word|--both [--live]]");
+            Assert(args.Length>=1&&args.Length<=3,"Expected companion path [--publishers|--excel|--word|--both|--reconcile [--live]]");
             exe=Path.GetFullPath(args[0]);
             Assert(!exe.StartsWith(@"\\")&&Path.GetFileName(exe)=="SwarmActions.exe","Expected trusted companion");
             Headless();
             if(args.Length==1)return 0;
-            Assert(new[]{"--excel","--word","--both"}.Contains(args[1])&&(args.Length<3||args[2]=="--live"),"Invalid test mode");
+            if(args.Length==2&&args[1]=="--publishers"){PublisherChecks();return 0;}
+            Assert(new[]{"--excel","--word","--both","--reconcile"}.Contains(args[1])&&(args.Length<3||args[2]=="--live"),"Invalid test mode");
             root=Path.GetFullPath("work/ot-"+Guid.NewGuid().ToString("N"));
             Assert(!Directory.Exists(root),"Unexpected directory collision");
             Directory.CreateDirectory(root);

@@ -1,0 +1,16 @@
+/usr/bin/bwrap
+--unshare-user --unshare-pid --unshare-ipc --unshare-net
+--unshare-uts --unshare-cgroup --disable-userns --new-session
+--die-with-parent --cap-drop ALL --clearenv
+--setenv PATH /usr/bin --setenv LANG C.UTF-8 --setenv HOME /tmp
+--symlink usr/lib /lib --symlink usr/lib64 /lib64
+--ro-bind /usr/bin/python3 /usr/bin/python3
+--ro-bind /usr/bin/pdftotext /usr/bin/pdftotext
+--ro-bind /usr/bin/pdfinfo /usr/bin/pdfinfo
+--ro-bind /usr/lib/x86_64-linux-gnu /usr/lib/x86_64-linux-gnu
+--ro-bind /usr/lib64 /usr/lib64
+--ro-bind /usr/lib/python3.12 /usr/lib/python3.12
+--ro-bind-try /usr/share/poppler /usr/share/poppler
+--proc /proc --dev /dev
+--size 8388608 --tmpfs /tmp --chdir /tmp
+--remount-ro / --

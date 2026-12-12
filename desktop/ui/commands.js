@@ -61,6 +61,7 @@
   }
   add('Continue in Chat','Workspace',()=>view('chat'))
   add('Plan and review work','Workspace',()=>view('work'),'agents swarm files deliverables jobs')
+  add('Reconcile statement and ledger','Draft in Chat',()=>window.draftTask('Reconcile statement and ledger',true),'match amounts PDF Excel XLSX CSV compare references')
   add('Build & test a web app','Workspace',()=>window.buildLab?.open($('prompt').value.trim()),'code browser local project HTML CSS JavaScript')
   add('Manage MCP connections','Work',()=>window.openMcpConnections($('prompt').value),'connected apps connectors tools')
   if(!scanning)add('Choose a model','Workspace',()=>$('library').click())

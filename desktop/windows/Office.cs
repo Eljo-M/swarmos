@@ -10,6 +10,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -33,6 +34,8 @@ static partial class Host {
         [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr hwnd);
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd,out Bounds rect);
+        delegate bool Visit(IntPtr hwnd,IntPtr data);
+        [DllImport("user32.dll")] static extern bool EnumWindows(Visit callback,IntPtr data);
         [StructLayout(LayoutKind.Sequential)] struct Bounds { public int left,top,right,bottom; }
 
         static void Stop(int reason){lock(Gate){if(stopped==0)stopped=reason;}}
@@ -54,6 +57,79 @@ static partial class Host {
                 if(((int)File.GetAttributes(p)&0x541400)!=0)return false;
             return true;
         }
+        // Inspect the certificate actually accepted for this file, not a
+        // detached subject string or another embedded countersignature.
+        [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
+        struct TrustFile {public int Size;public string Path;public IntPtr Handle,Subject;}
+        [StructLayout(LayoutKind.Sequential)]
+        struct TrustData {
+            public int Size;public IntPtr Policy,Sip;public int UI,Revoke,Choice;
+            public IntPtr File;public int StateAction;public IntPtr State,URL;
+            public int Flags,Context;public IntPtr Settings;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        struct CertHeader {public uint Size;public IntPtr Context;}
+        [DllImport("wintrust.dll",ExactSpelling=true)]
+        static extern int WinVerifyTrust(IntPtr hwnd,ref Guid policy,ref TrustData data);
+        [DllImport("wintrust.dll",ExactSpelling=true)]
+        static extern IntPtr WTHelperProvDataFromStateData(IntPtr state);
+        [DllImport("wintrust.dll",ExactSpelling=true)]
+        static extern IntPtr WTHelperGetProvSignerFromChain(IntPtr data,uint index,bool counter,uint counterIndex);
+        [DllImport("wintrust.dll",ExactSpelling=true)]
+        static extern IntPtr WTHelperGetProvCertFromChain(IntPtr signer,uint index);
+        static bool OfficeVersion(int slot,FileVersionInfo info){
+            return info.FileMajorPart==16&&info.CompanyName=="Microsoft Corporation"&&
+                info.ProductName=="Microsoft Office"&&
+                String.Equals(info.OriginalFilename,Names[slot]+".exe",StringComparison.OrdinalIgnoreCase)&&
+                String.Equals(info.InternalName,Names[slot],StringComparison.OrdinalIgnoreCase);
+        }
+        static bool Publisher(FileStream file,int slot){
+            var policy=new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
+            var input=new TrustFile{Size=Marshal.SizeOf(typeof(TrustFile)),Path=file.Name,
+                Handle=file.SafeFileHandle.DangerousGetHandle()};
+            var ptr=Marshal.AllocHGlobal(input.Size);
+            try{
+                Marshal.StructureToPtr(input,ptr,false);
+                // WTD_UI_NONE, WTD_CHOICE_FILE, WTD_STATEACTION_VERIFY and
+                // WTD_CACHE_ONLY_URL_RETRIEVAL. Do not prompt or fetch trust data.
+                var data=new TrustData{Size=Marshal.SizeOf(typeof(TrustData)),UI=2,Choice=1,
+                    StateAction=1,File=ptr,Flags=0x1000};
+                try{
+                    if(WinVerifyTrust(new IntPtr(-1),ref policy,ref data)!=0||data.State==IntPtr.Zero)return false;
+                    var provider=WTHelperProvDataFromStateData(data.State);
+                    if(provider==IntPtr.Zero)return false;
+                    var signer=WTHelperGetProvSignerFromChain(provider,0,false,0);
+                    if(signer==IntPtr.Zero)return false;
+                    var entry=WTHelperGetProvCertFromChain(signer,0);
+                    if(entry==IntPtr.Zero||Marshal.ReadInt32(entry)<Marshal.SizeOf(typeof(CertHeader)))return false;
+                    var header=(CertHeader)Marshal.PtrToStructure(entry,typeof(CertHeader));
+                    if(header.Context==IntPtr.Zero)return false;
+                    using(var cert=new X509Certificate2(header.Context)){
+                        var lines=cert.SubjectName.Decode(X500DistinguishedNameFlags.UseNewLines)
+                            .Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries);
+                        return cert.GetNameInfo(X509NameType.SimpleName,false)=="Microsoft Corporation"&&
+                            lines.Contains("O=Microsoft Corporation")&&OfficeVersion(slot,FileVersionInfo.GetVersionInfo(file.Name));
+                    }
+                }finally{
+                    if(data.State!=IntPtr.Zero){data.StateAction=2;WinVerifyTrust(new IntPtr(-1),ref policy,ref data);}
+                    Marshal.DestroyStructure(ptr,typeof(TrustFile));
+                    GC.KeepAlive(file);
+                }
+            }finally{Marshal.FreeHGlobal(ptr);}
+        }
+        static bool MustYield(bool live,bool foreground,bool visible,bool modal){
+            return foreground||modal||(!live&&visible);
+        }
+        static bool Exposed(int pid){
+            // Never query another application's title or controls. Limit
+            // visibility checks to top-level windows of the new COM process.
+            int fg;
+            if(GetWindowThreadProcessId(GetForegroundWindow(),out fg)!=0&&fg==pid)return true;
+            return !EnumWindows(delegate(IntPtr hwnd,IntPtr _){
+                int p;
+                return GetWindowThreadProcessId(hwnd,out p)==0||p!=pid||!IsWindowVisible(hwnd);
+            },IntPtr.Zero);
+        }
         static string Installed(int slot){
             // Use the machine registration for Office16 only. Do not instantiate
             // a per-user COM class or trust a PATH search.
@@ -71,7 +147,10 @@ static partial class Host {
                         string path=Path.Combine(home,folder,Names[slot]+".EXE");
                         if((String.Equals(line,path+" /automation",StringComparison.OrdinalIgnoreCase)||
                             String.Equals(line,"\""+path+"\" /automation",StringComparison.OrdinalIgnoreCase))&&
-                            File.Exists(path)&&Local(path))return path;
+                            File.Exists(path)&&Local(path)){
+                            using(var file=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read))
+                                if(Publisher(file,slot))return path;
+                        }
                     }
                 }
             }
@@ -105,7 +184,46 @@ static partial class Host {
             Ensure(PlainWorkText(value));
             return value;
         }
+        const string Reconciled="reference\tstatement\tledger\tdelta\tstatus\n";
+        static long? Cents(string raw){
+            if(raw=="")return null;
+            Ensure(raw!="-0.00"&&Regex.IsMatch(raw,@"\A-?(?:0|[1-9][0-9]{0,12})\.[0-9]{2}\z"));
+            return Int64.Parse(raw.Replace(".",""),NumberStyles.AllowLeadingSign,CultureInfo.InvariantCulture);
+        }
+        static object[,] Reconciliation(string value){
+            Ensure(value.Length<=16000&&value.EndsWith("\n",StringComparison.Ordinal));
+            var rows=value.Substring(0,value.Length-1).Split('\n');
+            Ensure(rows.Length>=2&&rows.Length<=101);
+            var cells=new object[rows.Length,5];
+            var header=rows[0].Split('\t');
+            for(int i=0;i<5;i++)cells[0,i]=header[i];
+            string previous=null;
+            for(int i=1;i<rows.Length;i++){
+                var f=rows[i].Split('\t');
+                Ensure(f.Length==5&&Regex.IsMatch(f[0],@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,47}\z")&&
+                    !Regex.IsMatch(f[0],@"_[xX][0-9A-Fa-f]{4}_")&&
+                    String.CompareOrdinal(previous,f[0])<0);
+                cells[i,0]=previous=f[0];
+                long? left=Cents(f[1]),right=Cents(f[2]),difference=Cents(f[3]);
+                if(left.HasValue&&right.HasValue){
+                    Ensure(difference==left-right&&f[4]==(difference==0?"matched":"variance"));
+                }else{
+                    Ensure(!difference.HasValue&&f[4]==(left.HasValue?"statement_only":right.HasValue?"ledger_only":"duplicate"));
+                }
+                var numbers=new[]{left,right,difference};
+                for(int j=0;j<3;j++){
+                    if(!numbers[j].HasValue)continue;
+                    decimal amount=numbers[j].Value/100m;
+                    double number=(double)amount;
+                    Ensure((decimal)number==amount);
+                    cells[i,j+1]=number;
+                }
+                cells[i,4]=f[4];
+            }
+            return cells;
+        }
         static object[,] Table(string value){
+            if(value.StartsWith(Reconciled,StringComparison.Ordinal))return Reconciliation(value);
             var rows=new WorkInput("Analyst","table",value).Rows;
             var cells=new object[rows.Count+1,4];
             for(int j=0;j<4;j++)cells[0,j]=Headers[j];
@@ -124,8 +242,8 @@ static partial class Host {
             return cells;
         }
         static bool SameTable(object[,] actual,object[,] expected){
-            if(actual==null||actual.GetLength(0)!=expected.GetLength(0)||actual.GetLength(1)!=4)return false;
-            for(int i=0;i<expected.GetLength(0);i++)for(int j=0;j<4;j++){
+            if(actual==null||actual.GetLength(0)!=expected.GetLength(0)||actual.GetLength(1)!=expected.GetLength(1))return false;
+            for(int i=0;i<expected.GetLength(0);i++)for(int j=0;j<expected.GetLength(1);j++){
                 object a=actual[actual.GetLowerBound(0)+i,actual.GetLowerBound(1)+j],b=expected[i,j];
                 if(!Object.Equals(a,b))return false;
             }
@@ -209,7 +327,9 @@ static partial class Host {
             IntPtr handle;
             Beacon marker;
             public string Phase="preflight";
-            bool adopted,retained,waited;
+            bool adopted,waited;
+            volatile bool retained;
+            volatile int backgroundPid;
             readonly bool diagnostics=Environment.GetEnvironmentVariable("SWARM_OFFICE_DIAGNOSTICS")=="1";
             enum Probe { Ready,Pane,Window,Fragment,Covered,Outside,WrongOwner,NoRange,WrongRange,
                 Waiting,Resumed,Obstructed,Disabled,
@@ -231,17 +351,29 @@ static partial class Host {
                 if(!refs.Any(r=>Object.ReferenceEquals(value,r)))refs.Add(value);
                 return value;
             }
+            public void Watch(){
+                // The supervising thread only checks HWND metadata. It must
+                // never marshal into a busy COM apartment or dismiss a dialog.
+                int pid=backgroundPid;
+                if(pid!=0&&Office.Exposed(pid)&&backgroundPid==pid){
+                    retained=true;
+                    Stop(10);
+                }
+            }
             bool TakenOver(){
-                if(!live||owner==null||handle==IntPtr.Zero||!IsWindowVisible(handle))return false;
+                if(owner==null||owner.HasExited)return true;
                 int pid;
-                return GetWindowThreadProcessId(GetForegroundWindow(),out pid)!=0&&pid==owner.Id;
+                bool foreground=GetWindowThreadProcessId(GetForegroundWindow(),out pid)!=0&&pid==owner.Id;
+                bool modal=handle!=IntPtr.Zero&&IsWindowVisible(handle)&&!IsWindowEnabled(handle);
+                bool exposed=!live&&(Office.Exposed(owner.Id)||(bool)app.Visible);
+                return retained||MustYield(live,foreground,exposed,modal);
             }
             void YieldIfFocused(){
                 if(!TakenOver())return;
                 // The operator clicked this instance. Never force-close an
                 // interactive document, even on cancellation or failed save.
                 retained=true;
-                if(excel&&IsWindowEnabled(handle)){app.EnableEvents=true;app.UserControl=true;}
+                if(live&&excel&&handle!=IntPtr.Zero&&IsWindowEnabled(handle)){app.EnableEvents=true;app.UserControl=true;}
                 throw new Failure(10);
             }
             void VerifyOwner(){
@@ -252,7 +384,9 @@ static partial class Host {
                     if(GetWindowThreadProcessId(handle,out pid)==0||pid!=owner.Id)throw new Failure(14);
                 }
                 YieldIfFocused();
-                if((int)collection.Count!=1||Object.ReferenceEquals(doc,null))throw new Failure(14);
+                if((int)collection.Count!=1||(int)app.ProtectedViewWindows.Count!=0||
+                    Object.ReferenceEquals(doc,null)||!Object.ReferenceEquals((object)collection[1],(object)doc))
+                    throw new Failure(14);
             }
             void Start(){
                 Check();Ready(slot);
@@ -260,7 +394,11 @@ static partial class Host {
                 if(path==null)throw new Failure(13);
                 Phase="activation";
                 var before=DateTime.UtcNow;
-                app=Own(Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid(Classes[slot]),true)));
+                using(var file=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
+                    if(!Publisher(file,slot))throw new Failure(13);
+                    Check();
+                    app=Own(Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid(Classes[slot]),true)));
+                }
                 var launched=Process.GetProcessesByName(Names[slot]);
                 if(launched.Length!=1){foreach(var p in launched)p.Dispose();throw new Failure(12);}
                 owner=launched[0];
@@ -268,6 +406,8 @@ static partial class Host {
                 if(owner.StartTime.ToUniversalTime()<before||
                     !String.Equals(owner.MainModule.FileName,path,StringComparison.OrdinalIgnoreCase)||(bool)app.Visible)
                     throw new Failure(14);
+                if(!live)backgroundPid=owner.Id;
+                if(TakenOver())throw new Failure(10);
                 collection=Own(excel?app.Workbooks:app.Documents);
                 if((int)collection.Count!=0||(int)app.ProtectedViewWindows.Count!=0)throw new Failure(12);
                 adopted=true;
@@ -277,6 +417,7 @@ static partial class Host {
                 Ensure((int)app.AutomationSecurity==3);
                 if(excel)app.EnableEvents=false;
                 Phase="create";
+                Check();YieldIfFocused();
                 doc=Own(excel?collection.Add(-4167):collection.Add(Visible:live));
                 Phase="window";
                 NativeWindow();
@@ -435,28 +576,43 @@ static partial class Host {
             void Excel(bool populate){
                 VerifyOwner();
                 dynamic sheet=Own(doc.Worksheets[1]);
-                int height=expected.GetLength(0);
-                dynamic all=Own(sheet.Range["A1","D"+height]);
+                int height=expected.GetLength(0),columns=expected.GetLength(1);
+                bool reconciliation=columns==5;
+                string end=reconciliation?"E":"D";
+                dynamic all=Own(sheet.Range["A1",end+height]);
                 if(populate){
-                    sheet.Name="Column profile";
+                    sheet.Name=reconciliation?"Reconciliation":"Column profile";
                     all.Font.Name="Calibri";all.Font.Size=12;
                     all.ColumnWidth=18;all.RowHeight=26;
                     all.VerticalAlignment=-4108;
                     all.Interior.Color=ColorTranslator.ToOle(Color.FromArgb(238,244,250));
-                    dynamic header=Own(sheet.Range["A1","D1"]);
+                    dynamic header=Own(sheet.Range["A1",end+"1"]);
                     header.Interior.Color=ColorTranslator.ToOle(Color.FromArgb(24,47,62));
                     header.Font.Color=ColorTranslator.ToOle(Color.White);header.Font.Bold=true;
                     dynamic totals=Own(sheet.Range["D2","D"+height]);
                     totals.Interior.Color=ColorTranslator.ToOle(Color.FromArgb(206,242,233));
                     totals.Font.Bold=true;totals.ColumnWidth=26;
+                    if(reconciliation){
+                        // Literal, preformatted identifiers preserve zeros, dates and
+                        // long digit strings. No source string is assigned as a formula.
+                        dynamic ids=Own(sheet.Range["A2","A"+height]);
+                        ids.NumberFormat="@";ids.ColumnWidth=28;
+                        dynamic status=Own(sheet.Range["E2","E"+height]);
+                        status.NumberFormat="@";status.ColumnWidth=21;
+                        dynamic amounts=Own(sheet.Range["B2","D"+height]);
+                        amounts.NumberFormat="0.00";amounts.ColumnWidth=21;
+                        Ensure((string)ids.NumberFormat=="@"&&(string)status.NumberFormat=="@");
+                    }
                     for(int i=0;i<height;i++){
                         VerifyOwner();
-                        var values=new object[1,4];
-                        for(int j=0;j<4;j++)values[0,j]=expected[i,j];
-                        dynamic row=Own(sheet.Range["A"+(i+1),"D"+(i+1)]);
+                        var values=new object[1,columns];
+                        for(int j=0;j<columns;j++)values[0,j]=expected[i,j];
+                        dynamic row=Own(sheet.Range["A"+(i+1),end+(i+1)]);
                         row.Value2=values;
-                        Ensure(SameTable((object[,])row.Value2,values));
-                        if(live){
+                        Ensure((bool)row.HasFormula==false&&SameTable((object[,])row.Value2,values));
+                        // Limit visible markers to the approved 16 stops. Do not
+                        // scroll the document or invent positions for lower rows.
+                        if(live&&i<16){
                             // Prefer the verified sum, then a measured cell in
                             // the same row if a narrow viewport clips the sum.
                             int column=i==0?1:values[0,3]!=null?4:3;
@@ -466,8 +622,10 @@ static partial class Host {
                         }
                     }
                 }
-                Ensure((int)doc.Worksheets.Count==1&&(int)doc.Connections.Count==0&&
+                Ensure((int)doc.Worksheets.Count==1&&(int)doc.Connections.Count==0&&(int)sheet.Hyperlinks.Count==0&&
                     (bool)all.HasFormula==false&&SameTable((object[,])all.Value2,expected));
+                if(reconciliation)Ensure((string)sheet.Range["A2","A"+height].NumberFormat=="@"&&
+                    (string)sheet.Range["E2","E"+height].NumberFormat=="@");
             }
             void Word(bool populate){
                 VerifyOwner();
@@ -513,7 +671,7 @@ static partial class Host {
                 if(marker!=null)marker.ClearTarget();
                 string stage=Path.GetFullPath(Guid.NewGuid().ToString("N")+Path.GetExtension(destination));
                 Ensure(stage.Length<=218&&!File.Exists(stage)&&Local(Path.GetDirectoryName(stage)));
-                Phase="saveas";
+                Phase="saveas";VerifyOwner();
                 if(excel)doc.SaveAs(stage,51,AddToMru:false);
                 else doc.SaveAs2(stage,12,AddToRecentFiles:false);
                 Phase="saved-content";
@@ -534,13 +692,17 @@ static partial class Host {
                     Ensure((int)collection.Count==0);
                     Check();
                     Phase="reopen";
+                    YieldIfFocused();
                     app.AutomationSecurity=3;
+                    Ensure((int)app.AutomationSecurity==3);
+                    Check();
                     doc=Own(excel?collection.Open(destination,UpdateLinks:0,ReadOnly:true,AddToMru:false,IgnoreReadOnlyRecommended:true):
                         collection.Open(destination,ConfirmConversions:false,ReadOnly:true,AddToRecentFiles:false,Visible:live));
                     NativeWindow();
                     Ensure((bool)doc.ReadOnly);
                     Phase="readback";
                     Verify(false);
+                    VerifyOwner();
                     Ensure(Digest(stream)==digest);
                     if(live){
                         Phase="handoff";
@@ -556,13 +718,17 @@ static partial class Host {
                 if(marker!=null)marker.Dispose();
                 // A new dialog or operator takeover must never be dismissed
                 // programmatically merely because verification was interrupted.
-                if(live&&handle!=IntPtr.Zero&&IsWindowVisible(handle)&&!IsWindowEnabled(handle))retained=true;
                 if(!retained&&adopted&&owner!=null&&!owner.HasExited){
                     try{
-                        if((int)collection.Count==1)CloseDocument();
-                        if((int)collection.Count==0){if(excel)app.Quit();else app.Quit(0);}
+                        if(TakenOver()||(int)app.ProtectedViewWindows.Count!=0){retained=true;Stop(10);}
+                        if(!retained&&(int)collection.Count==1&&!Object.ReferenceEquals(doc,null)&&
+                            Object.ReferenceEquals((object)collection[1],(object)doc))CloseDocument();
+                        if(!retained&&(int)collection.Count==0&&!TakenOver()){
+                            if(excel)app.Quit();else app.Quit(0);
+                        }else Stop(10);
                     }catch{Stop(14);}
                 }
+                backgroundPid=0;
                 for(int i=refs.Count-1;i>=0;i--)try{Marshal.FinalReleaseComObject(refs[i]);}catch{}
                 if(owner!=null)owner.Dispose();
             }
@@ -585,11 +751,13 @@ static partial class Host {
                 int width=area.Width/count;
                 if(live&&(width<640||area.Height<480))return 10;
                 var workers=new List<Thread>();
+                var lanes=new List<Lane>();
                 for(int i=0;i<2;i++)if(input[i]!=null){
                     int slot=i;
                     Ready(slot);
                     var tile=new Rectangle(area.X+workers.Count*width+8,area.Y+8,width-16,area.Height-16);
                     var lane=new Lane(slot,input[slot],live,tile);
+                    lanes.Add(lane);
                     var thread=new Thread(delegate(){
                         try{using(lane)lane.Execute();}
                         catch(Failure f){Console.Error.WriteLine("office|"+slot+"|"+lane.Phase);Stop(f.Code);}
@@ -603,8 +771,13 @@ static partial class Host {
                     workers.Add(thread);
                 }
                 var timer=Stopwatch.StartNew();
+                long nextCheck=0;
                 foreach(var worker in workers)worker.Start();
                 while(workers.Any(t=>t.IsAlive)){
+                    if(!live&&timer.ElapsedMilliseconds>=nextCheck){
+                        foreach(var lane in lanes)lane.Watch();
+                        nextCheck=timer.ElapsedMilliseconds+50;
+                    }
                     if(GetAsyncKeyState(27)<0)Stop(5);
                     if(timer.ElapsedMilliseconds>75000)Stop(15);
                     if(stopped!=0){

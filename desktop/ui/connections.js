@@ -13,7 +13,7 @@
  const source=()=>$('officeSource').value
  const activeWork=()=>window.availableOfficeWork?.()
  let ready=null,checking=false,table='',live=true,plan=null,expiryTimer=0,active=null
- let sourceRun='',reading=0
+ let sourceRun='',reading=0,reconciled=null
  function refreshInputs(){
   const work=activeWork()
   if(sourceRun!==(work?.anchor.run||'')){
@@ -29,12 +29,13 @@
  function inputs(){
   const manual=source()==='manual',chat=source()==='chat'?hostTurn:null
   const work=source()==='work'?activeWork():null
+  const review=source()==='reconcile'?reconciled:null
   const item=work?.results.find(r=>String(r.slot)===$('officeProduct').value)
   const excel=checked('officeExcel'),word=checked('officeWord')
-  const numbers=manual?table:chat?.analysis?.summary||work?.results.find(r=>r.tool==='table')?.text||''
-  const brief=normalize(manual?$('officeBrief').value:chat?.answer||item?.text)
+  const numbers=manual?table:review?.table||chat?.analysis?.summary||work?.results.find(r=>r.tool==='table')?.text||''
+  const brief=normalize(manual?$('officeBrief').value:review?.brief||chat?.answer||item?.text)
   const request={excel,word,live,chat:chat?.id??null,run:work?.anchor.run??null,
-   slot:word&&item?item.slot:null,brief:manual&&word?brief:'',display:selectedDisplay()}
+   slot:word&&item?item.slot:null,brief:manual&&word?brief:'',display:selectedDisplay(),...(review?{reconcile:review.run}:{})}
   return {manual,numbers,brief,request}
  }
  function issue({numbers,brief,request:r}){
@@ -64,7 +65,7 @@
   $('officeProductField').hidden=!(source()==='work'&&r.word)
   const preview=[r.excel&&numbers,!manual&&r.word&&brief].filter(Boolean).join('\n\n')
   $('officeInput').hidden=!preview
-  text('officeInputTitle',manual?'Reviewed figures':source()==='chat'?'Selected reply and figures':'Selected Work content')
+  text('officeInputTitle',manual?'Reviewed figures':r.reconcile?'Reconciliation · Blank amounts for duplicates':source()==='chat'?'Selected reply and figures':'Selected Work content')
   if($('officeExcerpt').textContent!==preview)text('officeExcerpt',preview)
   text('officeModeHelp',live?'Open new app windows on the chosen display when possible. Office may take focus. No simulated keyboard or mouse input.':
    'Create files in the background, then reopen them read-only to check the results. A display is still required.')
@@ -112,6 +113,23 @@
   if(from==='work'&&Number.isInteger(slot))$('officeProduct').value=String(slot)
   syncOffice()
  }
+ window.clearReconcileOffice=()=>{
+  if(!reconciled)return
+  clearPlan()
+  if(source()==='reconcile')$('officeSource').value='manual'
+  $('officeSource').querySelector('option[value="reconcile"]')?.remove()
+  reconciled=null;syncOffice()
+ }
+ window.stageReconcileOffice=payload=>{
+  if(busy||!payload)return
+  window.clearReconcileOffice()
+  reconciled={...payload}
+  option($('officeSource'),'reconcile','Latest reconciliation · '+payload.run.slice(0,10))
+  $('officeSource').value='reconcile'
+  $('officeExcel').checked=$('officeWord').checked=false
+  live=false
+  window.openOffice()
+ }
  window.officeFigures=value=>{
   table=value
   if(current==='pc'&&value){$('officeSource').value='manual';$('officeExcel').checked=ready?.Excel==='ready'}
@@ -143,16 +161,18 @@
  $('previewOffice').onclick=async()=>{
   if($('previewOffice').disabled||busy)return
   clearPlan()
-  const before=inputs().request
+  const {request:before,numbers,brief}=inputs()
+  const stop=stopGeneration
   await action('Preparing Office preview',async()=>{
    if(!await refreshDisplays(true)||JSON.stringify(before)!==JSON.stringify(inputs().request))
     throw Error('The display or source changed. Review your choices and try again.')
    const p=await invoke('office_preview',{request:before})
-   if(current!=='pc')return
+   if(current!=='pc'||stop!==stopGeneration||JSON.stringify(before)!==JSON.stringify(inputs().request))return
    if(!/^[0-9a-f]{64}$/.test(p?.approval)||!Number.isSafeInteger(p.expires_utc_ms)||p.expires_utc_ms<=Date.now()||
     p.live!==before.live||displayKey(p.display)!==displayKey(before.display)||!p.folder||!Array.isArray(p.files)||
     p.files.length!==Number(before.excel)+Number(before.word)||
-    before.excel!==!!p.table||before.word!==!!p.brief)throw Error('Office preview could not be verified. Review your selections again.')
+    before.excel!==!!p.table||before.word!==!!p.brief||
+    before.reconcile&&(before.excel&&p.table!==numbers||before.word&&p.brief!==brief))throw Error('Office preview could not be verified. Review your selections again.')
    plan={...p,request:JSON.stringify(before)}
    drawPlan(p,before)
   })
@@ -189,7 +209,7 @@
      $('runOutputs').append(row);active.set(app,{row,state,ms:-1})
     }
     text('pcResult','Creating Office files · Esc to stop')
-    const observe=active.size===1?window.taskQueue?.capture('office',[...active.keys()][0]):null
+    const observe=active.size===1&&source()!=='reconcile'?window.taskQueue?.capture('office',[...active.keys()][0]):null
     const done=await invoke('office_run',{approval:p.approval})
     const proof=evidence('Microsoft Office · '+[...active.keys()].join(' and '),done.anchor)
     observe?.(done.anchor,proof,[...active.keys()][0]+' file checked','review',
