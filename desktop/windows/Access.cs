@@ -734,7 +734,7 @@ static partial class Host {
             void Render(){
                 try{
                     using(var marker=new Beacon("Reader "+(slot+1).ToString(Inv),slot)){
-                        marker.RestrictObserver(Rectangle.Intersect(target.Area,DisplayTarget.Active.Work));
+                        marker.RestrictObserver(Rectangle.Intersect(target.Area,DisplayTarget.Active.Work),VisiblePoint);
                         // WinForms can raise Activated for a window shown
                         // within its own GUI thread without making it the
                         // foreground window. Check the OS foreground handle.
@@ -795,6 +795,40 @@ static partial class Host {
                 arrived.Dispose();move.Dispose();
             }
         }
+        // Choose a small, representative subset of the controls already read.
+        // The complete inventory remains in provider order. The reader number,
+        // captions and clock do not influence the choice of control or timing.
+        static int[] ReaderCoverage(Rectangle area,Point[] points,string[] roles){
+            Check(area.Width>0&&area.Height>0&&points.Length==roles.Length&&points.Length<=64,6);
+            var chosen=new List<int>();
+            var kinds=new HashSet<string>(StringComparer.Ordinal);
+            var center=new Point(area.Left+area.Width/2,area.Top+area.Height/2);
+            Func<Point,Point,double> distance=(a,b)=>{
+                double x=((double)a.X-b.X)/area.Width,y=((double)a.Y-b.Y)/area.Height;
+                return x*x+y*y;
+            };
+            while(chosen.Count<6){
+                int best=-1;
+                double score=Double.NegativeInfinity;
+                for(int i=0;i<points.Length;i++){
+                    var point=points[i];
+                    if(!area.Contains(point))continue;
+                    double candidate;
+                    if(chosen.Count==0)candidate=-distance(point,center);
+                    else{
+                        double separation=chosen.Min(j=>distance(point,points[j]));
+                        if(separation==0)continue;
+                        // Prefer a new control type over another cluster of
+                        // near neighbors, without ignoring a distant region.
+                        candidate=separation+(kinds.Contains(roles[i])?0:0.25*0.25);
+                    }
+                    if(candidate>score){best=i;score=candidate;}
+                }
+                if(best<0)break;
+                chosen.Add(best);kinds.Add(roles[best]);
+            }
+            return chosen.ToArray();
+        }
         static string Observe(Window target,int slot,bool show){
             Check(slot>=0&&slot<4,6);
             var foreground=GetForegroundWindow();
@@ -804,7 +838,10 @@ static partial class Host {
             var marks=new List<string>();
             if(show&&controls.Count>0&&foreground!=IntPtr.Zero&&foreground==GetForegroundWindow()){
                 using(var marker=new Observer(target,slot,foreground)){
-                    foreach(var c in controls.Take(6)){
+                    var area=Rectangle.Intersect(target.Area,DisplayTarget.Active.Work);
+                    var order=ReaderCoverage(area,controls.Select(c=>c.Point).ToArray(),controls.Select(c=>c.RoleName).ToArray());
+                    foreach(int index in order){
+                        var c=controls[index];
                         if(GetForegroundWindow()!=foreground||GetAsyncKeyState(27)<0)break;
                         target.Confirm(true);
                         Check(Control.Describe(target,c.Element,c.Zoom).Id==c.Id,12);

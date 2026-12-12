@@ -283,6 +283,11 @@ static class PointerMotion {
         double reference=distance*1024.0/displayWidth;
         return (int)Math.Round(Math.Min(750,referenceMs*Math.Sqrt(reference/446.0)));
     }
+    // Called with the rounded physical pixel that is about to be painted.
+    // Never infer visibility of a path from its two endpoints.
+    public static bool ObserverVisible(Rectangle bounds,Point next,Func<Point,bool> visible){
+        return bounds.Contains(next)&&visible(next);
+    }
 }
 sealed class Beacon : Form {
     readonly Color ink;
@@ -298,9 +303,10 @@ sealed class Beacon : Form {
     public Color Accent { get { return ink; } }
     // Optional passive reader. The clip is an observed HWND on the
     // approved display. No change to interactive or editor markers.
-    public void RestrictObserver(Rectangle bounds){
+    Func<Point,bool> observerVisible;
+    public void RestrictObserver(Rectangle bounds,Func<Point,bool> visible=null){
         if(pane!=null||Visible||bounds.IsEmpty)throw new InvalidOperationException();
-        clip=bounds;observing=true;
+        clip=bounds;observing=true;observerVisible=visible;
     }
     public Point ObserverTip {get{return last;}}
     public int ObserverPaints {get;private set;}
@@ -335,9 +341,11 @@ sealed class Beacon : Form {
     }
     public void Tick(long now){
         if(!tracking)return;
-        if(!Visible&&duration==0)last=destination;
         double f=duration==0?1:PointerMotion.Ease((now-began)/(double)duration);
         var p=new Point(source.X+(int)Math.Round((destination.X-source.X)*f),source.Y+(int)Math.Round((destination.Y-source.Y)*f));
+        if(observerVisible!=null&&!PointerMotion.ObserverVisible(clip,p,observerVisible)){
+            ClearTarget();throw new InvalidOperationException();
+        }
         if(last!=p||!Visible){
             last=p;
             var target=DisplayTarget.Active;

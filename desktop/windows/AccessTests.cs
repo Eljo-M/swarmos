@@ -26,7 +26,45 @@ static class AccessTests {
         return (o as Type??o.GetType()).GetMethod(name,BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static|BindingFlags.Instance).Invoke(o is Type?null:o,args);
     }
     static void Check(bool ok,string label){if(!ok)throw new InvalidDataException(label);}
+    static int[] Coverage(Rectangle area,Point[] points,string[] kinds){
+        return (int[])Call(access,"ReaderCoverage",area,points,kinds);
+    }
+    static void MarkerGeometry(){
+        var view=new Rectangle(-1300,-300,1000,600);
+        var points=new[]{
+            new Point(-1250,-275),new Point(-1225,-275),new Point(-1200,-275),
+            new Point(-1175,-275),new Point(-1150,-275),new Point(-1125,-275),
+            new Point(-800,0),new Point(-825,-8),new Point(-380,190),
+            new Point(-800,0),new Point(-300,0),new Point(-800,300)
+        };
+        string[] roles=points.Select((p,i)=>i==6?"Edit":i==7?"CheckBox":"Button").ToArray();
+        var order=Coverage(view,points,roles);
+        Check(order.Length==6&&order[0]==6&&order[1]==0&&order[2]==8&&order[3]==7,"control diversity");
+        Check(order.All(i=>view.Contains(points[i]))&&order.Select(i=>points[i]).Distinct().Count()==order.Length,
+            "out-of-window or repeated point");
+        var mirrored=points.Select(p=>new Point(-p.X,p.Y)).ToArray();
+        var right=new Rectangle(300,-300,1000,600);
+        var second=Coverage(right,mirrored,roles);
+        Check(mirrored[second[1]].X>mirrored[second[0]].X&&points[order[1]].X<points[order[0]].X,"different layouts");
+        Check(order.SequenceEqual(Coverage(view,points,roles)),"unstable reader order");
+        Check(Coverage(view,points,points.Select(_=>"Button").ToArray())[0]==6,"centered body control overlooked");
+        Check(Coverage(view,new Point[0],new string[0]).Length==0,"empty display");
+        Check(Coverage(view,Enumerable.Repeat(points[6],64).ToArray(),Enumerable.Repeat("Edit",64).ToArray()).Length==1,"coincident controls");
+        var motion=access.Assembly.GetType("PointerMotion",true);
+        int seen=0;
+        Func<Point,bool> visible=p=>{seen++;return p.X!=-700;};
+        foreach(int x in new[]{-800,-700,-600,-300}){
+            bool ok=(bool)Call(motion,"ObserverVisible",view,new Point(x,0),visible);
+            Check(ok==(x==-800||x==-600),"occluded intermediate pixel accepted");
+        }
+        Check(seen==3,"tested a point outside the approved window");
+        var quick=(int)Call(motion,"Duration",446.0,1024,200,true);
+        var review=(int)Call(motion,"Duration",446.0,1024,460,true);
+        Check(quick==200&&review==460&&(int)Call(motion,"Duration",446.0,1024,460,false)==0,"observed-target pacing");
+        Console.WriteLine("PASS read marker geometry, diversity, visibility and timing.");
+    }
     static void Headless(){
+        MarkerGeometry();
         var view=new Rectangle(-1500,-20,960,720);
         Check((bool)Call(access,"Interior",view,new Rectangle(-1499,-19,958,718)),"fully visible excerpt");
         foreach(var edge in new[]{new Rectangle(-1500,100,80,16),new Rectangle(-1000,-20,80,16),
@@ -209,14 +247,19 @@ static class AccessTests {
         long start=Int64.Parse(span.Groups[1].Value),end=Int64.Parse(span.Groups[2].Value);
         Check(start>0&&end>start&&Int64.Parse(span.Groups[3].Value)==Stopwatch.Frequency,"native clock");
         long previous=(end-start)*1000/Stopwatch.Frequency;
+        var area=(Rectangle)target.GetType().GetField("Area").GetValue(target);
+        var display=access.Assembly.GetType("DisplayTarget",true).GetProperty("Active").GetValue(null,null);
+        area=Rectangle.Intersect(area,(Rectangle)display.GetType().GetField("Work").GetValue(display));
+        var order=Coverage(area,initial.Select(c=>(Point)c.GetType().GetField("Point").GetValue(c)).ToArray(),
+            initial.Select(c=>Field(c,"RoleName")).ToArray());
         Console.WriteLine("Reader "+(slot+1)+" scan ms="+previous+" observed markers="+markers.Count);
-        Check(markers.Count>=2&&markers.Count<=Math.Min(6,initial.Length),"rendered controls");
+        Check(markers.Count>=2&&markers.Count<=order.Length&&order.Length<=Math.Min(6,initial.Length),"rendered controls");
         for(int i=0;i<markers.Count;i++){
             var m=markers[i];
             long elapsed=Int64.Parse(m.Groups[2].Value);
-            Check(m.Groups[1].Value==Field(initial[i],"Id")&&elapsed>=previous&&elapsed<=14500,"marker binding");
+            Check(m.Groups[1].Value==Field(initial[order[i]],"Id")&&elapsed>=previous&&elapsed<=14500,"marker binding");
             previous=elapsed;
-            Console.WriteLine("Reader "+(slot+1)+" observed "+Field(initial[i],"RoleName")+" after "+elapsed+" ms");
+            Console.WriteLine("Reader "+(slot+1)+" observed "+Field(initial[order[i]],"RoleName")+" after "+elapsed+" ms");
         }
         Check(initial.Select(c=>Field(c,"Id")).SequenceEqual(Inspect(target).Select(c=>Field(c,"Id"))),"read-only state changed");
         return new[]{start,end};
