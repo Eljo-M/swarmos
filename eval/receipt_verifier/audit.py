@@ -10,7 +10,8 @@ class Audit:
     def __init__(self, raw, plan, run, require):
         self.check = require
         self.plan_hash = sha256(raw).hexdigest()
-        require(type(plan) is dict and plan.get("v") == 1 and plan.get("run") == run,
+        require(type(plan) is dict and type(plan.get("v")) is int
+                and plan["v"] == 1 and plan.get("run") == run,
                 "plan identity mismatch")
         nodes = plan.get("nodes")
         require(type(nodes) is list and 3 <= len(nodes) <= 129 and len(nodes) % 2 == 1,
@@ -41,6 +42,8 @@ class Audit:
         self.imported = self.copied = self.moved = self.restored = 0
         self.folders = set()
         self.phase = "start"
+        self.policy = None
+        self.conflicts = 0
 
     def observe(self, body):
         check = self.check
@@ -50,6 +53,36 @@ class Audit:
         before, after = body["pre_state_hash"], body["post_state_hash"]
         status = body["status"]
         size = len(self.files)
+        if self.phase == "start":
+            self.policy = body["policy_proof"]
+        check(body["policy_proof"] == self.policy, "audit policy changed")
+        pointer = "none" if self.phase == "start" or (
+            self.phase == "import" and self.imported < size) else "Snapshot"
+        check(body["rollback_pointer"] == pointer, "unexpected rollback pointer")
+        # A refusal describes an external observation. Neither it nor the
+        # snapshot recheck may replace the last committed workspace root.
+        if op in ("rollback.check", "rollback.snapshot.check"):
+            check(self.phase in ("restore", "conflict") and not self.restored
+                  and self.pending is None, "misplaced conflict")
+            committed = self.workspace if op == "rollback.check" else self.snapshot
+            check(status == "blocked" and before == after and before != committed,
+                  "invalid conflict observation")
+            self.conflicts += 1
+            self.phase = "conflict"
+            return
+        if self.phase == "conflict":
+            check(op == "rollback.snapshot.recheck" and status == "verified"
+                  and before == after == self.snapshot, "snapshot recheck required")
+            self.phase = "recheck"
+            return
+        if self.phase == "recheck":
+            check(op == "rollback.recheck" and status == "verified"
+                  and before == after == self.workspace, "workspace recheck required")
+            self.phase = "retry"
+            return
+        if self.phase == "retry":
+            check(op == f"restore.{size-1}" and status == "prepared", "restore must follow recheck")
+            self.phase = "restore"
         if self.phase == "copies" and self.copied < size:
             # Only these signed, indexed readbacks are scoped to a file.
             check(op == f"snapshot.copy.{self.copied}" and status == "verified"
@@ -107,4 +140,5 @@ class Audit:
 
     def result(self):
         self.check(self.phase == "done", "incomplete audit")
-        return dict(file_readbacks=self.copied, restored_snapshot=self.snapshot)
+        return dict(file_readbacks=self.copied, restored_snapshot=self.snapshot,
+                    blocked_observations=self.conflicts)

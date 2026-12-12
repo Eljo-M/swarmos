@@ -35,6 +35,12 @@ By default, every pre-state must match the preceding post-state. For a completed
 
 Run all tests with Python unittest discovery from this directory using python3 -B -m unittest discover.
 
+### A refused restore
+
+The audit profile numbers selected files from zero without gaps. It requires one policy digest across the run and the Snapshot rollback pointer from snapshot preparation onwards. A blocked observation is permitted only after workspace verification and before preparing the first restore. It must have identical before and after hashes, different from the committed root for that scope. Use rollback.check for a workspace conflict and rollback.snapshot.check for a snapshot conflict. These readings never replace either committed root.
+
+After one or more refusals, the producer must verify the original snapshot in rollback.snapshot.recheck and then the organized workspace in rollback.recheck. Each reading is a verified, read-only observation of its own committed root. The next record must prepare the first reverse move. A valid completed audit reports the number of blocked observations. Neither the identity of the outside editor nor the intermediate edits are proven. The plain chain profile still rejects any discontinuity.
+
 ## Windows platform signing
 
 Use Windows with TPM 2.0 for this local measurement. The producer asks the Microsoft Platform Crypto Provider for an unnamed ECDSA P-256 key, checks the hardware provider flag and zero export policy, and signs a readback of verify.py. It releases the handle when done. Missing hardware or a denied request ends the operation. The command has no software retry.
