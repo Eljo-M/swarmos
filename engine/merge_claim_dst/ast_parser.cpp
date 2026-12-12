@@ -626,7 +626,10 @@ class Parser {
             classify(result, first, brace == last ? i : brace, brace != last);
             if (brace != last) {
                 const auto close = sites_[brace].mate;
-                result.body_begin = token(brace).end;
+                // The opening line stays with the enclosing scope. Otherwise
+                // removing the first child gives the next one a new leading
+                // newline, indistinguishable from an overlapping edit.
+                result.body_begin = sites_[brace].trailing;
                 result.body_end = token(close).begin;
                 braced(result, brace + 1, close, depth + 1);
             }

@@ -1,0 +1,535 @@
+{
+  "artifact_sha256": {
+    "abi_c_test": "c20bd8edcc761f893f0ebacdcc3a87a1821a8efbc76402c1b89a926e5ab01a7c",
+    "abi_languages_test": "d7d9545b41cbba1fcd2438c918cb34f98d35551aa2161b31ff5eda6721a3f351",
+    "abi_runtime_test": "8ec11cce3149962c8cf57c19dbba061a8695d7ef76e1af2a436046c256eda668",
+    "abi_vectors_test": "5424307de4a7854439f65ce717ce51f95395b003ab231b48635962ea612e09bd",
+    "ast_merge_test": "cb2b3a227bfd90bb943dbd849eeb40cab4aac9a7b5ec275dedadefd8fbbdc3d8",
+    "ast_parser_test": "c07e4ce32105dee94195ab544002bed0960470ecfe2c05a8f36bdd2e43ff6837",
+    "claim_dag_test": "7b01103cea739e495dfd733f618254943f0a98bf1b9a0f90a0042ce53917d3a4",
+    "cli_test": "0ce40728a90354f6399a95cf03c071bca7b0e7a9277f02ca345dcca79ef014a4",
+    "conformal_gate_test": "b214a8427dff38ce39a287f5a146116886e07b341c45d7e44dafff177082f9d4",
+    "cow_fs_test": "ab35e3d35a9ef3c5f7aa5f26580200a76930eaef3e72009224b61472e92edc58",
+    "dispatch_replay_test": "45743348fb9f9ac4688190bdcc9f6772c348ca9cf6e939e402aad8cdd27aa623",
+    "dst_ifc": "ea55cba37632ebec5c400a599d25e1da78bc506dc751d191075345de710f6eab",
+    "dst_merge_mus": "1c80c04e63c4336c3f9d41f18db00899b0ce66c2d8cfab54d18654046d28df77",
+    "dst_storage": "f1ce1bff0d09e744a5825f47d8f9069294e950daf76a63713a5d744cd2e754fa",
+    "egress_guard_test": "f6ed91258d0134b15cc763075ee93e988b74e50a396717fec7fb2a0e1a065bfa",
+    "hybrid_index_test": "5400ba2182a1f538292405d5b6e9f6245375ec1786145529ac8f25b59def1fd2",
+    "ifc_lattice_test": "991f96ec5f57f1ed326732611783552f510a4ad3071fcda34ce20599b7c7273f",
+    "ipc_history_test": "2772819ba152ccc32dacb0b2c538bbbf4d538fb7b7dcc084fdd9f376f1abbbe6",
+    "ipc_test": "2728c82c7cb0225454fd1bef8350737a8b963da90dad3d3e9e515bc65b942800",
+    "jail_test": "50ccdae185d404f9b9a7b1b03d7a396b11ddeaee6c817baccd5c74f01e7dd045",
+    "libswarmos_kernel.a": "7581965007f5e1a8b6c2d060439994736ccd7085c6d95f2675529021362568d9",
+    "memory_store_test": "abef80bb0952f64d7d36449c803f4d57d21dd2983f3e40ad3635ebc1e228965e",
+    "mus_solver_test": "ae6cedc909da3da958cbba956862df00f9c26d602b83cf55b54176063fdd655c",
+    "policy_vm_test": "0c481e09907d7a96e2fadf893c271da16771531558dba2e30050959bb2b08a74",
+    "replay_test": "a8b2d36f869844dc88de43e06411008dfcb8c1b0d3ef47f399820f1b8b22dbe0",
+    "scheduler_test": "069de1ff794ec05d9e619f4aff442e4ac3fdc955fefcec0e0a2dba9a7b9b55da",
+    "speculator_test": "b71b8bbd6de9c9d0a8882ec3df98aef4a0347601d7131d832709f34e83512c73",
+    "swarmos-kernel-bench": "b9986888885d2859854c7aec6aa268916ceccf4874470e47656a0928c6f35a81",
+    "tool_cache_test": "ce1ff98cd2bb78a8760a55381a580c9ea2adfa5bc10fdc06c1fb8df3ad92e023",
+    "tool_dispatch_test": "b4047357811b8a08cb52e33de674b35b941c713c8a16e60c13ce32baf8b949c3",
+    "wal_test": "4393bb470967abcb13110fc1737d469a1053b45806c845ee6ac5a844f5e062f9",
+    "wire_json_test": "69e057c20e1ade1b6c5b8b795d1892e7bc424bd02009703f5b6601f4b776ee43"
+  },
+  "benchmarks": {
+    "aggregation": "Median of timed trials unless marked pooled or total; first warmup discarded",
+    "clock": "std::chrono::steady_clock",
+    "clock_period_ns": 1.0,
+    "conformal": {
+      "accepted_per_trial": 10133,
+      "alpha": 0.05,
+      "decision_ns": 0.808807373046875,
+      "decisions_per_trial": 262144,
+      "fit_includes_copy": true,
+      "fit_us": 6.540859375,
+      "fits_per_trial": 128,
+      "rank": 974,
+      "score_distribution": "Seeded uniform [0, 1)",
+      "scores_per_fit": 1024,
+      "trial_decision_ns": {
+        "max": 1.0230903625488281,
+        "median": 0.808807373046875,
+        "median_absolute_deviation": 0.00072479248046875,
+        "min": 0.8076210021972656,
+        "samples": [
+          0.8088455200195312,
+          0.808807373046875,
+          1.0230903625488281,
+          0.807891845703125,
+          0.8076210021972656,
+          0.8080825805664062,
+          0.8095321655273438
+        ]
+      },
+      "trial_fit_us": {
+        "max": 6.7142421875,
+        "median": 6.540859375,
+        "median_absolute_deviation": 0.07604687500000029,
+        "min": 6.300109375,
+        "samples": [
+          6.507375,
+          6.563,
+          6.540859375,
+          6.426859375,
+          6.61690625,
+          6.300109375,
+          6.7142421875
+        ]
+      }
+    },
+    "hardware_threads_reported": 16,
+    "hybrid_index": {
+      "build_ms": 178.472858,
+      "dimensions": 32,
+      "directed_edges": 44328,
+      "documents": 2048,
+      "ef_search": 48,
+      "k": 10,
+      "layers": 6,
+      "qps": 12226.919397090605,
+      "queries_per_trial": 128,
+      "recall_at_10": 0.98125,
+      "reference": "Exhaustive cosine with identical BM25 and reciprocal rank fusion",
+      "reference_slots": 1280,
+      "relevant_hits": 1256,
+      "trial_qps": {
+        "max": 12361.231893330294,
+        "median": 12226.919397090605,
+        "median_absolute_deviation": 94.99642978455267,
+        "min": 12002.749754951674,
+        "samples": [
+          12361.231893330294,
+          12167.045936301713,
+          12197.596101572051,
+          12226.919397090605,
+          12355.436565837295,
+          12002.749754951674,
+          12321.915826875158
+        ]
+      },
+      "visit_cap": 640,
+      "workload": "Seeded uniform vectors, topic and term queries, independent of corpus"
+    },
+    "ipc": {
+      "interval": "First enqueue attempt to dequeue, including queueing and retry",
+      "mpsc": {
+        "capacity": 64,
+        "consumers": 1,
+        "messages_measured": 229376,
+        "messages_per_second": {
+          "max": 7365705.904500728,
+          "median": 7145018.939707797,
+          "median_absolute_deviation": 126346.24312816001,
+          "min": 6882803.095497003,
+          "samples": [
+            7271365.182835957,
+            6882803.095497003,
+            7145018.939707797,
+            7256931.656437615,
+            6947915.021198053,
+            7098422.373028074,
+            7365705.904500728
+          ]
+        },
+        "messages_per_trial": 32768,
+        "p50_ns": 591.0,
+        "p99_ns": 6263.0,
+        "payload_bytes": 16,
+        "producers": 4,
+        "push_retries": 40426,
+        "trial_p50_ns": {
+          "max": 621.0,
+          "median": 590.0,
+          "median_absolute_deviation": 7.0,
+          "min": 572.0,
+          "samples": [
+            588.0,
+            591.0,
+            621.0,
+            590.0,
+            573.0,
+            597.0,
+            572.0
+          ]
+        },
+        "trial_p99_ns": {
+          "max": 10156.0,
+          "median": 6280.0,
+          "median_absolute_deviation": 1503.0,
+          "min": 3657.0,
+          "samples": [
+            4777.0,
+            4947.0,
+            8182.0,
+            3657.0,
+            10156.0,
+            6280.0,
+            6680.0
+          ]
+        }
+      },
+      "percentiles": "Nearest rank over pooled messages, no clock subtraction",
+      "spsc": {
+        "capacity": 64,
+        "consumers": 1,
+        "messages_measured": 229376,
+        "messages_per_second": {
+          "max": 36246223.890783474,
+          "median": 31961016.299455058,
+          "median_absolute_deviation": 411744.66196694225,
+          "min": 30444364.336389415,
+          "samples": [
+            30444364.336389415,
+            32372760.961422,
+            31961016.299455058,
+            34655695.74735863,
+            31588607.741368275,
+            36246223.890783474,
+            31953255.88153268
+          ]
+        },
+        "messages_per_trial": 32768,
+        "p50_ns": 1803.0,
+        "p99_ns": 2214.0,
+        "payload_bytes": 16,
+        "producers": 1,
+        "push_retries": 161059,
+        "trial_p50_ns": {
+          "max": 1973.0,
+          "median": 1842.0,
+          "median_absolute_deviation": 89.0,
+          "min": 1623.0,
+          "samples": [
+            1973.0,
+            1753.0,
+            1842.0,
+            1636.0,
+            1912.0,
+            1623.0,
+            1883.0
+          ]
+        },
+        "trial_p99_ns": {
+          "max": 2293.0,
+          "median": 2153.0,
+          "median_absolute_deviation": 59.0,
+          "min": 1993.0,
+          "samples": [
+            2293.0,
+            2123.0,
+            2094.0,
+            2217.0,
+            2203.0,
+            1993.0,
+            2153.0
+          ]
+        }
+      }
+    },
+    "macro": {
+      "approved_per_trial": 84,
+      "checksum": 99835,
+      "egress_denied_per_trial": 18,
+      "invalidated_per_trial": 11,
+      "jobs_per_trial": 128,
+      "operations_per_second": 11674.090050282495,
+      "trial_operations_per_second": {
+        "max": 11744.224731612352,
+        "median": 11674.090050282495,
+        "median_absolute_deviation": 70.1346813298569,
+        "min": 11457.943662544223,
+        "samples": [
+          11484.732797373155,
+          11674.090050282495,
+          11522.203736686679,
+          11721.035330039173,
+          11457.943662544223,
+          11744.224731612352,
+          11680.6417636601
+        ]
+      },
+      "workload": "Single-thread EDF to SPSC to VM to hybrid retrieval to SHA-256 evidence DAG to conformity and egress checks. Corpus and policy built before timing."
+    },
+    "mus": {
+      "clauses": 102,
+      "formula": "Odd cycle with two binary clauses per edge",
+      "minimal_core": 102,
+      "oracle_queries": 103,
+      "solve_ms": 0.459443,
+      "solves_per_trial": 8,
+      "trial_ms": {
+        "max": 0.45983725,
+        "median": 0.459443,
+        "median_absolute_deviation": 0.0003942499999999849,
+        "min": 0.454329,
+        "samples": [
+          0.45767025,
+          0.459744625,
+          0.459443,
+          0.459560625,
+          0.454329,
+          0.45983725,
+          0.457829375
+        ]
+      },
+      "variables": 51,
+      "verified_satisfiable_deletions": 102
+    },
+    "policy_vm": {
+      "bytecode_bytes": 328,
+      "granted_per_trial": 216320,
+      "ns_per_op": 28.432018280029297,
+      "requests_per_trial": 524288,
+      "rules": 4,
+      "steps_per_trial": 4276608,
+      "trial_ns_per_op": {
+        "max": 28.689165115356445,
+        "median": 28.432018280029297,
+        "median_absolute_deviation": 0.07571983337402344,
+        "min": 28.312881469726562,
+        "samples": [
+          28.689165115356445,
+          28.505367279052734,
+          28.451576232910156,
+          28.432018280029297,
+          28.346786499023438,
+          28.312881469726562,
+          28.356298446655273
+        ]
+      }
+    },
+    "repetitions": 7,
+    "schema_version": 1,
+    "seed": 42,
+    "speculative_cache": {
+      "cache_relative_speedup": 0.8642539143728418,
+      "demand_hits": 2478,
+      "demand_only_executions": 1344,
+      "demand_only_hit_rate": 0.5,
+      "demand_only_ms": 14.239457,
+      "demands": 2688,
+      "hit_rate": 0.921875,
+      "inclusive_ms": 16.476011,
+      "method": "Fresh cache each trial. Four reductions per query, 48 queries revisited once. Seeded order changes. Equal output required across all three modes. Speedup divides uncached time by inclusive serial time including all prewarming. Cache relative speedup uses demand-only caching as its baseline.",
+      "speculative_executions_including_demand": 1344,
+      "speedup": 1.6410016356507653,
+      "trial_demand_only_ms": {
+        "max": 14.413796,
+        "median": 14.239457,
+        "median_absolute_deviation": 0.056853000000000264,
+        "min": 14.044169,
+        "samples": [
+          14.182604,
+          14.044169,
+          14.413796,
+          14.245507,
+          14.239457,
+          14.122915,
+          14.245807
+        ]
+      },
+      "trial_inclusive_ms": {
+        "max": 16.689507,
+        "median": 16.476011,
+        "median_absolute_deviation": 0.13444000000000145,
+        "min": 16.335031,
+        "samples": [
+          16.425806,
+          16.645131,
+          16.480106,
+          16.341571,
+          16.476011,
+          16.335031,
+          16.689507
+        ]
+      },
+      "trial_uncached_ms": {
+        "max": 27.668446,
+        "median": 27.037161,
+        "median_absolute_deviation": 0.26502299999999934,
+        "min": 26.772138,
+        "samples": [
+          27.668446,
+          26.772138,
+          27.037161,
+          27.503111,
+          27.018002,
+          26.889473,
+          27.610136
+        ]
+      },
+      "trial_warmed_demand_ms": {
+        "max": 3.1930639999999983,
+        "median": 3.1342900000000036,
+        "median_absolute_deviation": 0.025219000000000324,
+        "min": 3.0730089999999977,
+        "samples": [
+          3.0730089999999977,
+          3.1930639999999983,
+          3.1090710000000032,
+          3.1500160000000013,
+          3.1342900000000036,
+          3.100492999999999,
+          3.159069000000004
+        ]
+      },
+      "uncached_executions": 2688,
+      "uncached_ms": 27.037161,
+      "useful_prewarms": 1050,
+      "wasted_prewarms": 84
+    },
+    "warmup_trials": 1
+  },
+  "completed_utc": "2026-12-12T01:24:41+00:00",
+  "elapsed_ns": 11463621191,
+  "environment": {
+    "architecture": "x86_64",
+    "available_cpus": 16,
+    "cmake": "cmake version 3.28.3",
+    "compiler": "c++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+    "configuration": "Release",
+    "cpu": "AMD Ryzen AI 7 350 w/ Radeon 860M",
+    "distribution": "Ubuntu 24.04.5 LTS",
+    "generator": "Ninja",
+    "kernel": "6.6.87.2-microsoft-standard-WSL2",
+    "logical_cpus": 16,
+    "python": "3.12.3",
+    "sanitized": false,
+    "system": "Linux"
+  },
+  "mode": "measurement",
+  "parameters": {
+    "repetitions": 7,
+    "seed": 42,
+    "seeds": {
+      "ifc": 64,
+      "merge_mus": 64,
+      "storage": 16
+    }
+  },
+  "schema_version": 1,
+  "source": {
+    "files": 91,
+    "format": "SHA-256 of compact sorted JSON path-to-SHA-256 map, LF-normalized",
+    "sha256": "d1f66c1d4efd5813800c0e79d9c70fc17be3f2bbdb5ba4bb8731cf152ff3b287"
+  },
+  "started_utc": "2026-12-12T01:24:29+00:00",
+  "status": "PASS",
+  "verification": {
+    "contracts": {
+      "abi_version": 1,
+      "accepted": 12,
+      "headers_compiled": [
+        "C11",
+        "C++20"
+      ],
+      "manifest_sha256_lf": "6f8937427180deb1e7f459bf48a317ade3c088a50a12cc69dafe2f49567f56bc",
+      "rejected": 50,
+      "schemas": 5
+    },
+    "ctest": {
+      "egress": {
+        "accepted": 61,
+        "attacks": 78,
+        "blocked": 78,
+        "controls": 61,
+        "indirect": 24
+      },
+      "passed": 27,
+      "seconds_by_test": {
+        "abi_c_test": 0.00235107,
+        "abi_languages_test": 0.00341587,
+        "abi_runtime_test": 0.651069,
+        "abi_vectors_test": 0.0109087,
+        "ast_merge_test": 0.013307,
+        "ast_parser_test": 0.0384193,
+        "claim_dag_test": 0.0146409,
+        "cli_test": 0.102883,
+        "conformal_gate_test": 0.0130014,
+        "cow_fs_test": 0.38962,
+        "dispatch_replay_test": 0.329444,
+        "egress_guard_test": 0.00222371,
+        "hybrid_index_test": 0.127559,
+        "ifc_lattice_test": 0.0406508,
+        "ipc_history_test": 0.174444,
+        "ipc_test": 0.0428337,
+        "jail_test": 0.30524,
+        "memory_store_test": 0.0602957,
+        "mus_solver_test": 0.0350787,
+        "policy_vm_test": 0.00641533,
+        "replay_test": 0.160993,
+        "scheduler_test": 0.0147944,
+        "speculator_test": 0.00355373,
+        "tool_cache_test": 0.00597722,
+        "tool_dispatch_test": 0.00259666,
+        "wal_test": 1.37471,
+        "wire_json_test": 0.00244968
+      }
+    },
+    "fault_matrix": {
+      "ifc": {
+        "accepted": 7955,
+        "attacks": 51437,
+        "backpressure": 1213,
+        "blocked": 51437,
+        "controls": 7955,
+        "denied_expansions": 74503,
+        "implicit_flows": 8704,
+        "label_checks": 25149,
+        "mixed_provenance": 15725,
+        "passed": 64,
+        "seed": 42,
+        "seeds": 64,
+        "suite": "dst_ifc",
+        "transfers": 18493
+      },
+      "merge_mus": {
+        "clause_deletions": 672,
+        "conflicts": 4608,
+        "formulas": 128,
+        "invalidation_checks": 492,
+        "minimal_cores": 64,
+        "passed": 64,
+        "permutations": 10752,
+        "seed": 42,
+        "seeds": 64,
+        "successful_merges": 6144,
+        "suite": "dst_merge_mus"
+      },
+      "storage": {
+        "complete_writes": 16,
+        "discarded_bytes": 2424,
+        "isolation_checks": 16,
+        "journal_rollbacks": 64,
+        "passed": 16,
+        "rejected_frames": 48,
+        "rejected_restores": 32,
+        "seed": 42,
+        "seeds": 16,
+        "suite": "dst_storage",
+        "torn_writes": 48
+      }
+    },
+    "languages": {
+      "compiled_and_ran": [
+        "cpp",
+        "go",
+        "python",
+        "js"
+      ]
+    },
+    "model": {
+      "checks": {
+        "ast_merge": 1608,
+        "claim_dag": 1031,
+        "conformal": 21072,
+        "ifc": 4618
+      },
+      "scope": "Finite domains for labels, directed support, structural edits and score ranks. Exhaustive over the declared small domains plus seeded decimal boundary checks.",
+      "status": "PASS",
+      "total": 28329
+    }
+  }
+}
