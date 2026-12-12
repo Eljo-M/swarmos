@@ -131,7 +131,16 @@ def desktop(rows, roles):
                 "incomplete desktop trace")
 
 
-def inspect(root, pin, expected_roles=None, source=None):
+def inspect(root, pin, expected_roles=None, source=None, *, version="team-v1",
+            assignments=None, expected_answer=None, project=None, replay=None):
+    require(version in ("team-v1", "team-v2"), "unknown profile")
+    modern = version == "team-v2"
+    require(modern or (assignments is None and project is None), "incompatible profile")
+    if modern:
+        if __package__:
+            from . import team_chat, team_desktop, table
+        else:
+            import team_chat, team_desktop, table
     regular(root, True)
     names = {p.name for p in root.iterdir()}
     require({"chat", "windows"} <= names <= set(AGENTS + ["chat", "windows", "desktop", "analysis"]),
@@ -159,8 +168,18 @@ def inspect(root, pin, expected_roles=None, source=None):
         chains[name] = [json.loads(bytes.fromhex(json.loads(row)["body"])) for row in BytesIO(raw)]
     require(len(keys) == 1 and len(nonces) == len(runs) == len(names), "mixed identity or replay")
     count = len(chains["windows"]) // 2 - 1
-    outputs = chat_outputs(chains["chat"], count)
+    if modern:
+        roster = read(assignments, 4096) if assignments is not None else None
+        outputs = team_chat.chat_outputs(chains["chat"], count, assignments=roster,
+                                        analysis="analysis" in names)
+    else:
+        outputs = chat_outputs(chains["chat"], count)
     roles = exports(chains["windows"], heads["chat"], outputs)
+    if assignments is not None:
+        require(team_chat.assignment_roles(roster) == roles, "assignment and export roles differ")
+    if expected_answer is not None:
+        answer = read(expected_answer, 16000)
+        require(sha256(answer).hexdigest() == outputs[0], "unexpected final answer")
     if expected_roles is not None:
         require(roles == expected_roles, "unexpected specialist roster")
     editors = names.intersection(AGENTS)
@@ -181,9 +200,30 @@ def inspect(root, pin, expected_roles=None, source=None):
             require(sha256(data).hexdigest() == rows[0]["pre_state_hash"] and
                     sha256(summary(profile(data))).hexdigest() == rows[1]["post_state_hash"],
                     "reader input or aggregate mismatch")
-    if "desktop" in names:
+    columns = 0
+    if modern and "desktop" in names:
+        columns = team_desktop.desktop(chains["desktop"], roles)
+        require(not columns or "analysis" in names, "project without reader evidence")
+        if columns and source is not None:
+            require(len(profile(data)["columns"]) == columns, "wrong project width")
+    elif "desktop" in names:
         desktop(chains["desktop"], roles)
-    return dict(profile="team-v1", verified=True, roles=roles, export_roles_pinned=expected_roles is not None,
+    if project is not None:
+        require(columns and source is not None, "project requires mixed trace and original CSV")
+        regular(project, True)
+        table.check_table(data, read(project / "Table.tsv", 1024), read(project / "Checks.txt", 512))
+    events = 0
+    if replay is not None:
+        require(modern and project is not None, "native replay requires checked project outputs")
+        if __package__:
+            from .native_replay import verify_replay
+        else:
+            from native_replay import verify_replay
+        events = verify_replay(replay, project, roles, chains, heads, outputs, columns)
+    return dict(profile=version, verified=True, roles=roles, export_roles_pinned=expected_roles is not None,
+                native_events_checked=events,
+                assignments_checked=assignments is not None, project_columns=columns,
+                project_files_recomputed=project is not None, expected_answer_matched=expected_answer is not None,
                 records=sum(map(len, chains.values())), chains=len(names), editors=len(editors),
                 desktop="desktop" in names, csv_recomputed=source is not None,
                 answer_accuracy_checked=False, hardware_attested=False)
@@ -193,11 +233,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--manifest-sha256", required=True)
+    parser.add_argument("--profile", choices=["team-v1", "team-v2"], default="team-v1")
+    parser.add_argument("--assignments", type=Path, help="canonical signed pre-dispatch array")
+    parser.add_argument("--expected-answer", type=Path, help="independently established answer bytes")
+    parser.add_argument("--project", type=Path, help="check the table and checklist against --csv")
+    parser.add_argument("--replay", type=Path, help="check native readbacks against the signed project")
     parser.add_argument("--csv", type=Path, help="recompute the signed aggregate from original bytes")
     parser.add_argument("--roles", nargs="*", help="expected ordered roles, empty for solo")
     args = parser.parse_args()
     try:
-        print(json.dumps(inspect(args.directory, args.manifest_sha256, args.roles, args.csv)))
+        print(json.dumps(inspect(args.directory, args.manifest_sha256, args.roles, args.csv,
+                                 version=args.profile, assignments=args.assignments,
+                                 expected_answer=args.expected_answer, project=args.project,
+                                 replay=args.replay)))
     except (OSError, ValueError, RecursionError, csv.Error):
         print(json.dumps({"verified": False}))
         return 1

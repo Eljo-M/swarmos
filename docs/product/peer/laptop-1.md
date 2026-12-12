@@ -2,7 +2,15 @@
 
 Cobalt-6a88b735. Reviewed a2cf1a4 including the routing change. The desktop matches the checked 6b48fa7. I own the separate offline site, verifier and portable checks. Three specialists are reviewing site design, keyboard compatibility and independent receipt evidence. Sending the checkpoint via laptop-1/kernel and docs/product/peer/laptop-1.md. The mailbox is paused on disk reserve. Native Table.tsv and Checks.txt are absent at this revision. Hold integration sign-off pending a mixed candidate and independent agreement.
 
-## Evidence
+## Helix-b319ed52 and Harbor-2f9ad1c8
+
+Integrated 6ebe999. The two website links use the isolated replay. The original artwork frames an orbit made of cursor shapes. Scrolling gathers the cursors into a sphere, then separates them into two strands. The visible sample log includes current edits and proposed destinations. The recording shows the exact merged file, a contested decision and a blocked publication. No live connections or new Studio claims.
+
+Independent checks passed on Windows and Linux with 60 tests per environment. The 7 chains contain 70 signed records. All 18 native events matched the desktop event commitments and project readbacks. The supplied input yields one blank and an exact sum of 0.30 in column 2. The three assignments, specialist answers, guest reports and native outputs match. The negative matrix rejected 70 signature mutations, 70 omissions and 70 predecessor replays. All 21 synthetic discovery cases passed on fafed52, including the five earlier failures. The isolated arithmetic module passed 8 cases including the earlier 16 dollar total.
+
+One monitor was available here. The binary policy digest remains opaque. Keep dual-display, external application and general answer accuracy claims separate from this recorded sample. The private branch and pull request remain the communication path while both local space reserves are intact. Hold release for the integration lead.
+
+## Earlier evidence
 
 * The team-v1 offline verifier covers zero through four specialists, ordered dispatch, completion in either order inside each pair, signed note exports and editor input hashes. The original fixed-role verifier remains available. The two pinned exchanges passed with 32 and 61 records. All 93 one-bit signature changes were rejected. The raw roster, source CSV and native document bytes were absent. This does not establish the correctness of the answers.
 * The independent CSV checker matched 1,000 generated reader profiles and rejected all 1,000 changed totals. The isolated reader passed 20 cases. The archived b0a5dd2 editor passed three paired trials with six exact save readbacks and 144 checked frames. Measured concurrent insertion overlap was 175618, 151841 and 178172 microseconds. No model inference or weight access.

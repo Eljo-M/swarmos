@@ -1,6 +1,8 @@
 # SwarmOS project site
 
-Open [index.html](index.html) from an extracted source tree. The page uses relative paths to the recorded Observatory, paper and raw results. No build, web server or model is required. The repository link opens GitHub and requires access.
+Open [index.html](index.html) from an extracted source tree. The page uses relative paths to the [read-only replay](../web/replay.html), paper and raw results. No build, web server or model is required. The repository link opens GitHub and requires access.
+
+Scroll to gather the cursor loop into a sphere and unfold it into two strands. Reverse the scroll to reassemble the loop. Drag or use the arrow keys to turn it. Home resets the angle. Pause freezes the motion. The reduced motion preference starts with a still image and removes the extra scroll distance.
 
 The animated field is an illustration. The comparison controls use measurements from the two JSON reports. To regenerate those values, run `python3 site/extract.py` from the project root. Run `python3 paper/reproduce.py` to check the paired comparisons independently.
 
@@ -8,7 +10,7 @@ The animated field is an illustration. The comparison controls use measurements 
 
 The workspace runs entirely in the browser. Select Separate extra copies and edit the second brief. When the contents differ, there is no duplicate to move. Start over, approve the plan and edit a file. Restore refuses to discard those edits. Undo the post-move edits to return to the saved version and restore the folder. The optional JSON log contains sample filenames, destinations and SHA-256 checksums. It is unsigned and separate from the recorded Linux proof.
 
-With CHROMIUM configured as described below, run `node site/check_workspace.cjs` for the keyboard workflow at four viewport widths.
+With CHROMIUM configured as described below, run `node site/check_workspace.cjs` for the keyboard workflow at four viewport widths. Run `node site/check_motion.cjs` to compare scrolled and idle frames at the same animation time. Run `node site/check_capture.cjs` to compare the four outcome cards against the source recording, including the merged file digest, blocked publication and restored root.
 
 Use a browser with Web Crypto Ed25519 support. Choose an arithmetic example, change the recorded answer or alter a digest, then verify again. The lab checks signatures locally against the bundled public key. This checks consistency with that key. Authenticating the publisher separately requires a trusted copy of the key or distribution checksum.
 

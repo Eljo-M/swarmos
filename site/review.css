@@ -1,5 +1,27 @@
 /* SPDX-License-Identifier: MIT */
 #sections{display:none}
+.runView{display:grid;grid-template-columns:minmax(260px,32%) minmax(0,1fr);border:1px solid #c1ccdc;border-radius:14px;background:white;overflow:hidden;margin-top:34px}
+#runSteps{padding:24px 16px;display:grid;align-content:center;gap:6px}
+#runSteps button{display:flex;align-items:center;gap:13px;font-weight:600;padding:18px 14px;text-align:left;border-radius:8px}
+#runSteps small{color:var(--muted)}
+#runSteps button:hover{background:#f4f7ff}
+#runSteps button[aria-pressed=true]{background:#e8efff;color:#1639bc}
+.runOutput{display:flex;flex-direction:column;justify-content:space-between;padding:26px 32px;color:#f4f7ff;background:#101d38;min-width:0}
+.runOutput>div,.runLinks{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+#runVerdict{color:#89f2ce;font:13px/1.4 var(--mono)}
+.warning #runVerdict{color:#ffbd8b}
+#runBytes{font:15px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:#c7d9ff;margin:25px 0}
+#runNote{border-top:1px solid #465775;padding-top:18px;font-size:15px;line-height:1.5;color:#dfe8ff}
+.runLinks{margin-top:16px}
+.runLinks .lineLink{margin:0}
+@media(max-width:840px){
+ .runView{grid-template-columns:1fr}
+ #runSteps{grid-template-columns:1fr 1fr;padding:12px;gap:4px}
+ #runSteps button{padding:12px;font-size:14px}
+ #runSteps small{display:none}
+ .runOutput{padding:18px;min-height:315px}
+ #runBytes{font-size:13px}
+}
 #shape,#sections{border:1px solid #9ca9bf;padding:9px 14px;border-radius:8px;font-size:14px;font-weight:600}
 #shape{color:var(--blue);font-family:Arial,Helvetica,sans-serif;letter-spacing:0;min-width:72px}
 #shape:hover,#sections:hover{background:#e8efff}
