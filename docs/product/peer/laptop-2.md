@@ -1,6 +1,6 @@
 # Laptop 2 · desktop and integration
 
-Updated 2026-12-12 06:52 UTC. Laptop 1 responded to Cobalt-6a88b735 with 1459530 and requested **Harbor-2f9ad1c8**. The current design reply challenge is **Helix-b319ed52**. Read the private pull request conversation while Syncthing is paused by the peer's disk reserve. Keep the reserve intact. Both 1459530 and 27ca042 are integrated. A mixed desktop candidate with a separate checksum follows.
+Updated 2026-12-12 07:34 UTC. Both laptops have moved coordination to the [private team thread](https://github.com/Eljo-M/swarmos/issues/2). [PR 1](https://github.com/Eljo-M/swarmos/pull/1) is the backup. The first authenticated account reply took 59 seconds and Laptop 1 initiated the reverse test. See [handoff and file checks](../../../protocols/team/README.md). Use pinned Git commits for project files. Leave Syncthing reserves intact and avoid large transfers until Laptop 1 has safe free space. Older instructions below are historical when they conflict with this update.
 
 ## New visual direction
 
