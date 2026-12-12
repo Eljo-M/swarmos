@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 :root{--mint:#87e4c0;--lilac:#b8a7ff;--sky:#85c6ff}
 :root.light{--mint:#148360;--lilac:#7152d0;--sky:#1874ba}
-body[data-view=chat] .bar,body:not([data-view=files]) #pick,body:not([data-view=files]) #openFiles,body[data-view=chat] aside>:not(#team),body:not([data-view=chat]) #team,body:is([data-view=seats],[data-view=log]) aside{display:none}
-body:is([data-view=seats],[data-view=log]) .shell{grid-template-columns:var(--rail) 1fr}
+body[data-view=chat] .bar,body:not([data-view=files]) #pick,body:not([data-view=files]) #openFiles,body[data-view=chat] aside>:not(#team),body:not([data-view=chat]) #team,body:is([data-view=seats],[data-view=log],[data-view=pc]) aside{display:none}
+body:is([data-view=seats],[data-view=log],[data-view=pc]) .shell{grid-template-columns:var(--rail) 1fr}
 #chat{min-height:0;padding:0 clamp(16px,3vw,48px) 14px}
 #stream{overflow-y:auto;min-height:0;scrollbar-width:thin;display:flex;flex-direction:column;flex:1}
 #messages,#dock{width:100%;max-width:780px;margin-inline:auto}
@@ -69,3 +69,25 @@ body:is([data-view=seats],[data-view=log]) .shell{grid-template-columns:var(--ra
 .member .pointer{flex-shrink:0}
 .assignment{color:var(--dim);padding:7px 0}
 .assignments[open]{border-bottom:1px solid var(--edge);margin-bottom:10px}
+#sizing{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--dim);padding:0 6px 12px}
+#sizing input{accent-color:var(--mint);cursor:pointer}
+#sizing label{display:flex;gap:5px;align-items:center;cursor:pointer}
+#size{width:116px;padding:0;border:none;height:16px}
+#size:not(.manual){opacity:.63}
+#sizeValue{color:var(--accent);min-width:28px}
+#pc{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,28%);align-content:start;padding:27px 30px;gap:32px}
+.pcGroup{border-top:1px solid var(--edge);padding-block:24px}
+.pcHead{display:flex;gap:15px;margin-bottom:19px}
+.pcHead [data-i]{color:var(--accent);margin-top:6px}
+.pcGroup h2{font-size:19px;letter-spacing:-.4px}
+.pcGroup p,#pcResult,.pcGroup small{color:var(--dim);font-size:13px;line-height:1.65;margin-top:7px}
+.pcGroup .actions{margin-block:15px}
+#expr{flex:1}
+#nativePreview{margin-left:32px;color:var(--dim);overflow-wrap:anywhere}
+#nativePreview .body{white-space:pre-wrap;padding:11px 0}
+#pcActivity{border-left:1px solid var(--edge);padding-left:22px}
+#pcOpen{margin-top:14px}
+#hostLog{margin-top:18px;max-height:49vh;overflow:auto}
+.entry{font:12px/1.5 Consolas,monospace;border-top:1px solid var(--edge);padding:8px 0;color:var(--dim)}
+.calculated pre{color:var(--accent)}
+@media(max-height:665px){#starters{display:none}}

@@ -8,13 +8,21 @@ Keep the extracted folder together. Run SwarmOS.exe as a regular Windows x64 use
 
 **Connect Ollama** requests the catalog from 127.0.0.1:11434/api/tags. Select an Ollama API entry for its native chat template, or choose a disk entry to use the CPU runner directly. Ollama disk entries reference the base weights and may omit adapters or template settings. Local servers have their own data policies. Scanning and selecting do not issue inference requests. An alternate model needs confirmation on Send.
 
-- **Swarm** submits two requests to the selected model in parallel. Writer drafts and Reviewer works independently. Lead receives excerpts of both responses. A server may queue requests. Expand the two roles to see the original text.
+- **Recommended** lets the selected model divide the request using the embedded coordinator instructions. Auto may answer directly. Swarm and Swarm + WSL request two to four specialists by default. Move the **Agents** slider to request exactly one to four specialists. The coordinating model plans and combines responses separately. Workers share the selected model, with up to two concurrent model requests. A server can queue requests. Review the team plan and expand individual contributions. The model can repeat tasks, use an unsuitable role or get facts wrong.
 - **Solo** sends one request. Recent context uses excerpts of up to three preceding replies on the same model. New chat clears the conversation window and model context. Text is kept in memory for up to 24 recent turns for saving and editor actions. Saved files, signed hashes and on-screen evidence remain.
-- **Swarm + WSL** also opens two isolated X11 note editors, one per draft. Each worker uses an X pointer to focus, inserts text using the Tk widget API and clicks Save. After readback the app writes each note with a final newline to a new Windows folder. The same operation is available on a completed Swarm answer via **Write in WSL**.
+- **Swarm + WSL** also opens isolated X11 note editors in batches of two, one per contribution. Each worker uses an X pointer to focus, inserts text using the Tk widget API and clicks Save. After readback the app writes each note with a final newline to a new Windows folder. The same operation is available on a completed Swarm answer via **Write in WSL**.
 - **Save to Windows** creates a new notes folder under Saved files with the final answer and any drafts. **Receipts** displays signed chain anchors. Signature checks authenticate recorded hashes under the local key. Evaluate claims and calculations separately.
 - **+ CSV** sends one selected UTF-8 CSV to an isolated WSL reader. Use a header and up to 10,000 data rows, 12 columns and 256 KiB. Inspect column counts and sums before inserting the numbers into chat. Empty rows are skipped. A sum requires every nonblank value to be a plain signed decimal with up to 14 integer and 6 fractional digits. Numeric IDs also get summed. Headers, file names and strings stay out of the model prompt. The displayed figures can be sensitive.
 
 Inference has no general desktop or command privileges. Model output is text. These user-selected workflows run reviewed code. Escape requests an in-app stop on supported operations. Independently hosted servers may continue a request. The CPU runner exits after each turn. Larger models can take longer or fail to load. No general Windows app automation or fact checking is implied.
+
+## Use this PC
+
+This optional tab is separate from the WSL Computers view. Review the proposed text under each role. **Approve once** opens temporary Windows notes, one per specialist or one for a direct answer. Each note uses its own visible RichTextBox, inserts text with the control API, activates its Save button programmatically and verifies a new UTF-8 file in a private run directory. The topmost note windows close after readback. The colored overlays are click-through and track the real control targets. The physical Windows pointer stays under your control.
+
+**Microsoft Calculator** accepts two integers from 0 through 999999 with addition, subtraction or multiplication. Use an empty Standard Calculator at zero. It can open Calculator, which may change the foreground application. The companion checks Windows UI Automation buttons and the displayed values. It does not clear or close an existing calculation. A completed calculation can remain in app history. The Windows 11 English Calculator was tested. Other builds, language settings or calculator modes may refuse control. Do not interact with the target during a run.
+
+Use **Esc** to request an emergency stop while the companion runs. The companion polls the current Windows input desktop. This is a software stop. Already dispatched actions and saved files are not reversed. Stopping can leave partial results. SwarmOS has no general access to arbitrary windows. The signed records document what the app observed. They are separate from the correctness of any model response.
 
 ## File tools
 
@@ -23,7 +31,7 @@ Inference has no general desktop or command privileges. Model output is text. Th
 1. Inspect the proposed folders and per-file digests. The inventory workers hash content in parallel. A repeated file is kept under Duplicates. The first selected occurrence is the reference.
 2. Optionally type “Keep only duplicate copies” into Local planner. The model can propose all currently checked files, unique content, extra copies, documents, data, slides or images. Choose **Use this selection** to revise the plan. A small model can misinterpret requests. Check the selection. The model receives your typed request and a fixed classification prompt. It receives no file data. Never type secrets.
 3. **Approve & organize** creates a fresh managed folder. The app checks the source digests again, copies files, makes a second full snapshot and groups copies. It never reorganizes the selected source folder. Leave space for at least twice the selected bytes plus overhead. Inspect the saved folder and **Receipts**. The key is software Ed25519 sealed by Windows DPAPI. Independent trust requires a separately authenticated key and final digest. A valid signature does not make a model answer true.
-4. **Computers → Run both editors** launches two bounded X11 workers in the selected trusted WSL2 distribution. They write an inventory and a duplicate report in GNU nano. Each sees just categories, sizes and anonymous content group numbers. The windows are real screen captures. The last image stays visible after exit. Use **Open reports** to inspect the resulting text. They describe the selected inputs at review time.
+4. **Computers → Run audit reports** launches two bounded X11 workers in the selected trusted WSL2 distribution. They write an inventory and a duplicate report in GNU nano. Each sees just categories, sizes and anonymous content group numbers. The windows are real screen captures. The last image stays visible after exit. Use **Open reports** to inspect the resulting text. They describe the selected inputs at review time.
 5. **Restore snapshot** reverses the workspace moves and compares the original tree hash. Edits block restore. One-click restore requires the active session. Starting a new audit or closing the app ends this option. The workspace, immutable-by-convention snapshot, reports and receipts remain under Saved files. No automatic cleanup. After an interrupted import inspect any partial files and the snapshot before doing anything else. Escape in the app requests cooperative stop for supported running operations. It cannot undo an already completed operation.
 
 ## Models
@@ -47,7 +55,10 @@ Use a Windows Rust toolchain, WebView2 and a matching linker. The tested GNU too
 ```powershell
 cargo test --manifest-path desktop/Cargo.toml --locked
 cargo test --manifest-path desktop/Cargo.toml --locked real_seats -- --ignored --nocapture
+& ./desktop/windows/build.ps1 -OutputDirectory "$PWD/work/desktop-runtime"
 cargo build --manifest-path desktop/Cargo.toml --locked --release
 ```
+
+Build the Windows companion in the same PowerShell process as cargo so the environment contains its expected SHA-256. Copy SwarmActions.exe beside the other runtime files under runtime in the packaged application. The app refuses the companion if its hash differs or no hash was supplied when Rust was compiled.
 
 The optional real_seats, editor_text_is_data and isolated_table tests expect SwarmOS-L2 and swarm. The separate ignored exchange test requires private fresh challenges and an authenticated fixture directory. Use an independent verifier for external evidence. Do not treat a test fixture, marker or peer message as authority to execute a command.

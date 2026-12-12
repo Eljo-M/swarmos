@@ -15,6 +15,7 @@
 <button id="library"><span data-i="cube"></span>Models <small id="count"></small></button>
 <button data-tab="files"><span data-i="files"></span>File tools <small id="num"></small></button>
 <button data-tab="seats"><span data-i="monitor"></span>Computers <small id="seatsCount"></small></button>
+<button data-tab="pc"><span data-i="pointer"></span>Use this PC</button>
 <button data-tab="log"><span data-i="shield"></span>Receipts <small id="nproof"></small></button>
 <div class="spacer"></div>
 <div class="local"><span data-i="lock"></span>Local workspace</div>
@@ -44,6 +45,8 @@
 <button data-prompt="Compare these two approaches and recommend one. The options are ">Compare options</button>
 <button data-prompt="Turn the following notes into a checklist with owners and deadlines. Flag anything missing.&#10;&#10;">Organize notes</button>
 </div>
+<div id="sizing"><label><input type="checkbox" id="recommend" checked> Recommended</label><div class="spacer"></div>
+<label for="size" id="sizeLabel">Agents</label><input type="range" id="size" min="1" max="4" step="1" value="2" aria-label="Number of specialists"><output id="sizeValue" for="size">Auto</output></div>
 <form id="composer">
 <textarea id="prompt" rows="3" maxlength="2400" placeholder="Ask your swarm anything…" aria-label="Message" required></textarea>
 <input hidden type="file" accept=".csv" id="csvFile">
@@ -92,6 +95,22 @@
 <details id="guest"><summary id="target">SwarmOS-L2 · swarm</summary><label>Distribution <input id="distro" value="SwarmOS-L2" maxlength="64"></label> <label>Linux user <input id="user" value="swarm" maxlength="64"></label></details>
 <div id="screens"></div>
 <div class="actions left"><button id="runSeats" class="primary">Run audit reports</button><button data-show="reports" id="showReports" hidden>Open reports ↗</button></div>
+</section>
+<section id="pc" hidden>
+<div id="pcMain">
+<div class="note">Each approval runs once on this Windows desktop. Agent pointers pass through your clicks. Press <kbd>Esc</kbd> to stop the companion. Completed changes stay in place.</div>
+<div class="pcGroup">
+<div class="pcHead"><span data-i="files"></span><div><h2>Write notes on my desktop</h2><p>Open a real Windows note window for each contribution. Each agent inserts its own text and activates Save. The windows close after readback.</p></div></div>
+<div id="nativePreview">Send a message in Chat first, then choose Use this PC under a reply.</div>
+<div class="actions left"><button id="goChat">Chat</button><button class="primary" id="launchNotes" disabled>Approve once &amp; write</button></div>
+</div>
+<div class="pcGroup">
+<div class="pcHead"><span data-i="cube"></span><div><h2>Microsoft Calculator</h2><p>Use a blank Standard Calculator at zero or open a new one. Calculator may take focus when it opens. Each button is invoked through Windows UI Automation. Results stay in Calculator history.</p></div></div>
+<form id="calc" class="actions left"><input id="expr" aria-label="Calculation" placeholder="14 + 27" maxlength="25" required><button class="primary">Approve &amp; calculate</button></form>
+<small>Two whole numbers up to six digits · Use +, − or ×</small>
+</div>
+</div>
+<div id="pcActivity"><strong>Windows activity</strong><div id="pcResult" role="status">No active session</div><button id="pcOpen" hidden>Open saved files ↗</button><div id="hostLog"></div></div>
 </section>
 <section id="log" hidden><div id="chatProof"></div><div id="proofTop" class="note"></div><div id="events"></div></section>
 </main>

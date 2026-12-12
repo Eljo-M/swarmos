@@ -2,6 +2,7 @@
 const $=id=>document.getElementById(id)
 const {invoke}=window.__TAURI__.core
 const icons={
+ pointer:'M3 3l18 8-8 2-3 8z M14 14l6 6',
  chat:'M4 4h16v13H9l-5 4z M8 9h8 M8 12h5',
  cube:'M12 2 3 7v10l9 5 9-5V7z M3 7l9 5 9-5 M12 12v10 M7 5l9 5',
  up:'M12 20V4m-7 7 7-7 7 7',
@@ -29,14 +30,14 @@ $('theme').onclick=()=>{localStorage.theme=localStorage.theme==='light'?'dark':'
 let plan=null,out=null,busy='',current='chat',summaries=[],focused='',epoch=0
 const roles={writer:'Writer',reviewer:'Reviewer',inventory:'Inventory',duplicates:'Duplicates'}
 const cards=new Map()
-const title={chat:'Chat',files:'File tools',seats:'Computers',log:'Receipts'}
+const title={pc:'Use this PC',chat:'Chat',files:'File tools',seats:'Computers',log:'Receipts'}
 function tab(next){
  current=next;document.body.dataset.view=next
  text("crumb",title[next])
  for(const id of Object.keys(title))$(id).hidden=id!==next
  for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-current',String(b.dataset.tab===next))
  text('title',title[next])
- text('subtitle',next==='files'?'Group copies by type and identify duplicate content.':next==='log'?'Review the signed observations from this local run.':'Two independent X11 desktops in WSL2')
+ text('subtitle',next==='pc'?'Visible Windows controls · One-time approval':next==='files'?'Group copies by type and identify duplicate content.':next==='log'?'Review the signed observations from this local run.':'Two independent X11 desktops in WSL2')
 }
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>tab(b.dataset.tab)
 function notice(s){text('notice',String(s||''));$('notice').hidden=!s}
@@ -56,7 +57,7 @@ function resetSeats(){
 }
 function lock(){
  window.syncChat?.()
- $('stop').hidden=!['Thinking','Reading CSV','Reading files','Organizing','Running editors','Asking local model'].includes(busy)
+ $('stop').hidden=!['Controlling Windows','Thinking','Reading CSV','Reading files','Organizing','Running editors','Asking local model'].includes(busy)
  for(const el of document.querySelectorAll('#guest input,#planner input,#planner select,#planner button'))el.disabled=!!busy
  for(const id of ['pick','sample','select','runSeats'])$(id).disabled=!!busy
  $('runSeats').disabled=!!busy||!plan

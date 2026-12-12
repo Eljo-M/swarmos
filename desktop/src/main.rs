@@ -7,6 +7,7 @@ mod proof;
 mod seats;
 #[cfg(test)]
 mod tests;
+mod windows;
 use audit::{Job, Outcome, Plan, Preview};
 use proof::Result;
 use std::{
@@ -300,6 +301,7 @@ async fn converse(
     model: String,
     prompt: String,
     mode: String,
+    count: usize,
 ) -> Result<chat::Turn> {
     work(state, move |t, stop| {
         chat::ask(
@@ -309,6 +311,7 @@ async fn converse(
             &model,
             &prompt,
             &mode,
+            count,
             stop,
         )
     })
@@ -358,11 +361,38 @@ async fn write_desks(
     })
     .await
 }
+#[tauri::command]
+async fn host_action(
+    app: tauri::AppHandle,
+    state: State<'_, Session>,
+    id: Option<String>,
+    expr: String,
+) -> Result<windows::Completed> {
+    work(state, move |t, stop| {
+        let turn = match id {
+            Some(s) => Some(
+                t.chat
+                    .turns
+                    .iter()
+                    .find(|turn| turn.id == s)
+                    .ok_or("Select a recent reply")?,
+            ),
+            None => None,
+        };
+        let (done, dir) = windows::run(&root(&app)?, turn, &expr, stop, |event| {
+            let _ = app.emit("host-step", event);
+        })?;
+        t.chat.exports.insert(done.folder.clone(), dir);
+        Ok(done)
+    })
+    .await
+}
 fn main() {
     tauri::Builder::default()
         .manage(Session::default())
         .invoke_handler(tauri::generate_handler![
             profile_csv,
+            host_action,
             inventory,
             converse,
             new_thread,

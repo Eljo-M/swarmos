@@ -1,5 +1,6 @@
 'use strict'
 const catalog=new Map()
+let hostTurn=null
 let selected=null,scanning=false,turns=0,activeTurn=null
 const line=(v,c)=>make('div',v,c)
 const modelTitle=m=>m.label.replace(/^Qwen2\.5-0\.5B-Instruct-Q4_K_M$/i,'Qwen 2.5 · 0.5B')
@@ -44,6 +45,9 @@ $('inspectGuest').onclick=()=>{tab('seats');$('guest').open=true}
 function syncChat(){
  const frozen=!!busy||scanning
  for(const b of document.querySelectorAll('#chat button,#chat select,#library,#swap,#newchat,#picker [data-source],#choices button'))b.disabled=frozen
+ for(const b of document.querySelectorAll('#pc button,#pc input,#sizing input'))b.disabled=frozen
+ $('launchNotes').disabled=frozen||!hostTurn
+ $('sizing').hidden=$('mode').value==='single'
  $('cancel').hidden=busy!=='Thinking'
  $('cancel').disabled=false
  $('send').hidden=busy==='Thinking'
@@ -66,8 +70,8 @@ function member(id,name,task,color,stateText){
 }
 function team(){
  assignments=[]
- const solo=$('mode').value==='single',auto=$('mode').value==='auto'
- text('howMany',solo?'Solo':auto?'Automatic':'2–4 specialists')
+ const solo=$('mode').value==='single',auto=$('mode').value==='auto'&&$('recommend').checked
+ text('howMany',solo?'Solo':$('recommend').checked?'Recommended':$('size').value+' selected')
  text('explain',solo?'Chat directly with the model you choose.':auto?'Your model can answer directly or assemble a team for the task.':'Your model chooses the specialists and divides the work.')
  $('prompt').placeholder=solo?'Message your model…':'Ask your swarm anything…'
  $('members').replaceChildren()
@@ -75,7 +79,14 @@ function team(){
  else member('Coordinator','Coordinator','Plans and combines work','mint','Idle')
  syncChat()
 }
-$('mode').onchange=team
+function sizing(){
+ text('sizeValue',$('recommend').checked?'Auto':$('size').value)
+ $('size').classList.toggle('manual',!$('recommend').checked)
+ team()
+}
+$('size').oninput=()=>{$('recommend').checked=false;sizing()}
+$('recommend').onchange=sizing
+$('mode').onchange=sizing
 $('prompt').oninput=syncChat
 for(const b of document.querySelectorAll('[data-prompt]'))b.onclick=()=>{$('prompt').value=b.dataset.prompt;$('prompt').focus();syncChat()}
 function scrollEnd(){$('stream').scrollTop=$('stream').scrollHeight}
@@ -87,7 +98,7 @@ function evidence(name,anchor){
 function resetChat(){
  if((turns||$('prompt').value)&&!confirm('Clear the conversation from this window? Saved files and signed records stay on this PC.'))return
  action('New chat',async()=>{
- await invoke('new_thread');turns=0;$('messages').replaceChildren()
+ await invoke('new_thread');turns=0;hostTurn=null;text('nativePreview','Send a message in Chat first.');$('messages').replaceChildren()
  $('welcome').hidden=$('starters').hidden=false
  $('prompt').value='';$('mode').value='auto';team();tab('chat')
  }).then(()=>$('prompt').focus())
@@ -103,6 +114,7 @@ const agentEvents=window.__TAURI__.event.listen('agent-progress',({payload:{role
  if(!activeTurn||busy!=='Thinking')return
  if(state==='assigned'){
  assignments=JSON.parse(body)
+ if($('recommend').checked){text('sizeValue',assignments.length||'Solo');if(assignments.length)$('size').value=assignments.length}
  text('howMany',assignments.length?assignments.length+' specialists':'Direct answer')
  $('statusCoordinator').textContent='Waiting'
  const planDetails=make('details','','assignments')
@@ -137,6 +149,11 @@ async function desktops(turn){
 function showTurn(turn,panel){
  panel.status.textContent=(turn.agents.length?'Coordinator':'Assistant')+'   ·   '+turn.model
  panel.status.classList.add('complete')
+ if(turn.prompt.includes('CSV with header · ')){
+ const stats=make('details','','calculated');stats.open=true
+ stats.append(make('summary','Figures from your prompt'),make('pre',turn.prompt.slice(turn.prompt.indexOf('CSV with header · '))))
+ panel.node.append(stats)
+ }
  const controls=line('','actions left')
  const save=addButton(controls,'Save to Windows',()=>action('Saving notes',async()=>{
  const anchor=await invoke('save_turn',{id:turn.id})
@@ -145,6 +162,8 @@ function showTurn(turn,panel){
 
  save.dataset.export='true'
  }))
+ prepareHost(turn)
+ addButton(controls,'Use this PC',()=>{prepareHost(turn);tab('pc')})
  if(turn.agents.length)addButton(controls,'Write in WSL',()=>desktops(turn))
  addButton(controls,turn.anchor.count+' signed records',()=>tab('log'))
  panel.node.append(line(turn.answer,'body'),controls)
@@ -167,7 +186,7 @@ $('composer').onsubmit=async e=>{
  activeTurn=panel
  try{
  await agentEvents
- result=await invoke('converse',{model:selected.id,prompt,mode})
+ result=await invoke('converse',{model:selected.id,prompt,mode,count:mode==='single'||$('recommend').checked?0:Number($('size').value)})
  showTurn(result,panel);turns++
  }catch(err){
  status.textContent='No final answer'
@@ -212,4 +231,42 @@ $('useCsv').onclick=()=>{
  if(next.length>2400){notice('Shorten your message to fit the figures.');return}
  input.value=next;input.focus();syncChat()
 }
-team();inventory('scan');$('prompt').focus()
+
+function prepareHost(turn){
+ hostTurn=turn
+ const parts=turn.agents.length?turn.agents:[{role:'Assistant',output:turn.answer}]
+ $('nativePreview').replaceChildren()
+ for(const [index,a] of parts.entries()){
+ const row=make('details')
+ row.append(make('summary',a.role+'   →   Agent-'+(index+1)+'.txt'),line(a.output,'body'))
+ $('nativePreview').append(row)
+ }
+ text('launchNotes','Approve once · '+parts.length+(parts.length===1?' window':' windows'))
+ syncChat()
+}
+const hostEvents=window.__TAURI__.event.listen('host-step',({payload})=>{
+ if(busy==='Controlling Windows')$('hostLog').prepend(line(payload,'entry'))
+})
+function hostRun(id,expr){
+ action('Controlling Windows',async()=>{
+ await hostEvents
+ $('pcOpen').hidden=true;$('hostLog').replaceChildren()
+ text('pcResult','Running · Esc to stop')
+ try{
+ const done=await invoke('host_action',{id,expr})
+ text('pcResult',done.message)
+ evidence('Windows · '+(id?'Notes':'Calculator'),done.anchor)
+ $('pcOpen').hidden=false;$('pcOpen').onclick=()=>reveal(done.folder)
+ }catch(e){text('pcResult','Stopped · Check Windows');throw e}
+ })
+}
+$('goChat').onclick=()=>tab('chat')
+$('launchNotes').onclick=()=>{if(hostTurn)hostRun(hostTurn.id,'')}
+$('calc').onsubmit=e=>{
+ e.preventDefault()
+ const expr=$('expr').value.trim().replace(/×/g,'*').replace(/−/g,'-')
+ const m=/^(0|[1-9]\d{0,5})\s*([-+*])\s*(0|[1-9]\d{0,5})$/.exec(expr)
+ if(!m){notice('Enter two whole numbers, for example 14 + 27.');return}
+ hostRun(null,m[1]+m[2]+m[3])
+}
+sizing();inventory('scan');$('prompt').focus()
