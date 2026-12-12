@@ -27,15 +27,16 @@
    const group=reply?'Selected reply':'Current reply'
    const preview=id=>{
     prepareHost(turn)
-    tab('pc')
+    tab('panels')
     visit($(id).querySelector('h2'))
    }
    if(projectReady(turn))add('Preview CSV report',group,()=>preview('csvProject'))
-   add('Preview Windows notes',group,()=>preview('notesWorkspace'))
+   add('Preview notes in SwarmOS panels',group,()=>preview('notesWorkspace'))
+   add('Preview in Microsoft Office',group,()=>{prepareHost(turn);window.openOffice('chat')})
   }
   if(!$('pcReceipt').hidden)add('View Windows receipt','Completed run',()=>$('pcReceipt').click())
   if(!$('hostDetails').hidden)add('Inspect Windows steps','Current run',()=>{
-   tab('pc');$('hostDetails').open=true;visit($('hostDetails').querySelector('summary'))
+   tab($('pcActivity').parentElement.id);$('hostDetails').open=true;visit($('hostDetails').querySelector('summary'))
   })
   if(plan){
    const selected=source?.closest('#rows .row')||document.querySelector('#rows input:checked')?.closest('.row')
@@ -59,9 +60,14 @@
    })
   }
   add('Continue in Chat','Workspace',()=>view('chat'))
+  add('Plan and review work','Workspace',()=>view('work'))
   if(!scanning)add('Choose a model','Workspace',()=>$('library').click())
   add('Review Windows controls','Use this PC',()=>view('pc'))
+  add('Review in SwarmOS panels','Workspace',()=>view('panels'))
   add('View agent computers','Workspace',()=>view('seats'))
+  add('Check app availability','Computers',()=>{
+   tab('seats');$('appsPanel').open=true;visit($('appsPanel').querySelector('summary'))
+  })
   add('Review file tools','Workspace',()=>view('files'))
   add('Browse receipts','Workspace',()=>view('log'))
   add('Switch to '+(document.documentElement.classList.contains('light')?'dark':'light')+' mode','Appearance',()=>$('theme').click())

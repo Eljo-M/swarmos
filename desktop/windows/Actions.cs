@@ -111,6 +111,7 @@ sealed class DisplayTarget {
     public readonly int Dpi;
     uint windowDpi;
     public int WindowDpi {get{return (int)windowDpi;}}
+    public int Width {get{return bounds.Width;}}
     bool requireSingle;
     public static DisplayTarget Active {get;private set;}
     static Info Read(IntPtr handle){
@@ -146,7 +147,7 @@ sealed class DisplayTarget {
            list.Select(v=>v.Id).Distinct(StringComparer.Ordinal).Count()!=list.Count)throw new DisplayUnavailable();
         return list.OrderByDescending(v=>v.Primary).ThenBy(v=>v.Id,StringComparer.Ordinal).ToList();
     }
-    string Json(){
+    public string Json(){
         // The validated alphabet contains no quotes, whitespace or control characters.
         return String.Format(CultureInfo.InvariantCulture,
             "{{\"id\":\"{0}\",\"x\":{1},\"y\":{2},\"width\":{3},\"height\":{4},\"primary\":{5},\"dpi\":{6}}}",
@@ -269,6 +270,20 @@ sealed class LaneTitle : Label {
         }
     }
 }
+// The same ~446 px in a 1024 px frame took 200 ms for a quick target and
+// 600 ms for close inspection. Durations describe motion only, never idle time.
+static class PointerMotion {
+    public const int Quick=200,Write=340,Review=460,Inspect=600;
+    public static double Ease(double t){
+        t=Math.Max(0,Math.Min(1,t));
+        return t<.5?2*t*t:1-2*(1-t)*(1-t);
+    }
+    public static int Duration(double distance,int displayWidth,int referenceMs,bool animate){
+        if(!animate||distance<=0||referenceMs<=0||displayWidth<=0)return 0;
+        double reference=distance*1024.0/displayWidth;
+        return (int)Math.Round(Math.Min(750,referenceMs*Math.Sqrt(reference/446.0)));
+    }
+}
 sealed class Beacon : Form {
     readonly Color ink;
     readonly string label;
@@ -299,13 +314,13 @@ sealed class Beacon : Form {
     long began,checkedAt;
     int duration;
     public void ClearTarget(){tracking=false;Hide();}
-    public int Aim(Point point,long now,double rate,int offset=0){
+    public int Aim(Point point,long now,int referenceMs,int offset=0){
         if(pane!=null)clip=pane.RectangleToScreen(pane.ClientRectangle);
         badgeOffset=offset;
         tracking=true;
         source=Visible?last:point;destination=point;began=now;
         double d=Math.Sqrt(Math.Pow(point.X-source.X,2)+Math.Pow(point.Y-source.Y,2));
-        duration=SystemInformation.IsMenuAnimationEnabled?(int)(rate*Math.Min(425,75+12*Math.Sqrt(d))):0;
+        duration=PointerMotion.Duration(d,DisplayTarget.Active.Width,referenceMs,SystemInformation.IsMenuAnimationEnabled);
         applied=false;
         Tick(now);Refresh();
         return duration;
@@ -313,8 +328,7 @@ sealed class Beacon : Form {
     public void Tick(long now){
         if(!tracking)return;
         if(!Visible&&duration==0)last=destination;
-        double u=duration==0?1:Math.Min(1,Math.Max(0,(now-began)/(double)duration));
-        double f=u*u*u*(10+u*(-15+6*u));
+        double f=duration==0?1:PointerMotion.Ease((now-began)/(double)duration);
         var p=new Point(source.X+(int)Math.Round((destination.X-source.X)*f),source.Y+(int)Math.Round((destination.Y-source.Y)*f));
         if(last!=p||!Visible){
             last=p;
@@ -329,17 +343,11 @@ sealed class Beacon : Form {
         if(applied&&now-checkedAt<300)Invalidate();
     }
     public void Checked(long now){applied=true;checkedAt=now;arrival.Restart();Refresh();}
-    public void MoveTo(Point point,bool click){
+    public void MoveTo(Point point){
         var timer=Stopwatch.StartNew();
-        int ms=Aim(point,0,Visible?1:0);
+        int ms=Aim(point,0,PointerMotion.Quick);
         while(timer.ElapsedMilliseconds<ms){Host.Frame();Tick(timer.ElapsedMilliseconds);}
-        Tick(ms);if(click)Checked(ms);
-    }
-    public void Confirm(Point point){
-        MoveTo(point,true);
-        if(!SystemInformation.IsMenuAnimationEnabled)return;
-        while(arrival.ElapsedMilliseconds<240){Invalidate();Host.Frame();}
-        Refresh();
+        Tick(ms);
     }
     protected override void OnPaint(PaintEventArgs e){
         var g=e.Graphics;
@@ -386,10 +394,14 @@ sealed class Beacon : Form {
     }
 }
 sealed class Note : Form {
+    bool editRequested;
+    // Interactive work panes may allow a subsequent real click to focus an
+    // editor after the operator explicitly requests it. No activation API.
+    public void AllowEditing(){editRequested=true;UpdateStyles();}
     protected override bool ShowWithoutActivation{get{return true;}}
-    protected override CreateParams CreateParams { get{var p=base.CreateParams;p.ExStyle|=0x08000000;return p;} }
+    protected override CreateParams CreateParams { get{var p=base.CreateParams;if(!editRequested)p.ExStyle|=0x08000000;return p;} }
 }
-static class Host {
+static partial class Host {
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
     [DllImport("user32.dll")] static extern IntPtr GetThreadDpiAwarenessContext();
@@ -440,7 +452,6 @@ static class Host {
         readonly Button save;
         readonly Label status;
         readonly Random pacing;
-        readonly double rate;
         bool ready,saved;
         int offset,phase;
         long due;
@@ -449,7 +460,6 @@ static class Host {
             i=index;role=name;body=value;path="Agent-"+(i+1)+".txt";
             cursor=new Beacon(role,i,panel,style);
             pacing=new Random(Convert.ToInt32(Hash(role+"."+i+"."+body).Substring(0,7),16));
-            rate=new[]{1.13,.81,1.27,.98}[i];
             style.Prepare(panel);
             Heading=new LaneTitle(style,role,path,cursor.Accent);
             text=new RichTextBox{ReadOnly=true,DetectUrls=false,BorderStyle=BorderStyle.None,
@@ -466,7 +476,6 @@ static class Host {
                 Ensure(File.ReadAllBytes(path).SequenceEqual(bytes)&&File.ReadAllText(path)==body);
                 saved=true;save.Enabled=false;save.Text="Saved";
             };
-            due=150+pacing.Next(50,280)+i*94;
         }
         Point Caret(){
             var p=text.GetPositionFromCharIndex(text.TextLength);
@@ -496,7 +505,7 @@ static class Host {
             if(phase==0){
                 Point p=Caret();
                 cursor.Aim(p,now,0);Event(i,"open",p,"");phase=1;
-                due=now+90+pacing.Next(90,220);status.Text="Unverified draft";
+                status.Text="Unverified draft";
             } else if(phase==1){
                 Ensure(text.Text==body.Substring(0,offset));
                 int chunk=Math.Max(6,(body.Length+27)/28);
@@ -510,14 +519,14 @@ static class Host {
                 text.Refresh();Ensure(text.Text==body.Substring(0,n));
                 var p=Caret();
                 Ensure(WindowFromPoint(p)==text.Handle);
-                int duration=cursor.Aim(p,now,rate);
+                int duration=cursor.Aim(p,now,PointerMotion.Write);
                 Event(i,"insert",p,text.Text);
                 status.Text="Draft   ·   "+n+" / "+body.Length;
-                due=now+duration+(Char.IsPunctuation(body[n-1])?155:15);
-                if(offset==body.Length){phase=2;due+=210+pacing.Next(60,320);}
+                due=now+duration;
+                if(offset==body.Length)phase=2;
             } else if(phase==2){
                 savePoint=Mid(save);
-                due=now+cursor.Aim(savePoint,now,rate)+120;
+                due=now+cursor.Aim(savePoint,now,PointerMotion.Quick);
                 phase=3;
             } else if(phase==3){
                 DisplayTarget.Active.CheckNotes(save.FindForm());
@@ -580,7 +589,6 @@ static class Host {
         readonly Control surface;
         readonly Label status;
         readonly Button save;
-        readonly double rate;
         int next;
         bool ready,saved;
         Point contact;
@@ -592,7 +600,6 @@ static class Host {
             path=i==0?"Table.tsv":"Checks.txt";
             expected=i==0?TableText(rows.OrderByDescending(ColumnNumber)):string.Join("\n",rows.Select(CheckText));
             cursor=new Beacon(role,i,panel,style);
-            rate=i==0?1.07:.88;
             style.Prepare(panel);
             Heading=new LaneTitle(style,role,path,cursor.Accent);
             save=style.Save(i==0?"Save table":"Save checks",cursor.Accent);
@@ -641,7 +648,6 @@ static class Host {
                 Ensure(File.ReadAllBytes(path).SequenceEqual(data));
                 saved=true;save.Enabled=false;save.Text="Saved";
             };
-            due=i==0?220:427;
         }
         string ReadSurface(){
             if(grid!=null){
@@ -675,7 +681,7 @@ static class Host {
             checklist.Refresh();
             contact=CheckPoint();
             int gutter=TextRenderer.MeasureText((string)checklist.Items[next],checklist.Font).Width+checklist.Font.Height*2;
-            due=now+cursor.Aim(contact,now,rate,gutter)+64;
+            due=now+cursor.Aim(contact,now,PointerMotion.Inspect,gutter);
             phase=Phase.Review;
         }
         public void Reflow(){
@@ -698,7 +704,7 @@ static class Host {
                 var point=grid!=null?Header():Mid(surface);
                 cursor.Aim(point,now,0);
                 Event(i,"open",point,"");
-                phase=Phase.Row;due=now+(i==0?254:189);
+                phase=Phase.Row;
                 status.Text=grid!=null?"Loading rows":"Checking blanks";
             }else if(phase==Phase.Row && next<rows.Length){
                 var row=rows[next];
@@ -710,7 +716,7 @@ static class Host {
                     var p=OnSurface(grid.GetCellDisplayRectangle(3,n,true),false);
                     string view=ReadSurface();
                     Ensure(view==TableText(rows.Take(next)));
-                    due=now+cursor.Aim(p,now,rate)+103;
+                    due=now+cursor.Aim(p,now,PointerMotion.Review);
                     Event(i,"row",p,view);
                     status.Text=next+" / "+rows.Length+" rows";
                 }else{
@@ -731,11 +737,11 @@ static class Host {
                 Event(i,"check",contact,view);
                 if(complete)cursor.Checked(now);
                 status.Text=checklist.CheckedItems.Count+" of "+next+" complete";
-                due=now+(complete?187:269);phase=Phase.Row;
+                phase=Phase.Row;
             }else if(phase==Phase.Row && grid!=null){
                 contact=Header();
                 status.Text="Sort by column";
-                due=now+cursor.Aim(contact,now,rate)+90;phase=Phase.Sort;
+                due=now+cursor.Aim(contact,now,PointerMotion.Inspect);phase=Phase.Sort;
             }else if(phase==Phase.Sort){
                 Ensure(contact==Header() && ReadSurface()==TableText(rows));
                 grid.Sort(grid.Columns[0],System.ComponentModel.ListSortDirection.Descending);
@@ -747,11 +753,11 @@ static class Host {
                 Ensure(view==expected);
                 Event(i,"sort",contact,view);
                 cursor.Checked(now);status.Text="Descending";
-                phase=Phase.SaveApproach;due=now+360;
+                phase=Phase.SaveApproach;
             }else if(phase==Phase.Row || phase==Phase.SaveApproach){
                 Ensure(ReadSurface()==expected);
                 contact=Mid(save);
-                due=now+cursor.Aim(contact,now,rate)+125;
+                due=now+cursor.Aim(contact,now,PointerMotion.Quick);
                 phase=Phase.Save;
             }else if(phase==Phase.Save){
                 DisplayTarget.Active.CheckNotes(save.FindForm());
@@ -1049,7 +1055,7 @@ static class Host {
                 var point=ButtonPoint(button,id);
                 display.CheckCalculator(root,point);
                 if(GetAncestor(WindowFromPoint(point),2)!=new IntPtr(window))return 10;
-                cursor.MoveTo(point,false);Wait(190);
+                cursor.MoveTo(point);
                 display.CheckCalculator(root,point);
                 if(GetAncestor(WindowFromPoint(point),2)!=new IntPtr(window))return 10;
                 target.Refresh();
@@ -1071,7 +1077,7 @@ static class Host {
                 }
                 prior=expected;
                 Event(0,key,point,prior);
-                cursor.Confirm(point);
+                cursor.Checked(0);Frame();
             }
             Ensure(Number(root)==total.ToString(CultureInfo.InvariantCulture));
             Wait(520);
@@ -1089,7 +1095,18 @@ static class Host {
             var context=new IntPtr(-4);
             if(!SetProcessDpiAwarenessContext(context)&&!AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(),context))return 11;
             if(args[0]=="displays")return explicitDisplay?2:DisplayTarget.Inventory();
-            if(args[0]!="notes"&&args[0]!="project"&&args[0]!="calculator")return 2;
+            if(args[0]=="office-status")return explicitDisplay?2:Office.Status();
+            if(args[0]=="notepad-status")return explicitDisplay?2:Notepad.Status();
+            if(args[0].StartsWith("access-",StringComparison.Ordinal))
+                return explicitDisplay?Access.Run(args[0]):2;
+            if(args[0]=="office"||args[0]=="office-live"){
+                if(!explicitDisplay)return 2;
+                Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+                return Office.Run(args[0]=="office-live");
+            }
+            bool studio=args[0]=="studio"&&explicitDisplay;
+            bool notepad=args[0]=="notepad"&&explicitDisplay;
+            if(args[0]!="notes"&&args[0]!="project"&&args[0]!="calculator"&&args[0]!="work"&&!studio&&!notepad)return 2;
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             var watchdog=new Thread(delegate(){
                 while(true){
@@ -1098,6 +1115,9 @@ static class Host {
                 }
             });
             watchdog.IsBackground=true;watchdog.Start();
+            if(notepad)return Notepad.Run();
+            if(studio)return Studio.Run();
+            if(args[0]=="work")return Work(explicitDisplay);
             return args[0]=="calculator"?Calculate(explicitDisplay):Notes(args[0]=="project",explicitDisplay);
         }catch(DisplayUnavailable){return 11;}
         catch(Exception e){Console.Error.WriteLine(e.GetType().Name+" "+e.StackTrace);return 6;}

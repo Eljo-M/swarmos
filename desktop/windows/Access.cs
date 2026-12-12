@@ -1,0 +1,640 @@
+// SPDX-License-Identifier: MIT
+// Explicit per-window native UI Automation. Discovery reads process identities
+// and bounded visible titles only. No window activation, key, mouse, shell,
+// caller-selected process, selector, automation id or path is accepted.
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Automation;
+
+static partial class Host {
+    static class Access {
+        sealed class Refusal:Exception { public readonly int Code;public Refusal(int code){Code=code;} }
+        static void Check(bool ok,int code=13){if(!ok)throw new Refusal(code);}
+        static readonly CultureInfo Inv=CultureInfo.InvariantCulture;
+        static readonly Regex Digest=new Regex(@"\A[0-9a-f]{64}\z");
+        static readonly Regex InvalidImage=new Regex(@"(swarm|codex|credential|secure|password|authenticator|keychain|vault|wallet|1password|keepass|bitwarden|lastpass|dashlane|nordpass|logon|consent|shellexperience|applicationframehost|taskmgr|regedit|msconfig|terminal|powershell|conhost|cmd\.exe|pwsh|wscript|cscript|mmc\.exe|installer|settings|security|defender|remote|mstsc|rdclient|teamviewer|anydesk|bank|mail|outlook|slack|teams|discord|signal|whatsapp|telegram|messenger|chrome|firefox|brave|msedge|opera|vivaldi|browser|webview|electron|explorer\.exe)",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        static readonly Regex Sensitive=new Regex(@"password|passcode|passkey|credential|secret|security|privacy|incognito|private|wallet|bank|authenticat|two.factor|verification|pin code|token|sign.in|login|log.in|payment|checkout|credit.card|account|administrator|transfer|delete|send|publish|install|approval|medical|health|confidential|encrypt|[0-9]{6}|@|://",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        static bool Plain(string text){
+            return !String.IsNullOrWhiteSpace(text)&&text.Trim()==text&&WorkUtf8.GetByteCount(text)<=512&&
+                Regex.IsMatch(text,@"\A[\p{L}\p{M}\p{Nd} ,.\-]+\z")&&!Sensitive.IsMatch(text)&&
+                !Regex.IsMatch(text,@"\p{Nd}{6}|[\p{L}\p{Nd}]\.[\p{L}]|\A[-.]",RegexOptions.CultureInvariant);
+        }
+        static string Q(string s){return "\""+s.Replace("\\","\\\\").Replace("\"","\\\"")+"\"";}
+        static string Pin(params object[] items){
+            return Hash(String.Concat(items.Select(item=>{
+                string s=Convert.ToString(item,Inv);
+                return s.Length.ToString(Inv)+":"+s;
+            })));
+        }
+        static string Title(string text){
+            if(text.Length>96||Sensitive.IsMatch(text)||!Regex.IsMatch(text,@"\A[\p{L}\p{M}\p{Nd}., ()_–—\-]+\z"))return "";
+            return text.Trim();
+        }
+        [StructLayout(LayoutKind.Sequential)] struct Bounds{
+            public int left,top,right,bottom;
+            public Rectangle Rect(){return Rectangle.FromLTRB(left,top,right,bottom);}
+        }
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd,out Bounds rect);
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr hwnd,out int pid);
+        [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd,int which);
+        [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd,StringBuilder buf,int size);
+        [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd,StringBuilder buf,int size);
+        [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd,int key,out int value,int size);
+        [DllImport("advapi32.dll",SetLastError=true)] static extern bool OpenProcessToken(IntPtr process,int access,out IntPtr token);
+        [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr token,int field,out int value,int size,out int needed);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr value);
+        [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access,bool inherit,int pid);
+        [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr process,int flags,StringBuilder name,ref int size);
+        [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern uint GetDriveType(string root);
+        [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+        static extern int GetPackageFamilyName(IntPtr process,ref uint size,StringBuilder name);
+        [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+        static extern int GetPackageFullName(IntPtr process,ref uint size,StringBuilder name);
+        [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+        static extern int GetPackagePathByFullName(string package,ref uint size,StringBuilder path);
+        delegate bool Visitor(IntPtr hwnd,IntPtr data);
+        [DllImport("user32.dll")] static extern bool EnumWindows(Visitor visit,IntPtr data);
+
+        // Do not prompt, download trust data, install certificates or alter
+        // machine policy. A valid signer is necessary but never sufficient.
+        [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
+        struct TrustFile {public int Size; public string Path; public IntPtr Handle,Subject;}
+        [StructLayout(LayoutKind.Sequential)]
+        struct TrustData {
+            public int Size;public IntPtr Policy,Sip;public int UI,Revoke,Choice;
+            public IntPtr File;public int StateAction;public IntPtr State,URL;
+            public int Flags,Context;public IntPtr Settings;
+        }
+        [DllImport("wintrust.dll",ExactSpelling=true)]
+        static extern int WinVerifyTrust(IntPtr hwnd,ref Guid action,ref TrustData data);
+        static bool Trusted(string file){
+            Guid policy=new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
+            var info=new TrustFile{Size=Marshal.SizeOf(typeof(TrustFile)),Path=file};
+            IntPtr ptr=Marshal.AllocHGlobal(info.Size);
+            try{
+                Marshal.StructureToPtr(info,ptr,false);
+                try{
+                    var data=new TrustData{Size=Marshal.SizeOf(typeof(TrustData)),UI=2,Choice=1,File=ptr,Flags=0x1000};
+                    return WinVerifyTrust(new IntPtr(-1),ref policy,ref data)==0;
+                }finally{Marshal.DestroyStructure(ptr,typeof(TrustFile));}
+            }finally{Marshal.FreeHGlobal(ptr);}
+        }
+        static bool SameUser(Process p,IntPtr handle){
+            using(var self=Process.GetCurrentProcess())
+                if(p.Id==self.Id||p.SessionId!=self.SessionId)return false;
+            IntPtr token;
+            if(!OpenProcessToken(handle,8,out token))return false;
+            try{
+                int elevated,n,ui;
+                if(!GetTokenInformation(token,20,out elevated,4,out n)||elevated!=0||
+                   !GetTokenInformation(token,26,out ui,4,out n)||ui!=0)return false;
+                using(var owner=new WindowsIdentity(token))
+                using(var current=WindowsIdentity.GetCurrent())return current.User.Equals(owner.User);
+            }finally{CloseHandle(token);}
+        }
+        static string LocalImage(Process p){
+            IntPtr handle=OpenProcess(0x1000,false,p.Id); // PROCESS_QUERY_LIMITED_INFORMATION
+            Check(handle!=IntPtr.Zero,12);
+            try{
+                Check(SameUser(p,handle));
+                var name=new StringBuilder(1024);int n=name.Capacity;
+                Check(QueryFullProcessImageName(handle,0,name,ref n)&&n>=4&&n<name.Capacity,12);
+                var path=name.ToString();
+                Check(path[1]==':'&&path[2]=='\\'&&GetDriveType(path.Substring(0,3))==3,12);
+                return path;
+            }finally{CloseHandle(handle);}
+        }
+        static int Pid(IntPtr w){int id;return GetWindowThreadProcessId(w,out id)==0?0:id;}
+        static string Caption(IntPtr w){
+            var b=new StringBuilder(257);
+            int n=GetWindowText(w,b,b.Capacity);
+            Check(n>0&&n<256&&!Sensitive.IsMatch(b.ToString()),12);
+            return b.ToString();
+        }
+        static string Class(IntPtr w){
+            var b=new StringBuilder(128);Check(GetClassName(w,b,b.Capacity)>0,12);
+            return b.ToString();
+        }
+        static Rectangle Visible(IntPtr w){
+            Bounds r;int cloaked;
+            Check(IsWindowVisible(w)&&IsWindowEnabled(w)&&!IsIconic(w)&&GetWindow(w,4)==IntPtr.Zero&&
+                DwmGetWindowAttribute(w,14,out cloaked,4)==0&&cloaked==0,10);
+            Check(GetWindowRect(w,out r),10);
+            Rectangle hit=Rectangle.Intersect(DisplayTarget.Active.Work,r.Rect());
+            Check(hit.Width>=100&&hit.Height>=60&&hit.Contains(new Point(r.left+r.Rect().Width/2,r.top+r.Rect().Height/2)),10);
+            return r.Rect();
+        }
+        sealed class Window {
+            public IntPtr H;
+            public int PidValue;
+            public long Ticks;
+            public string Id,Image,PathName,FullTitle,ClassName;
+            public Rectangle Area;
+            public static Window Describe(IntPtr h){
+                var area=Visible(h);
+                var klass=Class(h);
+                Check(!Regex.IsMatch(klass,@"\A(#32770|Progman|WorkerW|Shell_TrayWnd|Windows.UI.Core.CoreWindow|ApplicationFrameWindow|ConsoleWindowClass)\z"));
+                using(var p=Process.GetProcessById(Pid(h))){
+                    string path=LocalImage(p);
+                    string image=Path.GetFileName(path);
+                    Check(Regex.IsMatch(image,@"\A[A-Za-z0-9_.() -]{1,68}\.[Ee][Xx][Ee]\z")&&!InvalidImage.IsMatch(image));
+                    string app=Path.GetFileNameWithoutExtension(image);
+                    Check(!String.IsNullOrWhiteSpace(app)&&app.Trim()==app);
+                    string title=Caption(h);
+                    Check(!InvalidImage.IsMatch(title));
+                    long ticks=p.StartTime.ToUniversalTime().Ticks;
+                    string id=Pin("window.v1",p.Id,ticks,h.ToInt64(),klass,path,title,area.Left,area.Top,area.Width,area.Height,DisplayTarget.Active.Json());
+                    return new Window{Id=id,H=h,PidValue=p.Id,Ticks=ticks,Image=image,PathName=path,FullTitle=title,ClassName=klass,Area=area};
+                }
+            }
+            public string Json(){
+                return "{\"id\":"+Q(Id)+",\"app\":"+Q(Path.GetFileNameWithoutExtension(Image))+
+                    ",\"image\":"+Q(Image)+",\"title\":"+Q(Title(FullTitle))+",\"pid\":"+PidValue+
+                    ",\"hwnd\":"+Q(H.ToInt64().ToString(Inv))+",\"started\":"+Q(Ticks.ToString(Inv))+"}";
+            }
+            public void Confirm(bool strict){
+                DisplayTarget.Active.Check();
+                if(strict){Check(Describe(H).Id==Id,12);return;}
+                Check(Pid(H)==PidValue&&Class(H)==ClassName&&Visible(H)==Area,12);
+                using(var p=Process.GetProcessById(PidValue))Check(p.StartTime.ToUniversalTime().Ticks==Ticks,12);
+            }
+        }
+        static List<Window> Windows(){
+            var targets=new List<Window>();
+            int count=0;
+            EnumWindows(delegate(IntPtr w,IntPtr unused){
+                if(++count>2048||targets.Count==48)return false;
+                try{targets.Add(Window.Describe(w));}catch(Exception){}
+                return true;
+            },IntPtr.Zero);
+            DisplayTarget.Active.Check();return targets;
+        }
+        static long handoff;
+        static void Handoff(Window w){
+            // Even a conforming client with UIA autofocus disabled cannot
+            // prevent a third-party provider from activating its own HWND.
+            // Never request activation. Wait for the operator's own switch.
+            var timer=Stopwatch.StartNew();
+            while(GetForegroundWindow()!=w.H){
+                Check(timer.ElapsedMilliseconds<10000,10);
+                Check(Pid(w.H)==w.PidValue,12);
+                Check(GetAsyncKeyState(27)>=0,5);
+                DisplayTarget.Active.Check();Thread.Sleep(35);
+            }
+            Interlocked.Exchange(ref handoff,w.H.ToInt64());
+            w.Confirm(true);
+            Check(GetForegroundWindow()==w.H,10);
+        }
+        static bool OneOf(string name,string choices){
+            return choices.Split('|').Contains(name,StringComparer.OrdinalIgnoreCase);
+        }
+        static string Allowed(string role,string name){
+            // Affirmative view commands only. Unknown labels, free-form list
+            // entries, menu items, web content and executable prompts fail closed.
+            switch(role){
+                case "Button":
+                    if(OneOf(name,"Zoom in|Zoom out|Actual size|Fit to window|Fit to page|Show details|Hide details|Show preview|Hide preview"))return "invoke";break;
+                case "RadioButton":case "TabItem":
+                    if(OneOf(name,"Home|View|Overview|Details|Preview|Layout|Summary|General|Design|Review|Properties|Grid|List|Outline|Statistics|Table|Chart|Page layout|Normal|Reading view|Data|Format|Insert|Draw|Help"))return "select";break;
+                case "Group":case "TreeItem":
+                    if(OneOf(name,"Details|Preview|Properties|Outline|View|Layout|Summary|Layers|Navigation|Statistics|Tools|Formatting"))return "branch";break;
+                case "CheckBox":
+                    if(OneOf(name,"Show details|Show preview|Show grid|Grid|Gridlines|Show gridlines|Show ruler|Ruler|Show status bar|Status bar|Word wrap|Wrap text|Show line numbers|Line numbers|Show whitespace|Show guides|Show outline|Show legend"))return "toggle";break;
+                case "Edit":
+                    if(OneOf(name,"Note|Notes|Draft|Description|Caption|Plain text|Scratchpad|Annotation|Summary"))return "write";break;
+            }
+            return null;
+        }
+        static string Role(ControlType t){
+            if(t==ControlType.Button)return "Button";
+            if(t==ControlType.TabItem)return "TabItem";
+            if(t==ControlType.RadioButton)return "RadioButton";
+            if(t==ControlType.Group)return "Group";
+            if(t==ControlType.TreeItem)return "TreeItem";
+            if(t==ControlType.CheckBox)return "CheckBox";
+            if(t==ControlType.Edit)return "Edit";
+            return null;
+        }
+        static string NativeId(AutomationElement e){
+            var id=e.GetRuntimeId();
+            Check(id!=null&&id.Length>0&&id.Length<=64);
+            return String.Join(".",id.Select(x=>x.ToString(Inv)));
+        }
+        static bool Hit(Window w,AutomationElement e,Point point){
+            var hit=WindowFromPoint(point);
+            if(Pid(hit)!=w.PidValue||GetAncestor(hit,2)!=w.H)return false;
+            var element=AutomationElement.FromPoint(new System.Windows.Point(point.X,point.Y));
+            for(int i=0;i<4&&element!=null;i++){
+                if(element.Current.ProcessId!=w.PidValue)return false;
+                if(Automation.Compare(element,e))return true;
+                element=TreeWalker.ControlViewWalker.GetParent(element);
+            }
+            return false;
+        }
+        // The managed Framework UIA client automatically focuses targets on
+        // mutating pattern calls. Use the Windows 8+ client directly for those
+        // calls. ABI slots below follow UIAutomationClient.h including IUnknown.
+        // Marshal.GetComSlotForMethodInfo is checked by the headless tests.
+        [ComImport,Guid("34723aff-0c9d-49d0-9896-7ab52df8cd8a"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface Client {
+            void _VtblGap1_4();
+            void ElementFromPoint(Point p,out NativeElement target); // 7
+            void _VtblGap2_50();
+            void GetAutoSetFocus(out int enabled); // 58
+            void PutAutoSetFocus(int enabled);
+        }
+        [ComImport,Guid("d22108aa-8ac5-49a5-837b-37bbb3d7591e"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface NativeElement {
+            void _VtblGap1_1();
+            void GetRuntimeId([MarshalAs(UnmanagedType.SafeArray,SafeArraySubType=VarEnum.VT_I4)]out int[] id);
+            void _VtblGap2_11();
+            void GetCurrentPattern(int id,[MarshalAs(UnmanagedType.IUnknown)]out object pattern); // 16
+            void _VtblGap3_3();
+            void GetProcessId(out int id); // 20
+        }
+        [ComImport,Guid("a94cd8b1-0844-4cd6-9d2d-640537ab39e9"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface ValueAction {void SetValue([MarshalAs(UnmanagedType.BStr)]string value);}
+        [ComImport,Guid("94cf8058-9b8d-4ab9-8bfd-4cd0a33c8c70"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface ToggleAction {void Toggle();}
+        [ComImport,Guid("a8efa66a-0fda-421a-9194-38021f3578ea"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface SelectAction {void Select();}
+        [ComImport,Guid("fb377fbe-8ea6-46d5-9c73-6499642d3059"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface InvokeAction {void Invoke();}
+        [ComImport,Guid("619be086-1f4e-4ee4-bafa-210128738730"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface BranchAction {void Expand();void Collapse();}
+        static Client BackgroundClient(){
+            var clsid=new Guid("e22ad333-b25f-460c-83d0-0581107395c9");
+            var client=(Client)Activator.CreateInstance(Type.GetTypeFromCLSID(clsid,true));
+            client.PutAutoSetFocus(0);
+            int enabled;client.GetAutoSetFocus(out enabled);Check(enabled==0);
+            return client;
+        }
+        static object Pattern(Client client,Point point,AutomationElement e,AutomationPattern pattern){
+            NativeElement target;client.ElementFromPoint(point,out target);
+            int pid;target.GetProcessId(out pid);
+            int[] id;target.GetRuntimeId(out id);
+            Check(pid==e.Current.ProcessId&&id!=null&&id.SequenceEqual(e.GetRuntimeId()),12);
+            object result;target.GetCurrentPattern(pattern.Id,out result);
+            Check(result!=null);return result;
+        }
+        sealed class Control {
+            public AutomationElement Element,Zoom;
+            public string Id,Label,RoleName,Action,State,Runtime;
+            public Point Point;
+            public double Before;
+            public string Json(){
+                return "{\"id\":"+Q(Id)+",\"label\":"+Q(Label)+",\"role\":"+Q(RoleName)+",\"action\":"+Q(Action)+
+                    ",\"state\":"+Q(State)+",\"x\":"+Point.X+",\"y\":"+Point.Y+"}";
+            }
+            public static Control Describe(Window w,AutomationElement e,AutomationElement zoom){
+                var info=e.Current;
+                Check(info.ProcessId==w.PidValue&&info.IsEnabled&&!info.IsOffscreen&&!info.IsPassword);
+                string role=Role(info.ControlType);
+                Check(role!=null);
+                string label=info.Name;
+                Check(label!=null&&label.Length<=48);
+                string action=Allowed(role,label);Check(action!=null);
+                var rect=info.BoundingRectangle;
+                Check(!rect.IsEmpty&&rect.Width>=4&&rect.Height>=4&&rect.Width<=65535&&rect.Height<=65535);
+                var point=new Point(checked((int)(rect.X+rect.Width/2)),checked((int)(rect.Y+rect.Height/2)));
+                Check(w.Area.Contains(point)&&DisplayTarget.Active.Work.Contains(point)&&Hit(w,e,point),10);
+                object pattern;string state;double before=0;
+                switch(action){
+                    case "toggle":
+                        Check(e.TryGetCurrentPattern(TogglePattern.Pattern,out pattern));
+                        var toggled=((TogglePattern)pattern).Current.ToggleState;
+                        Check(toggled==ToggleState.On||toggled==ToggleState.Off);
+                        state=toggled==ToggleState.On?"on":"off";break;
+                    case "select":
+                        Check(e.TryGetCurrentPattern(SelectionItemPattern.Pattern,out pattern)&&!((SelectionItemPattern)pattern).Current.IsSelected);
+                        state="unselected";break;
+                    case "branch":
+                        Check(e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out pattern));
+                        var expanded=((ExpandCollapsePattern)pattern).Current.ExpandCollapseState;
+                        Check(expanded==ExpandCollapseState.Collapsed||expanded==ExpandCollapseState.Expanded);
+                        state=expanded==ExpandCollapseState.Collapsed?"collapsed":"expanded";
+                        action=state=="collapsed"?"expand":"collapse";break;
+                    case "write":
+                        Check(e.TryGetCurrentPattern(ValuePattern.Pattern,out pattern));
+                        var v=((ValuePattern)pattern).Current;
+                        Check(!v.IsReadOnly&&v.Value=="");state="empty";break;
+                    default:
+                        Check(e.TryGetCurrentPattern(InvokePattern.Pattern,out pattern));
+                        if(!label.StartsWith("Show ",StringComparison.OrdinalIgnoreCase)&&!label.StartsWith("Hide ",StringComparison.OrdinalIgnoreCase)){
+                            Check(zoom!=null&&zoom.Current.ProcessId==w.PidValue);
+                            before=((RangeValuePattern)zoom.GetCurrentPattern(RangeValuePattern.Pattern)).Current.Value;
+                            Check(!Double.IsNaN(before)&&!Double.IsInfinity(before));
+                        }else zoom=null;
+                        state="ready";break;
+                }
+                var runtime=NativeId(e);
+                string pin=Pin("control.v1",w.Id,runtime,role,label,action,state,info.AutomationId,info.ClassName,
+                    rect.X,rect.Y,rect.Width,rect.Height,zoom==null?"":NativeId(zoom),before);
+                return new Control{Element=e,Id=pin,Runtime=runtime,RoleName=role,Label=label,Action=action,State=state,Point=point,Zoom=zoom,Before=before};
+            }
+            void Apply(string data,Window w,IntPtr foreground){
+                var client=BackgroundClient();
+                AutomationPattern type=Action=="toggle"?TogglePattern.Pattern:Action=="select"?SelectionItemPattern.Pattern:
+                    Action=="write"?ValuePattern.Pattern:Action=="invoke"?InvokePattern.Pattern:ExpandCollapsePattern.Pattern;
+                object native=Pattern(client,Point,Element,type);
+                Check(Describe(w,Element,Zoom).Id==Id,12);
+                Check(GetForegroundWindow()==w.H&&foreground==w.H,10);
+                Check(GetAsyncKeyState(27)>=0,5);
+                switch(Action){
+                    case "toggle":((ToggleAction)native).Toggle();break;
+                    case "select":((SelectAction)native).Select();break;
+                    case "expand":((BranchAction)native).Expand();break;
+                    case "collapse":((BranchAction)native).Collapse();break;
+                    case "write":
+                        var v=(ValuePattern)Element.GetCurrentPattern(ValuePattern.Pattern);
+                        Check(Plain(data)&&!v.Current.IsReadOnly&&v.Current.Value==""&&!Element.Current.IsPassword,12);
+                        Check(GetForegroundWindow()==w.H,10);
+                        ((ValueAction)native).SetValue(data);break;
+                    case "invoke":((InvokeAction)native).Invoke();break;
+                    default:throw new Refusal(13);
+                }
+            }
+            string Observed(Window w,string data){
+                var info=Element.Current;
+                Check(info.ProcessId==w.PidValue&&NativeId(Element)==Runtime&&Role(info.ControlType)==RoleName&&!info.IsPassword,14);
+                switch(Action){
+                    case "toggle":
+                        var value=((TogglePattern)Element.GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState;
+                        if(State=="on"&&value==ToggleState.Off)return "off";
+                        if(State=="off"&&value==ToggleState.On)return "on";break;
+                    case "select":
+                        if(((SelectionItemPattern)Element.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected)return "selected";break;
+                    case "expand":case "collapse":
+                        var current=((ExpandCollapsePattern)Element.GetCurrentPattern(ExpandCollapsePattern.Pattern)).Current.ExpandCollapseState;
+                        if(Action=="expand"&&current==ExpandCollapseState.Expanded)return "expanded";
+                        if(Action=="collapse"&&current==ExpandCollapseState.Collapsed)return "collapsed";break;
+                    case "write":
+                        var text=((ValuePattern)Element.GetCurrentPattern(ValuePattern.Pattern)).Current.Value;
+                        if(data==text)return Hash(text);break;
+                    case "invoke":
+                        if(Zoom==null){
+                            string expected=(Label.StartsWith("Show",StringComparison.OrdinalIgnoreCase)?"Hide":"Show")+Label.Substring(4);
+                            if(String.Equals(info.Name,expected,StringComparison.OrdinalIgnoreCase))return "changed";
+                        }else{
+                            Check(Zoom.Current.ProcessId==w.PidValue,14);
+                            var after=((RangeValuePattern)Zoom.GetCurrentPattern(RangeValuePattern.Pattern)).Current.Value;
+                            if(Double.IsNaN(after)||Double.IsInfinity(after))break;
+                            if(String.Equals(Label,"Zoom in",StringComparison.OrdinalIgnoreCase)?after>Before:
+                                String.Equals(Label,"Zoom out",StringComparison.OrdinalIgnoreCase)?after<Before:after!=Before)return "changed";
+                        }
+                        break;
+                }
+                return null;
+            }
+            public string Act(Window w,string data){
+                w.Confirm(true);
+                Check(Describe(w,Element,Zoom).Id==Id,12);
+                IntPtr foreground=GetForegroundWindow();
+                Check(foreground==w.H&&Hit(w,Element,Point),10);
+                Check(GetAsyncKeyState(27)>=0,5);
+                // Only one pattern call, never re-issue on timeout or failure.
+                try{
+                    Apply(data,w,foreground);
+                    var wait=Stopwatch.StartNew();
+                    while(wait.ElapsedMilliseconds<1700){
+                        w.Confirm(false);
+                        Check(GetForegroundWindow()==foreground,10);
+                        string seen=Observed(w,data);
+                        if(seen!=null){
+                            Check(GetForegroundWindow()==foreground,10);
+                            return "{\"id\":"+Q(Id)+",\"action\":"+Q(Action)+",\"observed\":"+Q(seen)+",\"x\":"+Point.X+",\"y\":"+Point.Y+"}";
+                        }
+                        Thread.Sleep(35);
+                    }
+                }catch(Refusal){throw;}catch{throw new Refusal(14);}
+                throw new Refusal(14);
+            }
+        }
+        sealed class Scan {
+            readonly Window window;
+            readonly Stopwatch time=Stopwatch.StartNew();
+            readonly List<AutomationElement> items=new List<AutomationElement>();
+            int count,zooms;
+            AutomationElement zoom;
+            public Scan(Window w){window=w;}
+            void Browse(AutomationElement root,int depth){
+                if(depth>=14||count>=480||time.ElapsedMilliseconds>5000)return;
+                var walker=TreeWalker.ControlViewWalker;
+                var e=walker.GetFirstChild(root);
+                while(e!=null&&count<480&&time.ElapsedMilliseconds<=5000){
+                    count++;
+                    var info=e.Current;
+                    if(info.ProcessId==window.PidValue&&info.IsEnabled&&!info.IsOffscreen&&!info.IsPassword&&
+                        info.ControlType!=ControlType.Document&&info.ControlType!=ControlType.Window&&
+                        info.ControlType!=ControlType.Menu&&info.ControlType!=ControlType.MenuItem){
+                        string role=Role(info.ControlType);
+                        if(role!=null&&Allowed(role,info.Name)!=null)items.Add(e);
+                        if(info.ControlType==ControlType.Slider&&OneOf(info.Name,"Zoom|Zoom level")){zoom=e;zooms++;}
+                        if(role!="Edit"&&role!="Button"&&role!="CheckBox"&&role!="RadioButton")Browse(e,depth+1);
+                    }
+                    e=walker.GetNextSibling(e);
+                }
+            }
+            public List<Control> Read(){
+                window.Confirm(true);
+                var root=AutomationElement.FromHandle(window.H);
+                Check(root.Current.ProcessId==window.PidValue);
+                Browse(root,0);
+                var list=new List<Control>();
+                foreach(var item in items){
+                    if(time.ElapsedMilliseconds>6400||list.Count>=64)break;
+                    try{list.Add(Control.Describe(window,item,zooms==1?zoom:null));}
+                    catch(Refusal){}catch(ElementNotAvailableException){}catch(InvalidOperationException){}catch(COMException){}
+                }
+                window.Confirm(true);
+                return list.Where(a=>list.Count(b=>a.Id==b.Id)==1).ToList();
+            }
+        }
+        static string Line(){
+            var s=Console.ReadLine();Check(s!=null&&s.Length<=1024,6);return s;
+        }
+        static string Key(){
+            var s=Line();Check(Digest.IsMatch(s),6);return s;
+        }
+        static string Body(string action,string data){
+            if(action!="write"){Check(data=="-",6);return "";}
+            var bytes=Convert.FromBase64String(data);
+            var value=WorkUtf8.GetString(bytes);
+            Check(Convert.ToBase64String(bytes)==data&&Plain(value),6);return value;
+        }
+        // Read-only veto. This does not return control text, grant input, or
+        // obtain pixels. Incomplete traversal is not an all-clear signal.
+        sealed class Exposure {
+            readonly Window owner;
+            readonly Stopwatch budget=Stopwatch.StartNew();
+            int count;
+            public Exposure(Window w){owner=w;}
+            void Walk(AutomationElement node,int depth){
+                Check(++count<=768&&depth<=28&&budget.ElapsedMilliseconds<4500);
+                var info=node.Current;
+                Check(info.ProcessId==owner.PidValue&&!info.IsPassword);
+                var kind=info.ControlType;
+                Check(kind!=ControlType.Edit&&kind!=ControlType.Document&&kind!=ControlType.ComboBox&&
+                    (depth==0||kind!=ControlType.Window));
+                object value;
+                if(node.TryGetCurrentPattern(ValuePattern.Pattern,out value))
+                    Check(((ValuePattern)value).Current.IsReadOnly);
+                var name=info.Name??"";
+                Check(name.Length<=192&&!Sensitive.IsMatch(name)&&
+                    !Regex.IsMatch(name,@"\b(OTP|MFA|PIN|login|passphrase|authorize|code word|recovery key)\b",
+                        RegexOptions.IgnoreCase|RegexOptions.CultureInvariant));
+                var walker=TreeWalker.RawViewWalker;
+                for(var next=walker.GetFirstChild(node);next!=null;next=walker.GetNextSibling(next))
+                    Walk(next,depth+1);
+            }
+            public void Validate(){
+                Check(GetForegroundWindow()==owner.H,10);
+                owner.Confirm(true);
+                Walk(AutomationElement.FromHandle(owner.H),0);
+                Check(count>1&&budget.ElapsedMilliseconds<4500);
+                owner.Confirm(true);Check(GetForegroundWindow()==owner.H,10);
+            }
+        }
+        // Package-signed Store applications often lack a separately embedded
+        // signature on the executable. Bind the actual OS package token, exact
+        // installed version and protected executable path instead. Never use
+        // a process name or a similar-looking package as evidence of trust.
+        static string Family(string image){
+            if(OneOf(image,"CalculatorApp.exe|Calculator.exe"))return "Microsoft.WindowsCalculator_8wekyb3d8bbwe";
+            if(OneOf(image,"Time.exe|Clock.exe"))return "Microsoft.WindowsAlarms_8wekyb3d8bbwe";
+            if(OneOf(image,"mspaint.exe|Paint.exe"))return "Microsoft.Paint_8wekyb3d8bbwe";
+            return null;
+        }
+        static bool Same(string left,string right){return String.Equals(left,right,StringComparison.OrdinalIgnoreCase);}
+        static bool SignedPackage(string signature,bool dev,bool framework,bool resources){
+            return (signature=="Store"||signature=="System")&&!dev&&!framework&&!resources;
+        }
+        sealed class Package {
+            public string FamilyName,FullName,Image,Location;
+            public bool Match(string family,string full,string file){
+                return FamilyName==family&&FullName==full&&Same(Location,file)&&
+                    Same(Path.GetFileName(file),Image)&&Family(Image)==family;
+            }
+        }
+        static Package Registration(string image){
+            string family=Family(image);
+            if(family==null)return null;
+            // .NET Framework's built-in WinRT projection. Fixed runtime types,
+            // no external assembly paths or user-provided reflection names.
+            const string metadata=", Windows.ApplicationModel, ContentType=WindowsRuntime";
+            var ai=Type.GetType("Windows.ApplicationModel.AppInfo"+metadata,true);
+            var pk=Type.GetType("Windows.ApplicationModel.Package"+metadata,true);
+            var pi=Type.GetType("Windows.ApplicationModel.PackageId"+metadata,true);
+            var aumid=family+"!App";
+            var info=ai.GetMethod("GetFromAppUserModelId").Invoke(null,new object[]{aumid});
+            if(info==null||(string)ai.GetProperty("AppUserModelId").GetValue(info,null)!=aumid||
+                (string)ai.GetProperty("PackageFamilyName").GetValue(info,null)!=family)return null;
+            var package=ai.GetProperty("Package").GetValue(info,null);
+            if(package==null||!SignedPackage(pk.GetProperty("SignatureKind").GetValue(package,null).ToString(),
+                (bool)pk.GetProperty("IsDevelopmentMode").GetValue(package,null),
+                (bool)pk.GetProperty("IsFramework").GetValue(package,null),
+                (bool)pk.GetProperty("IsResourcePackage").GetValue(package,null)))return null;
+            var identity=pk.GetProperty("Id").GetValue(package,null);
+            if((string)pi.GetProperty("FamilyName").GetValue(identity,null)!=family)return null;
+            var full=(string)pi.GetProperty("FullName").GetValue(identity,null);
+            var root=(string)pk.GetProperty("EffectivePath").GetValue(package,null);
+            var resolved=new StringBuilder(1024);uint size=(uint)resolved.Capacity;
+            if(String.IsNullOrEmpty(full)||String.IsNullOrEmpty(root)||root.Length<4||root[1]!=':'||root[2]!='\\'||
+                GetDriveType(root.Substring(0,3))!=3||!Same(Path.GetFileName(root),full)||
+                GetPackagePathByFullName(full,ref size,resolved)!=0||!Same(resolved.ToString(),root))return null;
+            var executable=Path.Combine(root,Same(image,"mspaint.exe")?@"PaintApp\mspaint.exe":image);
+            if(!File.Exists(executable)||!Same(Path.GetFullPath(executable),executable))return null;
+            for(var p=executable;p!=null;p=Path.GetDirectoryName(p))
+                if(((int)File.GetAttributes(p)&0x541400)!=0)return null;
+            return new Package{FamilyName=family,FullName=full,Image=image,Location=executable};
+        }
+        static bool CaptureIdentity(Window w){
+            var registration=Registration(w.Image);
+            if(registration==null)return false;
+            IntPtr handle=OpenProcess(0x1000,false,w.PidValue);
+            if(handle==IntPtr.Zero)return false;
+            try{
+                var actual=new StringBuilder(256);uint size=(uint)actual.Capacity;
+                var full=new StringBuilder(256);uint length=(uint)full.Capacity;
+                return GetPackageFamilyName(handle,ref size,actual)==0&&
+                    GetPackageFullName(handle,ref length,full)==0&&
+                    registration.Match(actual.ToString(),full.ToString(),w.PathName);
+            }finally{CloseHandle(handle);}
+        }
+        static string CaptureCheck(string id){
+            var h=GetForegroundWindow();
+            Check(h!=IntPtr.Zero,10);
+            Interlocked.Exchange(ref handoff,h.ToInt64());
+            var w=Window.Describe(h);
+            Check(w.Id==id,12);
+            Check(CaptureIdentity(w));
+            DisplayTarget.Active.ValidateWindow(h);
+            new Exposure(w).Validate();
+            return "{\"id\":"+Q(id)+"}";
+        }
+        static string Request(string mode){
+            bool list=mode=="access-list",run=mode=="access-run";
+            Check(list||run||mode=="access-inspect"||mode=="access-capture-check",6);
+            string id=list?null:Key(),control=run?Key():null,action=run?Line():null,data=run?Body(action,Line()):null;
+            Check(!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("SWARM_APPROVED_DISPLAY")),11);
+            DisplayTarget.Select(true);
+            var cancel=new Thread(delegate(){
+                try{if(Console.ReadLine()!=null||run)Environment.Exit(5);}catch{Environment.Exit(5);}
+            });
+            cancel.IsBackground=true;cancel.Start();
+            if(mode=="access-capture-check")return CaptureCheck(id);
+            var windows=Windows();
+            if(list)return "["+String.Join(",",windows.Select(w=>w.Json()))+"]";
+            var target=windows.SingleOrDefault(w=>w.Id==id);
+            Check(target!=null,12);
+            Check(Family(target.Image)!=null?CaptureIdentity(target):Trusted(target.PathName));
+            if(run)Handoff(target);
+            var controls=new Scan(target).Read();
+            if(!run)return "["+String.Join(",",controls.Select(c=>c.Json()))+"]";
+            var selected=controls.SingleOrDefault(c=>c.Id==control&&c.Action==action);
+            Check(selected!=null,12);
+            return selected.Act(target,data);
+        }
+        public static int Run(string mode){
+            var watchdog=new Thread(delegate(){
+                var wait=Stopwatch.StartNew();
+                for(;;){
+                    if(GetAsyncKeyState(27)<0)Environment.Exit(5);
+                    var owner=Interlocked.Read(ref handoff);
+                    if(owner!=0&&GetForegroundWindow().ToInt64()!=owner)Environment.Exit(10);
+                    if(wait.ElapsedMilliseconds>(mode=="access-run"?24500:14500))Environment.Exit(15);
+                    Thread.Sleep(12);
+                }
+            });
+            watchdog.IsBackground=true;watchdog.Start();
+            int result=6;
+            var worker=new Thread(delegate(){
+                try{
+                    Thread.CurrentThread.CurrentCulture=Inv;
+                    Console.OutputEncoding=WorkUtf8;
+                    Console.WriteLine(Request(mode));Console.Out.Flush();result=0;
+                }
+                catch(DisplayUnavailable){result=11;}
+                catch(Refusal ex){result=ex.Code;}
+                catch(ElementNotAvailableException){result=12;}
+                catch(Exception){result=6;}
+            });
+            worker.SetApartmentState(ApartmentState.MTA);
+            worker.Start();worker.Join();return result;
+        }
+    }
+}

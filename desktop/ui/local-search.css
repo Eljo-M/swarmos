@@ -1,0 +1,47 @@
+/* SPDX-License-Identifier: MIT */
+/* Follow the chat column, including compact split views. */
+.findPanel{container-type:inline-size;min-width:0;overflow-wrap:anywhere;font:14px/1.5 'Segoe UI Variable Text','Segoe UI',sans-serif;user-select:text}
+.findForm,.findView:not(:empty){background:var(--panel);border:1px solid var(--edge);border-radius:15px;padding:18px;min-width:0}
+.findModes,.findSettings,.findBar,.findSettings label,.findRow,.findHandoff{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.findModes{padding:3px;background:var(--soft);border-radius:10px;gap:3px;width:fit-content;max-width:100%}
+.findModes button{flex:auto;background:transparent;color:var(--dim);border:1px solid transparent;border-radius:7px}
+.findModes button:hover{color:var(--fg)}
+.findModes button[aria-pressed=true]{background:var(--panel);border-color:var(--edge);color:var(--accent);font-weight:600}
+.findMinor,.findPath,.findHandoff small{font-size:12px;line-height:1.55;color:var(--dim)}
+.findModes+.findMinor,.findView>.findMinor,.findForm details .findMinor{margin:8px 0}
+.findTerm{display:block;margin:14px 0 10px;font-weight:550;font-size:13px}
+.findTerm input[type=search]{display:block;width:100%;background:var(--base);font-weight:400;margin-top:6px;font-size:15px}
+.findSettings{justify-content:space-between;font-size:13px}
+.findSettings select{padding:6px 8px}
+.findSettings input{accent-color:var(--accent);width:16px;height:16px;margin:0}
+.findBar{gap:8px 14px}
+.findForm .findBar{margin-top:14px;padding-top:13px;border-top:1px solid var(--edge);justify-content:space-between}
+.findPanel details{padding:0;min-width:0;margin:0}
+.findPanel summary{cursor:pointer;padding:6px 0}
+.findPanel summary:hover{color:var(--fg)}
+.findPanel .primary{padding:10px 14px;font-size:13px}
+.findBar>bdi{font-weight:600;font-size:17px;flex:auto;min-width:0}
+.findScope,.findLane{font-size:13px;unicode-bidi:plaintext;margin-top:10px}
+.findLimit,.findEmpty{margin-top:14px;color:var(--warn);font-size:13px}
+.findEmpty{color:var(--fg)}
+.findList{list-style:none;padding:0;margin:14px 0 0}
+.findRow{border-top:1px solid var(--edge);padding:12px 0;gap:9px 15px}
+.findMeta{flex:1 1 180px;min-width:0}
+.findMeta bdi{display:block}
+.findMeta bdi:first-child{font-weight:600;font-size:15px;line-height:1.4}
+.findMeta code{display:block;color:var(--dim);font-size:12px}
+.findLines,.findGroup{color:var(--accent);font-size:13px;margin-top:4px}
+.findGroup{padding:7px 10px;background:var(--shade);border-radius:7px;font-weight:550;margin-bottom:6px}
+.findGroup+.findRow{border-top:0}
+.findHandoff{max-width:180px;justify-content:flex-end}
+.findHandoff small:empty{display:none}
+.findShow{background:var(--shade);color:var(--accent);border-color:transparent}
+.findShow[aria-disabled=true]{opacity:.7}
+@container(max-width:400px){
+ .findForm,.findView:not(:empty){padding:12px}
+ .findModes{width:100%}
+ .findModes button{padding:7px 6px}
+ .findForm .primary,.findBar>bdi,.findHandoff{width:100%}
+ .findHandoff{justify-content:flex-start;max-width:none}
+ .findRow{gap:5px}
+}

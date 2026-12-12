@@ -40,7 +40,10 @@ impl Replay {
         let fail = || "Recorded Windows actions do not match the signed run.".to_string();
         let head = chain.first().ok_or_else(fail)?;
         if self.version != 1
-            || !matches!(self.mode.as_str(), "calculator" | "project" | "notes")
+            || !matches!(
+                self.mode.as_str(),
+                "calculator" | "project" | "notes" | "work"
+            )
             || self.events.is_empty()
             || chain.len() != self.events.len() + 1
             || head.tool_invocations != ["host.start"]

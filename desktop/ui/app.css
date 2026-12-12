@@ -24,6 +24,46 @@ nav,aside{display:flex;flex-direction:column;gap:4px;overflow:auto;background:va
 nav{padding:22px 13px 20px;border-right:1px solid var(--edge)}
 nav button{width:100%;border-color:transparent;justify-content:flex-start;padding:9px 11px;gap:11px;color:var(--dim);font-size:14px}
 nav button[aria-current=true]{background:var(--soft);color:var(--fg)}nav button[aria-current=true] [data-i]{color:var(--accent)}
+nav button:focus-visible{outline-offset:-2px}
+.navCue{display:none}
+@media(min-width:801px){
+ nav h4{margin:19px 11px 4px;font-size:11.5px;letter-spacing:.18px}
+ nav{scrollbar-width:thin}
+}
+@media(min-width:801px) and (max-height:740px){
+ nav{padding-block:11px;gap:2px}
+ nav h4{margin-block:11px 2px}
+ nav button{padding-block:7px}
+}
+@media(min-width:801px) and (max-height:660px){
+ nav .local,nav .build{display:none}
+}
+@media(min-width:801px) and (max-height:590px){
+ nav h4{margin-block:7px 0}
+ nav button{padding-block:5px}
+}
+@media(max-width:800px){
+ body .shell nav[aria-label]{
+  scroll-padding-inline:36px;scroll-snap-type:x proximity;overscroll-behavior-x:contain;
+  scrollbar-color:var(--muted) var(--panel);scroll-timeline:--rail-scroll inline
+ }
+ nav[aria-label] button{scroll-snap-align:start;gap:5px;padding-inline:8px}
+ .navCue{
+  display:grid;place-items:center end;position:sticky;right:-5px;flex:none;width:36px;
+  padding-right:12px;color:var(--fg);background:linear-gradient(90deg,transparent,var(--panel) 43%)
+ }
+ .navCue::after{content:"";width:6px;height:6px;transform:rotate(45deg);border:solid var(--fg);border-width:1.5px 1.5px 0 0}
+ .navBack{right:auto;left:-5px;transform:rotate(180deg);z-index:1;margin-right:-40px;visibility:hidden}
+ @supports(animation-timeline:scroll()){
+  .navCue{animation:rail-end linear both;animation-timeline:--rail-scroll}
+  .navBack{animation-direction:reverse}
+  @keyframes rail-end{0%,97%{visibility:visible;opacity:1}100%{visibility:hidden;opacity:0}}
+ }
+}
+@media(max-width:380px){
+ nav[aria-label] button{padding-inline:6px;font-size:12px}
+ nav[aria-label] button[data-tab=chat] [data-i],nav[aria-label] button[data-tab=work] [data-i]{display:none}
+}
 nav .new{color:var(--fg);font-weight:550;border-color:var(--edge);box-shadow:0 2px 4px #0001;gap:8px}
 kbd,code,footer #id,.build{font:11px Consolas,monospace}
 kbd{border:1px solid var(--edge);padding:2px 5px;border-radius:4px}
@@ -81,6 +121,25 @@ footer{border-top:1px solid var(--edge);font-size:12px;color:var(--dim);padding-
 code{color:var(--dim);overflow-wrap:anywhere}
 .note{line-height:1.65;margin-bottom:20px}
 #seats,#log{padding:24px 28px}
+#appsPanel{border-bottom:1px solid var(--edge);margin-bottom:18px}
+#appsPanel summary{font:550 14px/1.6 'Segoe UI',sans-serif}
+#appSummary{margin-left:9px;color:var(--dim);font-size:12px;font-weight:400}
+.appsBar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:12px;color:var(--dim)}
+.appsBar p{max-width:70ch;line-height:1.55}
+.appsBar button{padding:6px 12px}
+#appFilter{display:flex;gap:6px;align-items:center;min-height:28px;white-space:nowrap;cursor:pointer}
+#appFilter input{margin:0;accent-color:var(--accent)}
+#appList{padding:0;margin:6px 0 0;list-style:none}
+#appList li{display:grid;grid-template-columns:minmax(150px,28%) minmax(0,1fr);gap:16px;padding:12px 0;border-top:1px solid var(--edge);overflow-wrap:anywhere}
+#appList b{font-weight:550}
+#appList small{display:block;font-size:12px;line-height:1.55;margin-top:3px}
+#appList .detected{color:var(--accent)}
+@media(max-width:560px){
+ #appList li{grid-template-columns:1fr;gap:4px}
+ #appList li div:first-child{display:flex;align-items:center;justify-content:space-between;gap:10px}
+ .appsBar{align-items:start;flex-wrap:wrap;gap:7px}
+ #appSummary{display:block;margin:2px 0 0 15px}
+}
 #screens{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(385px,100%),1fr));margin-bottom:22px}
 .screen{overflow:hidden;border:1px solid var(--edge);border-radius:11px;background:var(--panel)}
 .seatHead{padding:11px 14px;font-size:13px}

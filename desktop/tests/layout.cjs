@@ -13,7 +13,7 @@ Object.assign(process.env, {TMP:scratch, TEMP:scratch, TMPDIR:scratch})
 const {chromium} = require(require.resolve('playwright', {
   paths:[__dirname,path.dirname(path.dirname(process.execPath))]
 }))
-const assets = new Map(['index.html','app.js','chat.js','commands.js','app.css','chat.css','replay.js','replay.css'].map(file => [
+const assets = new Map(['index.html','app.js','chat.js','commands.js','app.css','chat.css','replay.js','replay.css','studio.js','studio.css','work.js','work.css','connections.js','connections.css','mcp.js','mcp.css','access.js','access.css','gallery.js','gallery.css','sources.js','sources.css','local-search.js','local-search.css','intents.js','launch.js','launch.css','compute.js','compute.css','skills.js','skills.css'].map(file => [
   'http://swarm.test/'+file, {
     contentType:({'html':'text/html','css':'text/css','js':'application/javascript'})[file.split('.').pop()]+'; charset=utf-8',
     body:fs.readFileSync(path.join(ui,file))
@@ -35,6 +35,21 @@ async function check(page,width,height,light) {
     await $('prompt').focus()
   }
   verify(await page.evaluate(()=>document.documentElement.classList.contains('light'))===light,'theme mismatch')
+  if(width<800){
+    await require('./connections.cjs')(page,verify,width===390)
+    await require('./apps.cjs')(page,verify)
+    await require('./work.cjs')(page,verify,visibleStudio)
+    await require('./studio.cjs')(page,verify,visibleStudio)
+    verify((await page.evaluate(()=>window.unexpected)).length===0,'unexpected mobile IPC')
+    if(width===390)await require('./mcp.cjs')(page,verify,light)
+    if(width===390)await require('./access.cjs')(page,verify,light)
+    if(width===390)await require('./gallery.cjs')(page,verify,light)
+    return
+  }
+  async function visibleStudio(id){
+    const el=await page.locator('#'+id).boundingBox()
+    return el&&el.x>=0&&el.y>=0&&el.x+el.width<=width+1&&el.y+el.height<=height+1
+  }
   verify(await page.evaluate(()=>document.activeElement.id==='prompt'),'initial focus missing')
   const visible = id => page.evaluate(id=>{
     const el=document.getElementById(id)
@@ -97,7 +112,7 @@ async function check(page,width,height,light) {
   await page.keyboard.press('Control+k')
   verify(!await $('commands').isVisible(),'palette covers Stop')
   await page.evaluate(()=>{busy='';lock()})
-  for(const tab of ['files','seats','log','pc']){
+  for(const tab of ['files','seats','log','pc','panels']){
     await page.locator('[data-tab="'+tab+'"]').click()
     verify(await $(tab).isVisible() && await page.evaluate(()=>document.body.dataset.view)===tab,'wrong active tab '+tab)
     const overflow=await page.evaluate(()=>[...document.querySelectorAll('body,header,nav,main,aside,footer')].filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.localName))
@@ -172,7 +187,7 @@ async function check(page,width,height,light) {
   await page.keyboard.press('Control+k')
   await $('actionSearch').fill('selected reply csv')
   await page.keyboard.press('Enter')
-  verify(await $('pc').isVisible() && await page.evaluate(()=>hostTurn.id==='synthetic' && !window.hostCalls),'selected reply preview missing or dispatched')
+  verify(await $('panels').isVisible() && !await $('pc').isVisible() && await page.evaluate(()=>hostTurn.id==='synthetic' && !window.hostCalls),'selected reply preview missing or dispatched')
   verify(await visible('replyHeading') && await $('replyHeading').innerText().then(s=>s.includes('test')) && !await $('nativePreview').textContent().then(s=>s.includes('Original')),'selected request missing or preview includes superseded draft')
   await page.waitForFunction(()=>!readingDisplays)
   verify(await $('launchProject').isEnabled(),'project missing after valid preview')
@@ -228,7 +243,14 @@ async function check(page,width,height,light) {
   verify(!await $('pcOpen').isVisible() && !(await $('hostLog').textContent()) &&
     (await $('pcResult').textContent())!=='Last completed task' && !await $('pcReceipt').isVisible() &&
     await page.locator('.savedFile').count()===0,'stale activity after New chat')
+  await require('./connections.cjs')(page,verify,width===840)
+  await require('./apps.cjs')(page,verify)
+  await require('./work.cjs')(page,verify,visibleStudio)
+  await require('./studio.cjs')(page,verify,visibleStudio)
   verify((await page.evaluate(()=>window.unexpected)).length===0,'unexpected IPC')
+  if(width===840||width===1330)await require('./mcp.cjs')(page,verify,light)
+  if(width===840||width===1330)await require('./access.cjs')(page,verify,light)
+  if(width===840||width===1330)await require('./gallery.cjs')(page,verify,light)
 }
 async function run(){
   const browser=await chromium.launchPersistentContext(path.join(scratch,'profile'),{
@@ -245,11 +267,21 @@ async function run(){
       window.hostCalls=0
       const listeners={}
       window.progressFixture=payload=>listeners['agent-progress']({payload})
-      window.__TAURI__={event:{listen:async(name,fn)=>{listeners[name]=fn;return ()=>{}}},core:{invoke:async(cmd,args)=>{
+      window.__TAURI__={event:{listen:async(name,fn)=>{listeners[name]=fn;return ()=>{if(listeners[name]===fn)delete listeners[name]}}},core:{invoke:async(cmd,args)=>{
         if(cmd==='inventory')return [{provider:'Bundled',label:'Qwen2.5-0.5B-Instruct-Q4_K_M',id:'offline',bytes:491400032,parts:1}]
+        if(cmd==='compute_info'&&JSON.stringify(args)==='{}')return {mode:'auto',threads:4,ram_mib:8192,free_mib:4096,vulkan:false,can_gpu:false,adapters:[],recommend_4b:false}
+        if(cmd==='apps'&&window.appFixture)return window.appFixture()
+        if(cmd.startsWith('gallery_')&&window.galleryFixture)return window.galleryFixture(cmd,args,payload=>listeners['gallery-step']?.({payload}))
+        if((cmd.startsWith('access_')||cmd.startsWith('notepad_'))&&window.accessFixture)return window.accessFixture(cmd,args,payload=>listeners['notepad-step']({payload}))
+        if(cmd.startsWith('mcp_')&&window.mcpFixture)return window.mcpFixture(cmd,args)
+        if(cmd.startsWith('online_')&&window.onlineFixture)return window.onlineFixture(cmd,args)
+        if(cmd.startsWith('office_')&&window.officeFixture)return window.officeFixture(cmd,args,payload=>listeners['office-step']({payload}))
+        if(cmd==='office_status')return {excel:'missing',word:'missing'}
         if(cmd==='displays')return structuredClone(window.screensForTest)
         if(cmd==='new_thread'){window.threadResets++;return}
         if(cmd==='windows_replay'&&window.replayFixture)return window.replayFixture(args)
+        if(window.workFixture&&(cmd.startsWith('work_')||cmd==='halt'))return window.workFixture(cmd,args,payload=>listeners['work-step']({payload}),payload=>listeners['host-step']({payload}))
+        if(window.studioFixture&&['studio_preview','studio_run','studio_review','halt'].includes(cmd))return window.studioFixture(cmd,args,payload=>listeners['studio-step']({payload}),payload=>listeners['host-step']({payload}))
         if(cmd==='converse'&&window.failNextTurn){window.failNextTurn=false;throw Error('Fixture request rejected')}
         if(cmd==='host_action' && window.allowedHost && args.id==='synthetic' && args.project && args.display?.id==='DISPLAY2'){
           const outcome=window.allowedHost
@@ -276,11 +308,11 @@ async function run(){
     page.setDefaultTimeout(3500)
     const errors=[]
     page.on('pageerror',e=>errors.push(String(e)))
-    for(const [width,height] of viewports)for(const light of [false,true])await check(page,width,height,light)
+    for(const [width,height] of [...viewports,[390,844],[768,1024]])for(const light of [false,true])await check(page,width,height,light)
     assert.deepEqual(errors,[])
     for(const [issue,keys] of faults)console.error(issue+' — '+keys.join(', '))
     assert.equal(faults.size,0,'layout and interaction regressions')
-    console.log(viewports.length*2+' offline viewport/theme cases passed, including receipt replay')
+    console.log('14 offline viewport/theme cases passed, including 4 mobile Studio, 6 MCP, 6 Windows picker and 6 gallery cases')
   }finally{await browser.close()}
 }
 run().catch(err=>{console.error(err);process.exitCode=1}).finally(()=>{

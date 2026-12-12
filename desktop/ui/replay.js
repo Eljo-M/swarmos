@@ -13,7 +13,7 @@
  const agent=e=>'#'+(e.slot+1)+' '+e.role
  function usable(data,count){
   const {version,display:d,events,mode}=data||{}
-  if(version!==1||!['notes','project','calculator'].includes(mode)||!d||
+  if(version!==1||!['notes','project','calculator','work'].includes(mode)||!d||
      ![d.x,d.y,d.width,d.height].every(Number.isSafeInteger)||d.width<=0||d.height<=0||
      !Array.isArray(events)||!events.length||events.length+1!==count)return false
   let last=0
@@ -93,7 +93,7 @@
  function player(parent,{display,events,mode}){
   const duration=events.at(-1).elapsed_ms,media=matchMedia('(prefers-reduced-motion: reduce)')
   const header=make('div','', 'replayInfo')
-  header.append(make('b',({notes:'Windows notes',project:'CSV report',calculator:'Calculator'})[mode]),
+  header.append(make('b',({notes:'Windows notes',project:'CSV report',calculator:'Calculator',work:'SwarmOS work panels'})[mode]),
    make('span',events.length+' operations · '+clock(duration)),make('span','Signed events verified','replayVerified'))
   const scene=make('div','','replayScene'),space=make('div','','replaySpace')
   const canvas=make('canvas')

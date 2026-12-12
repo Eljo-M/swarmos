@@ -1,0 +1,345 @@
+// SPDX-License-Identifier: MIT
+// Only opaque window and control ids returned by the native inspector can be
+// previewed. Text from Chat is a filter or an editable draft, never authority.
+'use strict'
+{
+ const verbs={invoke:'Activate',select:'Select',expand:'Expand',collapse:'Collapse',toggle:'Toggle',write:'Replace text'}
+ const labels={verified:'Verified',unknown:'Unconfirmed · Check the app before retrying',failed:'Failed',stopped:'Stopped'}
+ const npStates={ready:'Available',running:'Already open · Close Notepad and check again',missing:'Not detected'}
+ const selectedScreen=()=>displayReady()?(targetDisplay||displays[0]):null
+ const screenId=d=>d?layoutKey([d]):''
+ const status=s=>text('accessStatus',s)
+ const normalized=s=>s.replace(/\r\n?/g,'\n')
+ const plain=s=>typeof s==='string'?s.replace(/[\u0000-\u001f\u007f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g,'�'):''
+ const name=w=>plain(w.app)+(w.title?' · '+plain(w.title):'')
+ const sameWindow=(a,b)=>a&&b&&a.id===b.id&&a.app===b.app&&(a.title||'')===(b.title||'')
+ const position=c=>[c.x,c.y].every(Number.isSafeInteger)?'('+c.x+', '+c.y+')':''
+ const limit=180000
+ let windows=[],inspection=null,choice=null,screen='',due=0,expiry=0,approval=null,revision=0,listUntil=0
+ const eligibleFrame=w=>/^(calculatorapp|calculator|clock|time|mspaint|paint)$/i.test(w?.app||'')
+ const diagnostic=make('div','','accessHead')
+ diagnostic.hidden=true
+ const detail=make('small','Local diagnostic only. One visible frame is checked and discarded. No model sees it. After approval, switch to this window within 10 seconds.')
+ detail.id='frameScope'
+ diagnostic.append(detail)
+ const frameButton=addButton(diagnostic,'Check one frame',checkFrame)
+ frameButton.id='checkFrame'
+ frameButton.setAttribute('aria-describedby','frameScope')
+ $('accessTitleText').after(diagnostic)
+ let npStatus='',npChecking=false,npActive=false,npLast=-1
+ const draft=()=>$('notepadText').value
+ const safeDraft=()=>draft().trim()&&draft().length<=16000&&!/[\u0000-\u0008\u000b-\u001f\u007f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/.test(draft())
+ const write=()=>choice?.action==='write'?$('accessText').value:''
+ const safeWrite=()=>{
+  const s=write()
+  return s&&s===s.trim()&&/^[\p{L}\p{M}\p{Nd} ,.-]+$/u.test(s)&&!/(\p{Nd}{6}|[\p{L}\p{Nd}]\.[\p{L}])/u.test(s)&&new TextEncoder().encode(s).length<=512
+ }
+ function clearApproval(){
+  clearTimeout(expiry);approval=null
+  if($('accessConfirm').open)$('accessConfirm').close()
+  $('accessPlan').replaceChildren();$('approveAccess').disabled=true
+ }
+ function deselect(){
+  clearApproval();choice=null
+  $('accessSelection').hidden=true
+  $('accessText').value=''
+  for(const b of $('accessControls').children)b.setAttribute('aria-pressed','false')
+ }
+ function resetWindow(){
+  deselect();inspection=null
+  diagnostic.hidden=true;frameButton.disabled=true
+  $('accessInspection').hidden=true
+  $('accessQuery').parentElement.hidden=$('accessWindows').hidden=false
+  $('accessControls').replaceChildren()
+  for(const id of ['accessName','accessTitleText','accessSelected','accessState'])text(id,'')
+ }
+ function resetList(message){
+  revision++;clearTimeout(due);resetWindow();windows=[];screen='';listUntil=0
+  $('accessWindows').replaceChildren()
+  status(message||'Window names and controls stay on this PC.')
+ }
+ function expireSoon(){
+  clearTimeout(due)
+  due=setTimeout(()=>{if(!busy&&screen)resetList('Window list expired. Find windows again.')},Math.max(0,listUntil-Date.now()))
+ }
+ function sync(){
+  const d=selectedScreen(),waiting=!!busy||scanning
+  if(screen&&!readingDisplays&&screen!==screenId(d))resetList('Display changed. Find windows again.')
+  if(screen&&!waiting&&Date.now()>=listUntil)resetList('Window list expired. Find windows again.')
+  for(const el of document.querySelectorAll('#access button,#access input,#notepad button,#notepad textarea'))el.disabled=waiting
+  diagnostic.hidden=!eligibleFrame(inspection?.window)
+  frameButton.disabled=diagnostic.hidden||waiting||readingDisplays||!d||Date.now()>=listUntil||!!approval
+  $('findWindows').disabled=waiting||!d
+  if(!d&&!readingDisplays&&!windows.length)status('Choose a display to find open windows.')
+  else if(d&&$('accessStatus').textContent==='Choose a display to find open windows.')status('Window names and controls stay on this PC.')
+  $('accessPreview').disabled=waiting||!d||!choice||choice.action==='write'&&!safeWrite()
+  $('notepadRefresh').disabled=waiting||npChecking
+  $('notepadPreview').disabled=waiting||npChecking||npStatus!=='ready'||!d||!safeDraft()
+  text('notepadStatus',npChecking?'Checking…':npStatus==='ready'&&!d?'Choose a display':npStates[npStatus]||'Check Notepad before reviewing the draft.')
+  $('approveAccess').disabled=waiting||!approval||!d||approval.expires_utc_ms<=Date.now()
+ }
+ const baseSync=window.syncConnections,baseLeave=window.leaveOffice,baseOffice=window.openOffice
+ window.syncConnections=()=>{baseSync?.();sync()}
+ window.leaveOffice=()=>{baseLeave?.();resetList();$('accessIntent').value='';$('accessQuery').value=''}
+ const goto=id=>{$(id).scrollIntoView({block:'nearest'});$(id).focus({preventScroll:true})}
+ window.openOffice=(...args)=>{baseOffice(...args);goto('officeRefresh')}
+ window.openAccess=({query='',action=''}={})=>{
+  if(busy)return
+  tab('pc');resetList()
+  $('accessQuery').value=plain(query).slice(0,140)
+  $('accessIntent').value=plain(action).slice(0,140)
+  sync();goto($('findWindows').disabled?'display':'findWindows')
+ }
+ window.openNotepad=({text:value=''}={})=>{
+  if(busy)return
+  tab('pc')
+  const field=$('notepadText')
+  if(value&&value!==field.value&&(!field.value||confirm('Replace the current Notepad draft in SwarmOS?')))field.value=normalized(value)
+  $('notepad').open=true
+  sync();goto('notepadText')
+ }
+ $('toNotepad').onclick=()=>window.openNotepad()
+ $('toOffice').onclick=()=>goto('officeRefresh')
+ $('toCalc').onclick=()=>goto('expr')
+ const search=(id,items)=>$(id).value.toLocaleLowerCase().trim().split(/\s+/).every(t=>items.toLocaleLowerCase().includes(t))
+ function row(list,label,detail,call,verb){
+  const btn=addButton(list,'',call,'accessRow')
+  const title=make('span')
+  title.append(make('b',label),make('small',detail))
+  btn.append(title,make('span',verb,'accessVerb'))
+  return btn
+ }
+ function showWindows(){
+  const box=$('accessWindows')
+  box.replaceChildren()
+  const matches=windows.filter(w=>search('accessQuery',name(w)))
+  for(const w of matches)row(box,plain(w.app),plain(w.title)||'Title hidden',()=>inspect(w),'Inspect')
+  status(!windows.length?'No eligible windows found. Open an app on this display and try again.':
+   matches.length?matches.length+' available · Inspect reads visible control names locally.':'No matches. Try a shorter app name.')
+  text('findWindows','Refresh windows');sync()
+ }
+ function showControls(){
+  deselect()
+  const box=$('accessControls')
+  box.replaceChildren()
+  if(!inspection)return
+  const w=inspection.window
+  text('accessName',plain(w.app));text('accessTitleText',plain(w.title)||'Title hidden')
+  for(const c of inspection.controls){
+   for(const op of c.actions){
+    if(!Object.hasOwn(verbs,op)||!search('accessIntent',[c.label,c.role,c.state,op,verbs[op]].join(' ')))continue
+    const b=row(box,plain(c.label),[plain(c.role),plain(c.state),position(c)].filter(Boolean).join(' · '),()=>{
+     deselect();choice={control:c,action:op};b.setAttribute('aria-pressed','true')
+     $('accessSelection').hidden=false
+     text('accessSelected',verbs[op]+' · '+plain(c.label))
+     text('accessState',plain(c.role)+(c.state?' · '+plain(c.state):''))
+     $('accessWrite').hidden=op!=='write'
+     text('accessImpact','One action in '+plain(w.app)+'. Keep the control visible.')
+     sync();goto(op==='write'?'accessText':'accessPreview')
+    },verbs[op])
+    b.setAttribute('aria-pressed','false')
+   }
+  }
+  status(box.childElementCount?box.childElementCount+' available · Select a control to review its action.':
+   inspection.controls.length?'No matching controls. Shorten your search.':
+    eligibleFrame(w)?'No supported actions. You can still request a local frame check.':'No supported controls. Choose another window or refresh the list.')
+  sync()
+ }
+ function proof(title,anchor){
+  if(!anchor?.run)throw Error('Missing Windows receipt. Check the app directly.')
+  const record=evidence(title,anchor)
+  $('pcReceipt').hidden=false;$('pcReceipt').onclick=()=>openReceipt(record)
+ }
+ function frameError(err){
+  const message=String(err)
+  if(/declined|approval unavailable/i.test(message))return 'Frame check cancelled. Approval was not granted.'
+  if(/stopped|interrupted/i.test(message))return 'Frame check stopped. No result was accepted.'
+  if(/protected|signature|eligible|private|sensitive/i.test(message))return 'Frame check blocked. Only eligible signed apps without sensitive or editable fields can be checked.'
+  if(/megapixels|one display/i.test(message))return 'Fit the window on one display and keep it below 4.2 megapixels.'
+  if(/changed|expired|activate|obscured|timed out/i.test(message))return 'Select the window again and keep it fully visible in front after approval.'
+  return 'Windows could not verify this frame. No diagnostic result was accepted.'
+ }
+ async function checkFrame(){
+  if(frameButton.disabled||busy||readingDisplays||scanning||current!=='pc'||!inspection||approval)return
+  const scope=inspection,w=scope.window,rev=revision,generation=stopGeneration
+  const fresh=()=>scope===inspection&&rev===revision&&current==='pc'&&generation===stopGeneration&&
+   screen&&screen===screenId(selectedScreen())&&windows.some(item=>sameWindow(item,w))&&eligibleFrame(w)&&Date.now()<listUntil
+  if(!fresh()){resetList('Window list expired. Find windows again.');return}
+  deselect()
+  await action('Checking window frame',async()=>{
+   resetActivity()
+   text('pcResult','After approval, switch to '+plain(w.app)+' within 10 seconds. Keep the window fully visible.')
+   let message
+   try{
+    if(!await refreshDisplays(true)||!fresh())throw Error('Selection changed')
+    // Only an existing opaque native reference crosses IPC. The native
+    // confirmation is compulsory. No image, model request or action payload.
+    const result=await invoke('capture_once',{target:w.id})
+    if(!fresh())throw Error('Selection changed')
+    const {app,width,height,sha256,anchor}=result||{}
+    const digest=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s)
+    if(app!==w.app||!Number.isInteger(width)||!Number.isInteger(height)||width<100||height<60||
+     width>4096||height>4096||width*height>4194304||!digest(sha256)||
+     anchor?.v!==1||anchor.count!==2||!/^[a-f0-9]{32}$/.test(anchor.run||'')||
+     ![anchor.nonce,anchor.public_key,anchor.final_hash].every(digest))throw Error('Missing evidence')
+    proof('Local frame check · '+plain(w.app),anchor)
+    $('hostDetails').hidden=false
+    $('hostLog').prepend(line('RGBA frame · SHA-256 '+sha256,'entry'))
+    message=plain(w.app)+' · '+width+' × '+height+' px checked locally. Pixels discarded. No model or control used.'
+   }catch(err){message=frameError(err)}
+   if(current==='pc'&&rev===revision){
+    resetList(message)
+    text('pcResult',message)
+   }
+  })
+ }
+ function windowsTask(message,fn){
+  if(busy||!selectedScreen())return
+  const stop=stopGeneration,d=selectedScreen(),rev=revision
+  const check=()=>{
+   if(rev!==revision||current!=='pc'||stop!==stopGeneration||screenId(d)!==screenId(selectedScreen()))
+    throw Error('Windows selection changed or stopped. Review the display and start again.')
+  }
+  return action('Controlling Windows',async()=>{
+   resetActivity();text('pcResult',message)
+   try{
+    if(!await refreshDisplays(true))throw Error('Check the selected display and start again.')
+    check();await fn(d,check)
+   }catch(e){text('pcResult','Unconfirmed · Check Windows before retrying');throw e}
+  })
+ }
+ $('accessQuery').oninput=()=>{if(windows.length)showWindows()}
+ $('accessIntent').oninput=showControls
+ $('accessText').oninput=$('notepadText').oninput=()=>{clearApproval();sync()}
+ $('accessBack').onclick=()=>{resetWindow();showWindows();goto('accessQuery')}
+ $('findWindows').onclick=()=>{
+  if(busy)return
+  resetList('Looking for windows…')
+  windowsTask('Reading open windows…',async(d,check)=>{
+   const expires=Date.now()+limit
+   const result=await invoke('access_list',{display:d})
+   check()
+   if(!Array.isArray(result?.windows)||result.windows.some(w=>!w?.id||!w.app)||new Set(result.windows.map(w=>w.id)).size!==result.windows.length)
+    throw Error('Could not verify the window list.')
+   proof('Read window list',result.anchor)
+   windows=result.windows;screen=screenId(d);listUntil=expires;expireSoon();showWindows()
+   text('pcResult',windows.length+' windows found · No action taken')
+  })?.then(()=>{if(!screen)status('Could not list windows. Check the selected display and try again.')})
+ }
+ function inspect(w){
+  if(busy||!windows.includes(w))return
+  resetWindow()
+  windowsTask('Inspecting controls…',async(d,check)=>{
+   const p=await invoke('access_inspect',{target:w.id})
+   check()
+   if(!sameWindow(w,p?.window)||!Array.isArray(p.controls)||p.controls.some(c=>!c?.id||!c.label||!Array.isArray(c.actions))||
+      new Set(p.controls.map(c=>c.id)).size!==p.controls.length)throw Error('This window changed. Refresh and inspect it again.')
+   proof('Inspect Windows controls',p.anchor)
+   inspection=p;expireSoon()
+   $('accessInspection').hidden=false;$('accessQuery').parentElement.hidden=$('accessWindows').hidden=true
+   showControls();text('pcResult',p.controls.length+' controls inspected · No action taken')
+  })?.then(()=>{if(inspection&&current==='pc')goto('accessIntent')})
+ }
+ async function checkNotepad(){
+  if(busy||npChecking)return
+  npChecking=true;npStatus='';sync()
+  try{
+   const p=await invoke('notepad_status')
+   if(Object.hasOwn(npStates,p?.notepad))npStatus=p.notepad
+  }catch{npStatus=''}
+  finally{npChecking=false;sync()}
+ }
+ $('notepadRefresh').onclick=checkNotepad
+ $('notepad').ontoggle=()=>{if($('notepad').open)checkNotepad()}
+ const details=()=>$('display').selectedOptions[0]?.textContent||'Selected display'
+ function review(p,kind,d){
+  if(!/^[a-f0-9]{64}$/.test(p?.approval)||!Number.isSafeInteger(p.expires_utc_ms)||p.expires_utc_ms<=Date.now())
+   throw Error('Preview expired or incomplete. Review again.')
+  const note=kind==='notepad'
+  const box=$('accessPlan')
+  text('accessConfirmTitle',note?'Review Notepad draft':'Review one Windows action')
+  box.replaceChildren(line(details()))
+  if(note){
+   box.append(make('b','Windows Notepad · Unsaved draft'),make('pre',p.text),make('b','New workspace'),
+    make('pre',[p.folder,p.filename,p.snapshot].join('\n')),
+    line('Opening Notepad can take focus or restore tabs. The new draft file stays empty until you save it. SwarmOS saves a separate copy of the checked text in Verified.txt.'))
+  }else{
+   box.append(make('b',name(p.window)),line(verbs[p.action]+' · '+plain(p.control.label)),
+    line([plain(p.control.role),plain(p.control.state),position(p.control)].filter(Boolean).join(' · ')))
+   if(p.action==='write')box.append(make('b','Replacement text'),make('pre',p.text))
+   box.append(make('b','After approving in Windows, switch to this app within 10 seconds.'),
+    line('Use Alt+Tab or click the window title bar. Keep it in front and leave the control unchanged until verification finishes. SwarmOS will not switch apps for you.'),
+    line('Esc stops pending work. Stop cannot undo an action the app already received.'))
+  }
+  approval={...p,kind,screen:screenId(d)}
+  text('approveAccess',note?'Approve once & open':'Continue to Windows')
+  text('accessExpiry','Expires at '+new Date(p.expires_utc_ms).toLocaleTimeString())
+  expiry=setTimeout(()=>{text('accessExpiry','Expired · Return and review again.');$('approveAccess').disabled=true},Math.min(2147483647,p.expires_utc_ms-Date.now()+1))
+  $('accessConfirm').showModal()
+ }
+ $('accessPreview').onclick=()=>{
+  if($('accessPreview').disabled||!choice)return
+  const picked=choice,scope=inspection,raw=write()
+  windowsTask('Checking selected control…',async(d,check)=>{
+   const p=await invoke('access_preview',{control:picked.control.id,action:picked.action,text:raw})
+   check()
+   if(choice!==picked||inspection!==scope||raw!==write()||!sameWindow(scope.window,p?.window)||p.action!==picked.action||
+      p.text!==raw||!['id','label','role','state','x','y'].every(k=>p.control?.[k]===picked.control[k])||
+      !p.control?.actions?.includes(p.action))throw Error('Preview differs from the selected control. Inspect the window again.')
+   review(p,'access',d);text('pcResult','Waiting for approval')
+  })
+ }
+ $('notepadPreview').onclick=()=>{
+  if($('notepadPreview').disabled)return
+  const value=draft()
+  windowsTask('Preparing the draft…',async(d,check)=>{
+   const p=await invoke('notepad_preview',{request:{text:value,display:d}})
+   check()
+   if(value!==draft()||p?.text!==value||!p.folder||!p.filename||p.snapshot!=='Verified.txt'||screenId(p.display)!==screenId(d))
+    throw Error('Notepad preview changed. Check your draft and display.')
+   review(p,'notepad',d);text('pcResult','Waiting for approval')
+  })
+ }
+ $('cancelAccess').onclick=$('accessConfirm').oncancel=()=>{clearApproval();text('pcResult','Cancelled · No action taken')}
+ const steps={open:'Opening',show:'Showing',populate:'Writing',draft:'Checking draft',snapshot:'Saving verified copy',uncover:'Uncover Notepad'}
+ const stream=window.__TAURI__.event.listen('notepad-step',({payload:p})=>{
+  if(!npActive||p?.slot!==0||p.app!=='Notepad'||!Number.isSafeInteger(p.elapsed_ms)||p.elapsed_ms<0||
+   p.elapsed_ms<npLast||!Object.hasOwn(steps,p.stage))return
+  npLast=p.elapsed_ms
+  text('pcResult','Notepad · '+steps[p.stage])
+  const xy=[p.x,p.y].every(Number.isSafeInteger)?' ('+p.x+', '+p.y+')':''
+  $('hostDetails').hidden=false;$('hostLog').prepend(line(npLast+' ms · Notepad · '+steps[p.stage]+xy,'entry'))
+ }).then(()=>true,()=>false)
+ $('approveAccess').onclick=async()=>{
+  if(!approval||busy||!$('accessConfirm').open||$('approveAccess').disabled)return
+  const p=approval,note=p.kind==='notepad'
+  clearApproval()
+  try{
+   await windowsTask('Rechecking approval…',async(d,check)=>{
+    if(note&&!await stream)throw Error('Notepad progress unavailable.')
+    check()
+    if(Date.now()>=p.expires_utc_ms||p.screen!==screenId(d)||(note?p.text!==draft():
+      p.control.id!==choice?.control.id||p.action!==choice?.action||p.text!==write()))
+     throw Error('Selection changed or expired. Review again.')
+    npActive=note;npLast=-1
+    if(!note)text('pcResult','After Windows approval, switch to '+plain(p.window.app)+' within 10 seconds. Keep it in front.')
+    const result=await invoke(note?'notepad_run':'access_run',{approval:p.approval})
+    if(note){
+     if(result?.saved!==false||result.snapshot!=='Verified.txt'||!result.folder)throw Error('Check the Notepad draft directly.')
+     proof('Notepad · Verified copy',result.anchor)
+     text('pcResult','Verified.txt saved · Notepad draft unsaved')
+     $('pcOpen').hidden=false;text('pcOpen','Open verified copy ↗');$('pcOpen').onclick=()=>reveal(result.folder)
+    }else{
+     if(!Object.hasOwn(labels,result?.status))throw Error('Check the app to confirm the outcome.')
+     proof('Windows action · '+verbs[p.action],result.anchor)
+     text('pcResult',labels[result.status]+' · '+plain(result.message))
+    }
+   })
+  }finally{
+   npActive=false
+   if(note&&current==='pc')checkNotepad()
+   if(!note)resetList('Find windows again before another action.')
+  }
+ }
+ sync()
+}

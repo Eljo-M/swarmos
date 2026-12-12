@@ -1,0 +1,24 @@
+/* SPDX-License-Identifier: MIT */
+.computePanel{min-width:0;margin-top:15px;padding:12px;border:1px solid var(--edge);border-radius:12px;background:var(--base);overflow-wrap:anywhere}
+.computeHead,.computeBar,.computeModes{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}
+.computeHead b{font-size:14px;font-weight:600;letter-spacing:-.18px}
+.computeModes{gap:3px;background:var(--soft);border-radius:9px;padding:3px}
+.computeModes button,#computeRefresh{font-size:12px;padding:6px 11px}
+.computeModes button{border-color:transparent;background:transparent;color:var(--dim);border-radius:7px}
+.computeModes button:hover:enabled{color:var(--fg)}
+.computeModes button[aria-pressed=true]{background:var(--shade);color:var(--accent);font-weight:600}
+.computeHelp,.computeStatus,.computeDetails,.computeDetails summary{font:12px/1.52 'Segoe UI Variable Text','Segoe UI',sans-serif;color:var(--dim)}
+.computeHelp,.computeBar,.computeStatus:not(:empty){margin-top:8px}
+.computeBar{align-items:baseline}
+.computeDetails{flex:1;min-width:0;padding:0;border:0}
+.computeDetails summary{color:var(--accent);cursor:pointer;width:fit-content}
+.computeHardware{user-select:text}
+.computeHardware>div{margin-top:6px}
+.computeHardware b{color:var(--fg);font-weight:550;unicode-bidi:plaintext}
+.computeStatus{color:var(--fg)}
+@media(max-width:480px){
+ .computePanel{padding:10px}
+ .computeModes{width:100%}
+ .computeModes button{flex:1}
+ #computeRefresh{padding:5px 8px}
+}

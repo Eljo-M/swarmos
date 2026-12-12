@@ -31,20 +31,83 @@ let plan=null,out=null,busy='',current='chat',summaries=[],focused='',epoch=0
 const roles={writer:'Writer',reviewer:'Reviewer',inventory:'Inventory',duplicates:'Duplicates'}
 const cards=new Map()
 const seatInk={agent1:'#79ebc1',agent2:'#baa6ff',agent3:'#84c3ff',agent4:'#ffc188',inventory:'#79ebc1',duplicates:'#baa6ff'}
-const title={pc:'Use this PC',chat:'Chat',files:'File tools',seats:'Computers',log:'Receipts'}
+const title={pc:'Use this PC',panels:'SwarmOS panels',chat:'Chat',work:'Work',studio:'Project studio',files:'File tools',seats:'Computers',log:'Receipts'}
 function tab(next){
+ if(next!=='panels')window.leaveStudioReview?.()
+ if(next!=='panels')window.leaveWorkReview?.()
+ if(next!=='pc')window.leaveOffice?.()
  current=next;document.body.dataset.view=next
  text("crumb",title[next])
  for(const id of Object.keys(title))$(id).hidden=id!==next
- for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-current',String(b.dataset.tab===next))
+ for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-current',String(b.dataset.tab===(next==='studio'?'work':next)))
  text('title',title[next])
- text('subtitle',next==='pc'?'Visible Windows controls · One-time approval':next==='files'?'Group copies by type and identify duplicate content.':next==='log'?'Review the signed observations from this local run.':'Isolated X11 editors in WSL2')
+ text('subtitle',next==='pc'?'Visible Windows controls · One-time approval':next==='files'?'Group copies by type and identify duplicate content.':next==='log'?'Review the signed observations from this local run.':'Isolated WSL editors and Windows app availability')
  document.querySelector('main').scrollTop=0
- if(next==='pc'){$('pc').scrollTop=0;window.refreshDisplays?.()}
+ if(next==='studio'){
+  text('subtitle','Parts organizer · Local template for Bambu Studio, email and code. No model needed.')
+  window.enterStudio?.()
+ }
+ if(next==='work'){
+  text('subtitle','Plan tasks, review permissions and inspect the files your team creates.')
+  window.enterWork?.()
+ }
+ if(next==='pc'||next==='panels'){
+  $(next).append($('pcActivity'))
+  $(next).scrollTop=0
+  text('subtitle',next==='pc'?'Installed Windows apps · One-time approval':'SwarmOS editors and review windows')
+  window.refreshDisplays?.()
+  if(next==='pc')window.enterOffice?.()
+ }
 }
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>tab(b.dataset.tab)
 function notice(s){text('notice',String(s||''));$('notice').hidden=!s}
 function addButton(parent,label,fn,cls=''){let b=make('button',label,cls);b.onclick=fn;parent.append(b);return b}
+// Fixed local app metadata only. Never infer permission, a running endpoint
+// or an available control bridge from an installation check.
+let checkingApps=false,appInventory=null
+function listApps(){
+ if(!appInventory)return
+ const detected=appInventory.filter(a=>a.detected)
+ const selected=$('detectedOnly').checked?detected:appInventory
+ const list=$('appList')
+ list.replaceChildren()
+ for(const app of selected){
+  const item=make('li'),name=make('div'),help=make('div')
+  const capability=app.capability==='handoff'?'Manual handoff':
+   app.capability==='endpoint'?'Optional API':
+   app.capability==='control'&&app.detected&&app.id==='calculator'?'Arithmetic with approval':
+   app.capability==='control'&&app.detected&&['excel','word'].includes(app.id)?'New file with approval':'No integration'
+  name.append(make('b',app.name),make('small',app.detected?'Detected':'Not detected',app.detected?'detected':''))
+  help.append(make('span',capability),make('small',app.detail))
+  item.append(name,help);list.append(item)
+ }
+ text('appSummary',detected.length+' of '+appInventory.length+' detected')
+ text('appStatus',selected.length?'Showing '+selected.length+' of '+appInventory.length+' checked apps.':'No apps detected in the locations checked.')
+}
+async function checkApps(){
+ if(checkingApps)return
+ if(busy){text('appStatus','Select Refresh when the current operation finishes.');return}
+ checkingApps=true;appInventory=null
+ $('appFilter').hidden=true;$('refreshApps').disabled=true
+ $('appList').replaceChildren()
+ text('appSummary','Checking…');text('appStatus','Checking local app availability…')
+ try{
+  const apps=await invoke('apps')
+  if(!Array.isArray(apps)||!apps.length||apps.some(a=>typeof a?.detected!=='boolean'||
+     ![a.id,a.name,a.capability,a.detail].every(value=>typeof value==='string'&&value.length)))throw Error()
+  appInventory=apps
+  $('appFilter').hidden=false
+  text('refreshApps','Refresh')
+  listApps()
+ }catch{
+  text('appSummary','Check unavailable')
+  text('appStatus','Could not check local app availability. Try again.')
+  text('refreshApps','Retry')
+ }finally{checkingApps=false;$('refreshApps').disabled=!!busy}
+}
+$('appsPanel').ontoggle=()=>{if($('appsPanel').open&&!appInventory)checkApps()}
+$('refreshApps').onclick=checkApps
+$('detectedOnly').onchange=listApps
 function group(label,rows,extra){
  const g=make('div','','group')
  g.append(make('b',label))
@@ -53,6 +116,7 @@ function group(label,rows,extra){
  $('details').append(g)
 }
 function resetSeats(){
+ $('appsPanel').open=false
  $('suggestion').hidden=true
  $('seatIntro').textContent='Use Swarm + WSL in Chat to write notes, or run reports from a file audit.'
  epoch++;cards.clear();$('screens').replaceChildren();summaries=[];focused=''
@@ -61,8 +125,10 @@ function resetSeats(){
  text('seatsCount','');$('showReports').hidden=true
 }
 function lock(){
- $('stop').hidden=!['Controlling Windows','Thinking','Reading CSV','Reading files','Organizing','Running editors','Asking local model'].includes(busy)
+ $('refreshApps').disabled=checkingApps||!!busy
+ $('stop').hidden=!['Checking window frame','Searching files','Finding pictures','Finding sources','Looking up apps','Opening Windows app','Controlling Windows','Building project','Planning work','Running work','Thinking','Reading CSV','Reading files','Organizing','Running editors','Asking local model'].includes(busy)
  window.syncChat?.()
+ window.syncStudio?.()
  for(const el of document.querySelectorAll('#guest input,#planner input,#planner select,#planner button'))el.disabled=!!busy
  for(const id of ['pick','sample','select','runSeats'])$(id).disabled=!!busy
  $('runSeats').disabled=!!busy||!plan

@@ -1,0 +1,48 @@
+/* SPDX-License-Identifier: MIT */
+#workConnections,.connectorSettings{margin:10px 0 16px;padding:16px;background:var(--panel);border:1px solid var(--edge);border-radius:13px;min-width:0}
+#workConnections{display:flex;flex-direction:column;gap:12px}
+#mcpOffers{padding:9px 0 12px;min-width:0}
+#mcpOffers summary{width:fit-content;font:500 13px/1.5 'Segoe UI',sans-serif;color:var(--accent)}
+#mcpOffers .connectorHelp,#mcpOffers .connectorPick,#mcpOffers .connectorStatus:not(:empty){margin-top:10px}
+#mcpOffers .connectorField label{font-weight:500;letter-spacing:0}
+#mcpOffers>.connectorTarget:not(:empty){margin-top:8px}
+#mcpOffers button{padding:8px 11px;font-size:13px}
+#mcpOffers .connectorPick:has(#offerConnect){display:flex}
+.offerEntry{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--edge);padding-top:9px;margin-top:11px;font-size:13px}
+.offerEntry>div{min-width:0;overflow-wrap:anywhere}
+.offerEntry b,.offerBadge{color:var(--accent);font-size:13px;font-weight:550}
+.offerEntry button{flex:none}
+.connectorTitle,.connectorBar,.connectorEntry{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
+.connectorTitle b{font-size:16px;letter-spacing:-.25px}
+#work .connectorTitle button,#work .connectorEntry button{padding:6px 12px;font-size:12px}
+.connectorGrid,.connectorPick,.connectorValues{display:grid;align-items:end;gap:10px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}
+.connectorPick{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+.connectorValues{grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr))}
+.connectorField,.connectorParams{display:grid;gap:5px;min-width:0;overflow-wrap:anywhere}
+.connectorField label,.connectorHelp,.connectorStatus,.connectorParams small,.connectorEntry small{font:12.5px/1.5 'Segoe UI Variable Text','Segoe UI',sans-serif;color:var(--dim)}
+.connectorStatus{color:var(--accent)}
+#work .connectorField :is(input,select){min-width:0;width:100%;padding:9px;background:var(--base);border:1px solid var(--edge);border-radius:8px;color:var(--fg);font:13px/1.4 'Segoe UI Variable Text','Segoe UI',sans-serif}
+.connectorParams{margin-top:12px;gap:10px}
+.connectorTarget{font:12px/1.5 Consolas,monospace;color:var(--dim);white-space:pre-wrap;overflow-wrap:anywhere}
+.connectorReview,.connectorSettings,.connectorReview b,.connectorReview pre{min-width:0;overflow-wrap:anywhere}
+.connectorField select{overflow:hidden;text-overflow:ellipsis}
+.connectorSettings pre,.connectorReview pre{unicode-bidi:plaintext}
+.connectorEntry{border-block-start:1px solid var(--edge);padding:12px 0}
+.connectorEntry details{flex:1;min-width:0;overflow-wrap:anywhere}
+.connectorSettings details,#workConnections details{min-width:0;max-width:100%}
+.connectorSettings summary,#workConnections summary{width:fit-content;font-size:13px;color:var(--accent);cursor:pointer}
+#work .connectorJson,#work .connectorSettings pre,#workConnections pre,.connectorReview pre{font:12px/1.5 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:250px;overflow:auto;margin-top:7px;tab-size:2}
+.connectorStatus:empty,.connectorList:empty,.connectorParams:empty{display:none}
+.workHeading{flex-wrap:wrap}
+@media(max-width:1120px){
+ .connectorGrid,.connectorPick{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .connectorGrid .connectorField:first-child,.connectorPick button{grid-column:1/-1}
+}
+@media(max-width:900px){
+ .connectorGrid,.connectorPick{grid-template-columns:minmax(0,1fr)}
+ #workConnections,.connectorSettings{padding:12px}
+}
+@media(max-width:520px){
+ .connectorEntry details{flex-basis:100%}
+ .connectorSettings,.connectorParams{grid-template-columns:minmax(0,1fr)}
+}

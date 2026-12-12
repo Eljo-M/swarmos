@@ -36,6 +36,10 @@ module.exports=async function checkReplay(page,verify,extended){
       }
       if(window.replayMode==='rejected')throw Error('Invalid chain')
       if(window.replayMode==='delayed')await new Promise(r=>{window.releaseRead=r})
+      if(window.replayMode==='work'){
+        for(let i=2;i<6;i++)events[i].action='insert'
+        return {version:1,mode:'work',display,events}
+      }
       return {version:1,mode:'project',display,events}
     }
   })
@@ -82,7 +86,7 @@ module.exports=async function checkReplay(page,verify,extended){
   verify((await event()).includes('8 / 8'),'playback failed to reach last observation')
   await dismiss()
   if(extended){
-    for(const mode of ['invalid','rejected','instant','delayed']){
+    for(const mode of ['invalid','rejected','instant','work','delayed']){
       await page.evaluate(mode=>window.replayMode=mode,mode)
       await launch.click()
       if(mode==='instant'){
@@ -96,6 +100,9 @@ module.exports=async function checkReplay(page,verify,extended){
           const {tips,labels}=window.observedMap
           return JSON.stringify(window.observedMap)===saved && new Set(tips.map(String)).size===4 && new Set(labels).size===4
         }),'paused targets drifted or four simultaneous labels missing')
+      }else if(mode==='work'){
+        await modal.locator('canvas').waitFor()
+        verify(await modal.locator('.replayInfo b').innerText()==='SwarmOS work panels','panel replay mislabelled')
       }else if(mode==='delayed'){
         await page.waitForFunction(()=>!!window.releaseRead)
       }else{
@@ -105,6 +112,6 @@ module.exports=async function checkReplay(page,verify,extended){
       await dismiss()
     }
     await page.evaluate(()=>window.releaseRead())
-    verify(await page.evaluate(()=>window.replayReads===5&&!document.querySelector('.replayDialog')),'stale replay reused earlier verification')
+    verify(await page.evaluate(()=>window.replayReads===6&&!document.querySelector('.replayDialog')),'stale replay reused earlier verification')
   }
 }

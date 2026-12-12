@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! One operator-selected Windows operation. No shell, synthetic keys or global mouse injection.
-mod display;
+pub(crate) mod access;
+pub(crate) mod capture;
+pub(crate) mod display;
+pub(crate) mod job;
+pub(crate) mod notepad;
+pub(crate) mod office;
 pub mod replay;
+mod revisions;
 use crate::{
     audit::{directory, token},
     chat::Turn,
@@ -27,6 +33,8 @@ use std::{
 
 #[derive(Serialize)]
 pub struct Completed {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review_anchor: Option<Anchor>,
     pub anchor: Anchor,
     pub message: String,
     pub folder: String,
@@ -77,7 +85,7 @@ fn calculation(input: &str) -> Result<(String, Vec<(String, String)>)> {
     checks.push(("equalButton".into(), hash(&result)));
     Ok((result, checks))
 }
-fn executable() -> Result<PathBuf> {
+pub(crate) fn executable() -> Result<PathBuf> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let dir = exe.parent().ok_or("No runtime folder")?.join("runtime");
     directory(&dir)?;
@@ -199,11 +207,14 @@ fn verified_transitions_require_real_progress() {
     assert_eq!(rows, [hash("header\n1\tA"), hash("header\n1\tA\n2\tB")]);
     assert_eq!(checks, [hash("A"), hash("A\nB")]);
 }
+pub enum Input<'a> {
+    Chat(&'a Turn, bool),
+    Calculator(&'a str),
+    Outputs(&'a [crate::dispatch::Product], &'a Anchor),
+}
 pub fn run(
     base: &Path,
-    turn: Option<&Turn>,
-    expr: &str,
-    project: bool,
+    input_source: Input<'_>,
     approved: &[Display],
     requested: Option<&Display>,
     stop: &AtomicBool,
@@ -220,41 +231,89 @@ pub fn run(
     }
     let mut targets = vec![];
     let mut steps: [Vec<String>; 2] = Default::default();
-    if project && turn.is_none() {
-        return Err("Choose a completed CSV turn.".into());
-    }
     let mut checks = vec![];
-    let (mode, mut input, message) = if let Some(t) = turn {
-        if !expr.is_empty() {
-            return Err("Choose one workflow.".into());
+    let mut project = false;
+    let mut analysis = None;
+    let mut bound = None;
+    let mut products = None;
+    match input_source {
+        Input::Chat(t, table) => {
+            project = table;
+            analysis = t.analysis.as_ref();
+            bound = Some(&t.anchor.final_hash);
+            for a in &t.agents {
+                targets.push((
+                    a.role.as_str(),
+                    a.output.replace("\r\n", "\n").replace('\r', "\n"),
+                ))
+            }
+            if targets.is_empty() {
+                targets.push((
+                    "Assistant",
+                    t.answer.replace("\r\n", "\n").replace('\r', "\n"),
+                ))
+            }
         }
-        for a in &t.agents {
-            targets.push((
-                a.role.as_str(),
-                a.output.replace("\r\n", "\n").replace('\r', "\n"),
-            ))
+        Input::Outputs(outputs, anchor) => {
+            bound = Some(&anchor.final_hash);
+            products = Some(outputs);
+            for (slot, product) in outputs.iter().enumerate() {
+                if product.slot != slot
+                    || !matches!(
+                        product.tool.as_str(),
+                        "report"
+                            | "mail"
+                            | "edit"
+                            | "page"
+                            | "inspect"
+                            | "checklist"
+                            | "table"
+                            | "mcp"
+                    )
+                {
+                    return Err("Unapproved work panel.".into());
+                }
+                let body = product.text.replace("\r\n", "\n").replace('\r', "\n");
+                if !revisions::plain(&body) {
+                    return Err("Invalid preview text.".into());
+                }
+                targets.push((product.role.as_str(), body));
+            }
         }
-        if targets.is_empty() {
-            targets.push((
-                "Assistant",
-                t.answer.replace("\r\n", "\n").replace('\r', "\n"),
-            ))
-        }
-        if targets.len() > 4 {
-            return Err("Too many windows".into());
+        Input::Calculator(_) => {}
+    }
+    let (mode, mut input, mut message) = if !targets.is_empty() {
+        if targets.len() > 4
+            || targets.iter().any(|(role, text)| {
+                role.len() > 24
+                    || role.is_empty()
+                    || !role.bytes().all(|b| b.is_ascii_alphabetic())
+                    || text.is_empty()
+                    || text.contains('\0')
+                    || text.encode_utf16().count() > 16000
+            })
+        {
+            return Err("Use one to four text outputs of up to 16,000 characters each.".into());
         }
         let mut payload = format!("{}\n", targets.len());
-        for (name, body) in &targets {
-            payload.push_str(&format!("{name}\n{}\n", STANDARD.encode(body)))
+        for (i, (name, body)) in targets.iter().enumerate() {
+            payload.push_str(&format!("{name}\n"));
+            if let Some(items) = products {
+                payload.push_str(&format!("{}\n", items[i].tool))
+            }
+            payload.push_str(&format!("{}\n", STANDARD.encode(body)))
         }
-        if project {
+        if products.is_some() {
+            (
+                "work",
+                payload,
+                format!("{} SwarmOS panel copies saved and verified.", targets.len()),
+            )
+        } else if project {
             if targets.len() < 2 {
                 return Err("Use at least two specialists.".into());
             }
-            let a = t
-                .analysis
-                .as_ref()
-                .ok_or("Only a reviewed WSL analysis can be used.")?;
+            let a = analysis.ok_or("Only a reviewed WSL analysis can be used.")?;
             let (data, tsv, review) = project_files(&a.columns)?;
             steps = project_steps(&tsv, &review);
             payload.push_str(&data);
@@ -277,6 +336,9 @@ pub fn run(
             )
         }
     } else {
+        let Input::Calculator(expr) = input_source else {
+            return Err("Select one or more completed outputs.".into());
+        };
         let (result, steps) = calculation(expr)?;
         checks = steps;
         (
@@ -307,11 +369,7 @@ pub fn run(
         "approved-once",
         &target,
     ))?);
-    let plan = hash(bytes(&(
-        &policy,
-        hash(&input),
-        turn.map(|v| &v.anchor.final_hash),
-    ))?);
+    let plan = hash(bytes(&(&policy, hash(&input), bound))?);
     let mut last = plan.clone();
     chain.record(
         &plan,
@@ -336,6 +394,7 @@ pub fn run(
         display: target.clone(),
         events: Vec::new(),
     };
+    let guard = job::Job::new()?;
     let mut child = cmd
         .current_dir(&path)
         .creation_flags(0x08000000)
@@ -344,6 +403,8 @@ pub fn run(
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| e.to_string())?;
+    guard.bind(&mut child)?;
+    let mut changes: Vec<(usize, String)> = Vec::new();
     let result = (|| -> Result<()> {
         child
             .stdin
@@ -354,7 +415,7 @@ pub fn run(
         let output = child.stdout.take().unwrap();
         let (tx, rx) = mpsc::sync_channel(8);
         thread::spawn(move || {
-            for line in BufReader::new(output.take(32768)).lines() {
+            for line in BufReader::new(output.take(409601)).lines() {
                 if tx.send(line).is_err() {
                     break;
                 }
@@ -365,8 +426,12 @@ pub fn run(
         let mut counts = [0usize; 2];
         let mut progress: [NoteProgress; 4] = Default::default();
         let timer = Instant::now();
+        let mut received = 0;
         loop {
-            if stop.load(Ordering::SeqCst) || timer.elapsed() > Duration::from_secs(45) {
+            let reviewing = products.is_some() && states[..targets.len()].iter().all(|s| *s == 3);
+            if stop.load(Ordering::SeqCst)
+                || (!reviewing && timer.elapsed() > Duration::from_secs(45))
+            {
                 return Err("Windows action stopped. Inspect any work already completed.".into());
             }
             let event = match rx.recv_timeout(Duration::from_millis(50)) {
@@ -390,7 +455,30 @@ pub fn run(
                     continue;
                 }
             };
+            received += event.len() + 1;
+            if received > 409600 {
+                return Err("Excessive Windows output.".into());
+            }
             let fields: Vec<_> = event.split('|').collect();
+            if fields.first() == Some(&"review64") {
+                if !reviewing || fields.len() != 3 {
+                    return Err("Unexpected review event.".into());
+                }
+                let slot = fields[1].parse::<usize>().map_err(|_| "Bad review slot.")?;
+                if slot.to_string() != fields[1]
+                    || slot >= targets.len()
+                    || changes.last().is_some_and(|(last, _)| *last >= slot)
+                {
+                    return Err("Out-of-order review event.".into());
+                }
+                let text = revisions::parse(
+                    fields[2],
+                    &targets[slot].1,
+                    &products.ok_or("No work review.")?[slot].tool,
+                )?;
+                changes.push((slot, text));
+                continue;
+            }
             if fields.len() != 5 {
                 return Err("Invalid host event".into());
             }
@@ -455,7 +543,7 @@ pub fn run(
                             (true, 1) => path.join("Checks.txt"),
                             _ => path.join(format!("Agent-{}.txt", n + 1)),
                         };
-                        if hash(fs::read(p).map_err(|_| "File unavailable")?) != digest {
+                        if hash(crate::dispatch::read_output(&p, 256 * 1024)?) != digest {
                             return Err("Note readback mismatch".into());
                         }
                         states[n] = 3
@@ -495,6 +583,15 @@ pub fn run(
         if index != checks.len() || states[..targets.len()].iter().any(|v| *v != 3) {
             return Err("Incomplete Windows action".into());
         }
+        if products.is_some() {
+            for (i, (_, text)) in targets.iter().enumerate() {
+                if crate::dispatch::read_output(&path.join(format!("Agent-{}.txt", i + 1)), 48000)?
+                    != text.as_bytes()
+                {
+                    return Err("A panel output changed during review.".into());
+                }
+            }
+        }
         Ok(())
     })();
     if result.is_err() {
@@ -510,8 +607,25 @@ pub fn run(
     result?;
     create(&path.join("desktop.json"), &bytes(&history)?)?;
     replay::load(&path, &chain.anchor)?;
+    let review_anchor = if !changes.is_empty() {
+        let edits = revisions::preserve(
+            base,
+            &path,
+            &chain.anchor,
+            products.ok_or("No work review.")?,
+            &changes,
+        )?;
+        message.push_str(&format!(
+            " Kept {} edited copies separately.",
+            changes.len()
+        ));
+        Some(edits)
+    } else {
+        None
+    };
     Ok((
         Completed {
+            review_anchor,
             anchor: chain.anchor,
             message,
             folder: format!("windows-{id}"),

@@ -53,12 +53,13 @@ check('Control identity and readback precede native note confirmation',()=>{
 })
 check('Native leg is monotone with no lateral oscillation',()=>{
   const t=compact(tick)
-  assert(t.includes('doublef=u*u*u*(10+u*(-15+6*u));'),'quintic changed, inspect model')
+  assert(t.includes('doublef=duration==0?1:PointerMotion.Ease((now-began)/(double)duration);'))
+  assert(compact(cs).includes('t=Math.Max(0,Math.Min(1,t));returnt<.5?2*t*t:1-2*(1-t)*(1-t);'))
   assert(!/bend|arc|Next\(/.test(tick))
   for(const axis of ['X','Y']){
     assert(t.includes('Math.Round((destination.'+axis+'-source.'+axis+')*f)'),'unexpected axis interpolation')
   }
-  const f=u=>u**3*(10+u*(-15+6*u))
+  const f=u=>u<.5?2*u*u:1-2*(1-u)**2
   assert.equal(f(0),0);assert.equal(f(1),1)
   const speeds=[]
   for(let k=1;k<=240;k++){
@@ -66,16 +67,25 @@ check('Native leg is monotone with no lateral oscillation',()=>{
     assert(v>=0&&p<=1)
     speeds.push(v)
   }
-  assert(speeds[0]<1e-6&&speeds.at(-1)<1e-6)
+  assert(speeds[0]<4e-5&&speeds.at(-1)<4e-5)
   for(let i=1;i<120;i++)assert(speeds[i]>=speeds[i-1]&&speeds[240-i]<=speeds[239-i])
+  const segments=Array.from({length:6},(_,i)=>Number((446*(f((i+1)/6)-f(i/6))).toFixed(1)))
+  assert.deepEqual(segments,[24.8,74.3,123.9,123.9,74.3,24.8])
 })
-check('Independent time scales for equal 320-pixel transfers',()=>{
-  const rates=compact(cs).match(/rate=new\[\]\{([.,0-9 ]+)\}\[i\]/)[1].split(',').map(Number)
-  assert(compact(cs).includes('rate*Math.Min(425,75+12*Math.Sqrt(d))'),'duration formula changed')
-  const durations=rates.map(r=>Math.trunc(r*Math.min(425,75+12*Math.sqrt(320))))
-  results.nativeExampleMs=durations
-  assert.equal(new Set(durations).size,4)
-  assert(durations.every(d=>Number.isFinite(d)&&d>0&&d<600))
+check('Native timing follows operation, reference distance and display width',()=>{
+  const source=compact(cs)
+  assert(source.includes('Quick=200,Write=340,Review=460,Inspect=600;'))
+  assert(source.includes('if(!animate||distance<=0||referenceMs<=0||displayWidth<=0)return0;'))
+  assert(source.includes('doublereference=distance*1024.0/displayWidth;'))
+  assert(source.includes('Math.Round(Math.Min(750,referenceMs*Math.Sqrt(reference/446.0)))'))
+  assert(source.includes('PointerMotion.Duration(d,DisplayTarget.Active.Width,referenceMs,SystemInformation.IsMenuAnimationEnabled)'))
+  const duration=(d,w,ref)=>Math.round(Math.min(750,ref*Math.sqrt(d*1024/w/446)))
+  results.nativeExampleMs=[200,340,460,600].map(ref=>duration(446,1024,ref))
+  assert.deepEqual(results.nativeExampleMs,[200,340,460,600])
+  assert.equal(duration(892,2048,200),200)
+  assert.equal(duration(1024,1024,600),750)
+  assert.equal(duration(0,1024,600),0)
+  assert(!/due=now\+(?:cursor\.Aim\([^;]+\)|duration)\+/.test(source),'extra wait after reaching a measured target')
 })
 function display(reduced=false){
   const cards=new Map(),events=[],roles={agent1:'A',agent2:'B',agent3:'C',agent4:'D'}

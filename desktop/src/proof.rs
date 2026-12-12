@@ -25,7 +25,7 @@ pub fn create(path: &Path, data: &[u8]) -> Result<()> {
         .and_then(|_| f.sync_all())
         .map_err(|e| e.to_string())
 }
-fn dpapi(data: &[u8], seal: bool) -> Result<Zeroizing<Vec<u8>>> {
+pub(crate) fn dpapi(data: &[u8], seal: bool) -> Result<Zeroizing<Vec<u8>>> {
     let input = CRYPT_INTEGER_BLOB {
         cbData: data.len().try_into().map_err(|_| "Invalid key size")?,
         pbData: data.as_ptr() as *mut u8,

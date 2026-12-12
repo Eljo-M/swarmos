@@ -25,6 +25,8 @@ use windows_sys::Win32::{
 pub(crate) struct Host {
     pub(crate) process: Child,
     handle: HANDLE,
+    _pins: Vec<fs::File>,
+    pub(crate) device: Option<String>,
 }
 impl Drop for Host {
     fn drop(&mut self) {
@@ -35,12 +37,20 @@ impl Drop for Host {
         }
     }
 }
-pub(crate) fn start(path: &Path, model: &Path, port: u16, key: &str, dual: bool) -> Result<Host> {
-    let runtime = path.join("runtime");
+pub(crate) fn start(
+    path: &Path,
+    model: &Path,
+    port: u16,
+    key: &str,
+    dual: bool,
+    model_bytes: u64,
+) -> Result<Host> {
+    let engine = crate::compute::resolve(path, model, model_bytes)?;
+    let runtime = engine.dir;
     directory(&runtime)?;
     let exe = runtime.join("llama-server.exe");
     if !exe.is_file() || !model.is_file() {
-        return Err("Install the local CPU runtime and select a GGUF first.".into());
+        return Err("Install the local runtime and select a GGUF first.".into());
     }
     let threads =
         std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(2).clamp(1, 6));
@@ -64,9 +74,11 @@ pub(crate) fn start(path: &Path, model: &Path, port: u16, key: &str, dual: bool)
         }
         return Err("Cannot set model job limits".into());
     }
-    let child = Command::new(exe)
+    let mut command = Command::new(exe);
+    command
         .current_dir(&runtime)
         .env_clear()
+        .env("LLAMA_API_KEY", key)
         .env(
             "SystemRoot",
             std::env::var_os("SystemRoot").unwrap_or_default(),
@@ -77,21 +89,29 @@ pub(crate) fn start(path: &Path, model: &Path, port: u16, key: &str, dual: bool)
             "--port",
             &port.to_string(),
             "--no-webui",
+            "--offline",
+            "--no-mmproj",
+            "--reasoning",
+            "off",
+            "--cache-ram",
+            "0",
             "-a",
             "local",
             "-np",
             if dual { "2" } else { "1" },
             "-c",
-            if dual { "8192" } else { "2048" },
+            if dual { "8192" } else { "4096" },
             "-ngl",
-            "0",
+            if engine.device.is_some() { "99" } else { "0" },
             "--threads",
             &threads.to_string(),
-            "--api-key",
-            key,
             "-m",
         ])
-        .arg(model)
+        .arg(model);
+    if let Some(device) = &engine.device {
+        command.arg("--device").arg(device);
+    }
+    let child = command
         .creation_flags(0x08000000)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -106,7 +126,12 @@ pub(crate) fn start(path: &Path, model: &Path, port: u16, key: &str, dual: bool)
             return Err(e.to_string());
         }
     };
-    let host = Host { process, handle };
+    let host = Host {
+        process,
+        handle,
+        _pins: engine.pins,
+        device: engine.device,
+    };
     if unsafe { AssignProcessToJobObject(host.handle, host.process.as_raw_handle()) } == 0 {
         return Err("Cannot bind model process lifetime.".into());
     }
@@ -248,7 +273,9 @@ pub fn suggest(
             .to_path_buf();
         let file = custom.unwrap_or_else(|| here.join("models/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf"));
         directory(file.parent().ok_or("Missing model folder")?)?;
-        if file.extension().and_then(|s| s.to_str()) != Some("gguf")
+        if !file
+            .extension()
+            .is_some_and(|s| s.eq_ignore_ascii_case("gguf"))
             || !file.is_file()
             || file.is_symlink()
         {
@@ -258,10 +285,11 @@ pub fn suggest(
             .and_then(|p| p.local_addr())
             .map_err(|e| e.to_string())?
             .port();
-        let mut server = start(&here, &file, port, &secret, false)?;
+        let size = fs::metadata(&file).map_err(|_| "GGUF unavailable.")?.len();
+        let mut server = start(&here, &file, port, &secret, false, size)?;
         let t = Instant::now();
         loop {
-            if t.elapsed().as_secs() > 60
+            if t.elapsed().as_secs() > 150
                 || server
                     .process
                     .try_wait()

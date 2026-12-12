@@ -1,0 +1,32 @@
+/* SPDX-License-Identifier: MIT */
+.launchPicker{
+ container-type:inline-size;overflow-wrap:anywhere;
+ border:1px solid var(--edge);border-radius:16px;background:var(--panel);padding:16px
+}
+.launchPicker h3{font-weight:610;font-size:18px;letter-spacing:-.35px;margin:0}
+.launchTools,.launchOptions li,.launchActions{display:flex;align-items:center;gap:9px}
+.turn .launchTools input{
+ flex:1;min-width:0;border:1px solid var(--edge);border-radius:9px;
+ background:var(--base);color:var(--fg);padding:9px 11px;font:inherit
+}
+.launchTools+.launchSummary,.launchPicker h3+.launchSummary{margin:12px 0 0}
+.launchSummary{font-size:14px;line-height:1.5;user-select:text}
+.launchScope,.launchName small{font-size:12px;line-height:1.55;color:var(--dim)}
+.launchScope:not(:empty){margin:9px 0 0}
+.launchOptions{
+ list-style:none;padding:0 4px;margin:10px 0 0;overflow-y:auto;
+ max-height:min(36vh,285px);scroll-padding:9px;overscroll-behavior:contain;
+ border-block:1px solid var(--edge)
+}
+.launchOptions li{padding:12px 2px;justify-content:space-between}
+.launchOptions li+li{border-top:1px solid var(--edge)}
+.launchName{display:grid;gap:2px;min-width:0}
+.launchName b{font-size:15px;line-height:1.35;letter-spacing:-.2px;font-weight:600;unicode-bidi:plaintext}
+.launchOptions button{flex:none;background:var(--shade);color:var(--accent);border-color:transparent}
+.launchOptions button:is(:hover,:focus-visible){border-color:currentColor}
+.launchActions{flex-wrap:wrap}
+.launchActions:not(:empty){margin-top:14px}
+@container(max-width:315px){
+ .launchOptions li{flex-wrap:wrap}
+ .launchOptions button{padding:7px 9px}
+}

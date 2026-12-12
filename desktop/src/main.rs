@@ -1,15 +1,30 @@
 #![windows_subsystem = "windows"]
+#[path = "apps.rs"]
+mod app_inventory;
 mod audit;
 mod chat;
 mod checked_plan;
+mod compute;
+mod dispatch;
+mod fabrication;
+mod gallery;
 mod grounding;
+mod launch;
 mod library;
+mod local_search;
+mod mcp;
+mod online;
+mod permissions;
 mod planner;
 mod proof;
 mod seats;
+mod source_tool;
+mod sources;
+mod studio;
 #[cfg(test)]
 mod tests;
 mod windows;
+mod work_products;
 use audit::{Job, Outcome, Plan, Preview};
 use proof::Result;
 use std::{
@@ -29,12 +44,23 @@ struct Task {
     active: Option<Job>,
     reports: Option<PathBuf>,
     displays: Vec<windows::Display>,
+    desk: dispatch::Workspace,
+    connections: mcp::Catalog,
+    access: windows::access::State,
+    local_search: local_search::State,
+    source_revisions: std::collections::HashSet<u64>,
+    gallery_links: std::collections::HashMap<(String, usize), String>,
+    notepad_pending: Option<windows::notepad::Plan>,
+    office_pending: Option<windows::office::Plan>,
+    project_pending: Option<studio::Plan>,
+    projects: std::collections::HashMap<String, studio::Project>,
     windows_runs: std::collections::HashMap<String, proof::Anchor>,
 }
 #[derive(Clone, Default)]
 struct Session {
     task: Arc<Mutex<Task>>,
     stop: Arc<AtomicBool>,
+    picks: gallery::Picks,
 }
 async fn work<T: Send + 'static>(
     state: State<'_, Session>,
@@ -205,12 +231,32 @@ async fn reveal(app: tauri::AppHandle, state: State<'_, Session>, kind: String) 
                 .join("Files"),
             "proof" => t.active.as_ref().ok_or("No open workspace")?.base.clone(),
             "reports" => t.reports.clone().ok_or("No reports yet")?,
-            key if key.starts_with("notes-") || key.starts_with("windows-") => t
-                .chat
-                .exports
-                .get(key)
-                .cloned()
-                .ok_or("Save a response first.")?,
+            key if key.starts_with("notes-")
+                || key.starts_with("windows-")
+                || key.starts_with("photos-")
+                || key.starts_with("work-") =>
+            {
+                t.chat
+                    .exports
+                    .get(key)
+                    .cloned()
+                    .ok_or("Save a response first.")?
+            }
+            key if key.starts_with("studio-") || key.starts_with("review-") => {
+                let folder = base.join(key);
+                if key
+                    .strip_prefix("studio-")
+                    .is_some_and(|id| t.projects.contains_key(id))
+                {
+                    folder
+                } else {
+                    t.chat
+                        .exports
+                        .get(key)
+                        .cloned()
+                        .ok_or("No completed project or review.")?
+                }
+            }
             "all" => base.clone(),
             _ => return Err("Unknown view".into()),
         };
@@ -271,6 +317,7 @@ async fn inventory(
     port: u16,
 ) -> Result<Vec<library::Model>> {
     work(state, move |t, _| {
+        t.desk.pending = None;
         let items = match mode.as_str() {
             "scan" => library::discover(),
             "file" | "folder" => library::browse(mode == "folder")?,
@@ -279,7 +326,7 @@ async fn inventory(
             _ => return Err("Unknown library".into()),
         };
         if mode == "scan" {
-            t.chat.library.clear()
+            t.chat.library.retain(|m| online::is_online(&m.provider))
         }
         t.chat.pin(items.clone());
         Ok(items)
@@ -294,6 +341,7 @@ async fn profile_csv(
     data: String,
 ) -> Result<seats::Analysis> {
     work(state, move |t, stop| {
+        t.desk.pending = None;
         let result = seats::analyze(&guest, &root(&app)?, &data, stop)?;
         t.chat.analysis = Some(result.clone());
         Ok(result)
@@ -310,6 +358,9 @@ async fn converse(
     count: usize,
 ) -> Result<chat::Turn> {
     work(state, move |t, stop| {
+        if count>4 || prompt.trim().is_empty() || prompt.chars().count()>2400 || !matches!(mode.as_str(),"auto"|"swarm"|"desks"|"single"){return Err("Check the message and selected team.".into())}
+        let max=if mode=="single"{2}else{4+if count==0{4}else{count}};
+        permissions::selected(&app,t,&model,"Send the current message, any figures included in it and contributions from this turn to prepare a reply.",max,stop)?;
         chat::ask(
             &app,
             &root(&app)?,
@@ -326,6 +377,14 @@ async fn converse(
 #[tauri::command]
 async fn new_thread(state: State<'_, Session>) -> Result<()> {
     work(state, move |t, _| {
+        t.desk.pending = None;
+        t.desk.source = None;
+        t.office_pending = None;
+        t.notepad_pending = None;
+        t.access = Default::default();
+        t.local_search = Default::default();
+        t.source_revisions.clear();
+        t.gallery_links.clear();
         t.chat.turns.clear();
         t.chat.analysis = None;
         Ok(())
@@ -400,9 +459,11 @@ async fn host_action(
         let preflight = std::mem::take(&mut t.displays);
         let (done, dir) = windows::run(
             &root(&app)?,
-            turn,
-            &expr,
-            project,
+            match turn {
+                Some(t) if expr.is_empty() => windows::Input::Chat(t, project),
+                None if !project => windows::Input::Calculator(&expr),
+                _ => return Err("Choose one Windows workflow.".into()),
+            },
             &preflight,
             display.as_ref(),
             stop,
@@ -432,13 +493,317 @@ async fn windows_replay(
     })
     .await
 }
+#[tauri::command]
+async fn office_status(state: State<'_, Session>) -> Result<windows::office::Status> {
+    work(state, |_, _| windows::office::status()).await
+}
+#[tauri::command]
+async fn office_preview(
+    app: tauri::AppHandle,
+    state: State<'_, Session>,
+    request: windows::office::Request,
+) -> Result<windows::office::Preview> {
+    work(state, move |t, stop| {
+        t.office_pending = None;
+        let plan = windows::office::prepare(&root(&app)?, t, request)?;
+        if stop.load(Ordering::SeqCst) {
+            return Err("Office preview stopped.".into());
+        }
+        let preview = plan.preview.clone();
+        t.office_pending = Some(plan);
+        Ok(preview)
+    })
+    .await
+}
+#[tauri::command]
+async fn office_run(
+    app: tauri::AppHandle,
+    state: State<'_, Session>,
+    approval: String,
+) -> Result<windows::Completed> {
+    work(state, move |t, stop| {
+        let plan = t
+            .office_pending
+            .take()
+            .ok_or("Review the Office plan again.")?;
+        let (done, path) = windows::office::run(&root(&app)?, t, plan, &approval, stop, |event| {
+            let _ = app.emit("office-step", event);
+        })?;
+        t.chat.exports.insert(done.folder.clone(), path);
+        Ok(done)
+    })
+    .await
+}
+#[tauri::command]
+async fn studio_preview(
+    app: tauri::AppHandle,
+    state: State<'_, Session>,
+    request: studio::Request,
+) -> Result<studio::Preview> {
+    work(state, move |t, stop| {
+        t.project_pending = None;
+        let plan = studio::prepare(&root(&app)?, request)?;
+        if stop.load(Ordering::SeqCst) {
+            return Err("Preview cancelled.".into());
+        }
+        let preview = plan.preview.clone();
+        t.project_pending = Some(plan);
+        Ok(preview)
+    })
+    .await
+}
+#[tauri::command]
+async fn studio_run(
+    app: tauri::AppHandle,
+    state: State<'_, Session>,
+    approval: String,
+) -> Result<studio::Done> {
+    work(state, move |t, stop| {
+        let plan = t
+            .project_pending
+            .take()
+            .ok_or("Preview the project before approving.")?;
+        let (done, project) = studio::run(&root(&app)?, plan, &approval, stop, |step| {
+            let _ = app.emit("studio-step", step);
+        })?;
+        t.projects.insert(done.anchor.run.clone(), project);
+        Ok(done)
+    })
+    .await
+}
+#[tauri::command]
+async fn studio_review(
+    app: tauri::AppHandle,
+    state: State<'_, Session>,
+    run: String,
+    display: windows::Display,
+) -> Result<windows::Completed> {
+    work(state, move |t, stop| {
+        let preflight = std::mem::take(&mut t.displays);
+        let project = t
+            .projects
+            .get(&run)
+            .ok_or("Choose a project completed in this session.")?;
+        let (done, dir) =
+            studio::inspect(&root(&app)?, project, &preflight, &display, stop, |event| {
+                let _ = app.emit("host-step", event);
+            })?;
+        t.chat.exports.insert(done.folder.clone(), dir);
+        Ok(done)
+    })
+    .await
+}
+#[tauri::command]
+async fn work_plan(
+    app: tauri::AppHandle,
+    state: State<'_, Session>,
+    goal: String,
+    model: String,
+    count: usize,
+    offers: Option<Vec<mcp::Offer>>,
+) -> Result<dispatch::Proposal> {
+    work(state, move |t, stop| {
+        t.desk.pending = None;
+        let offers=t.connections.offers(offers.unwrap_or_default())?;
+        let mut purpose=String::from("Send your project goal, team size and available built-in operations to propose a work plan.");
+        if !offers.is_empty(){
+            purpose.push_str(&format!(" Include only these aliases and categories for connected tools. No saved connection details, schemas or arguments are attached. No tool will be called.\n{}",offers.hints()?));
+        }
+        permissions::selected(&app,t,&model,&purpose,2,stop)?;
+        dispatch::propose(
+            &root(&app)?,
+            &t.chat,
+            &goal,
+            &model,
+            count,
+            t.desk.source.is_some(),
+            &offers,
+            stop,
+        )
+    })
+    .await
+}
+#[tauri::command]
+async fn work_clear_source(state: State<'_, Session>) -> Result<()> {
+    work(state, |t, _| {
+        t.desk.pending = None;
+        t.desk.source = None;
+        Ok(())
+    })
+    .await
+}
+#[tauri::command]
+async fn work_source(state: State<'_, Session>) -> Result<Option<source_tool::Preview>> {
+    work(state, move |t, stop| {
+        t.desk.pending = None;
+        let Some(path) = rfd::FileDialog::new()
+            .set_title("Choose a local UTF-8 source or document · up to 256 KiB")
+            .pick_file()
+        else {
+            return Ok(None);
+        };
+        if stop.load(Ordering::SeqCst) {
+            return Err("Selection cancelled.".into());
+        }
+        let plan = source_tool::prepare(path, None)?;
+        let preview = plan.preview.clone();
+        t.desk.source = Some(plan);
+        Ok(Some(preview))
+    })
+    .await
+}
+#[tauri::command]
+async fn work_preview(
+    app: tauri::AppHandle,
+    state: State<'_, Session>,
+    goal: String,
+    model: String,
+    jobs: Vec<dispatch::Lane>,
+    bindings: Option<Vec<mcp::Binding>>,
+    find: String,
+    replace: String,
+) -> Result<dispatch::Preview> {
+    work(state, move |t, stop| {
+        t.desk.pending = None;
+        let calls = t.connections.bind(&jobs, bindings.unwrap_or_default())?;
+        let plan = dispatch::prepare(
+            &root(&app)?,
+            &t.chat,
+            t.desk.source.as_ref(),
+            goal,
+            &model,
+            jobs,
+            &find,
+            &replace,
+            calls,
+        )?;
+        if stop.load(Ordering::SeqCst) {
+            return Err("Preview cancelled.".into());
+        }
+        let preview = plan.preview.clone();
+        t.desk.pending = Some(plan);
+        Ok(preview)
+    })
+    .await
+}
+#[tauri::command]
+async fn work_run(
+    app: tauri::AppHandle,
+    state: State<'_, Session>,
+    approval: String,
+) -> Result<dispatch::Done> {
+    work(state, move |t, stop| {
+        let plan = t
+            .desk
+            .pending
+            .take()
+            .ok_or("Review the new plan before approving.")?;
+        if plan.preview.plan_hash!=approval{return Err("Plan changed. Review again.".into())}
+        plan.verify_connections()?;
+        mcp::commands::confirm(&app,&plan.calls,&t.connections,&plan.preview.jobs,stop)?;
+        if let Some((model,limit))=plan.model_use(){
+            permissions::confirm_model(&app,model,"Send the approved project goal and model assignments, including any linked draft or aggregate table.",limit,stop)?;
+        }
+        let done = dispatch::run(&root(&app)?, plan, &approval, stop, |event| {
+            let _ = app.emit("work-step", event);
+        })?;
+        t.chat.exports.insert(
+            format!("work-{}", done.anchor.run),
+            PathBuf::from(&done.folder),
+        );
+        t.desk
+            .finished
+            .insert(done.anchor.run.clone(), done.clone());
+        Ok(done)
+    })
+    .await
+}
+#[tauri::command]
+async fn work_review(
+    app: tauri::AppHandle,
+    state: State<'_, Session>,
+    run: String,
+    display: windows::Display,
+) -> Result<windows::Completed> {
+    work(state, move |t, stop| {
+        let base = root(&app)?;
+        let preflight = std::mem::take(&mut t.displays);
+        let saved = t
+            .desk
+            .finished
+            .get(&run)
+            .ok_or("Choose a finished work plan.")?;
+        let targets = saved.review_targets(&base)?;
+        let (done, dir) = windows::run(
+            &base,
+            windows::Input::Outputs(&targets, &saved.anchor),
+            &preflight,
+            Some(&display),
+            stop,
+            |event| {
+                let _ = app.emit("host-step", event);
+            },
+        )?;
+        t.windows_runs
+            .insert(done.anchor.run.clone(), done.anchor.clone());
+        t.chat.exports.insert(done.folder.clone(), dir);
+        Ok(done)
+    })
+    .await
+}
+#[tauri::command]
+async fn apps() -> Result<Vec<app_inventory::App>> {
+    tauri::async_runtime::spawn_blocking(app_inventory::inventory)
+        .await
+        .map_err(|_| "Unable to check app availability.".to_string())
+}
 fn main() {
     tauri::Builder::default()
         .manage(Session::default())
         .invoke_handler(tauri::generate_handler![
+            apps,
+            compute::compute_info,
+            compute::compute_set,
+            launch::launch_list,
+            launch::launch_app,
+            local_search::local_find,
+            local_search::local_reveal,
+            permissions::online_saved,
+            permissions::online_connect,
+            permissions::online_models,
+            permissions::online_forget,
+            permissions::online_lock,
+            sources::source_search,
+            sources::source_open,
+            gallery::gallery_run,
+            gallery::gallery_pick,
+            gallery::gallery_source,
             profile_csv,
             host_action,
             windows_replay,
+            mcp::commands::mcp_discover,
+            mcp::commands::mcp_remove,
+            mcp::commands::mcp_catalog,
+            work_plan,
+            work_clear_source,
+            work_source,
+            work_preview,
+            work_run,
+            work_review,
+            windows::capture::capture_once,
+            windows::access::access_list,
+            windows::access::access_inspect,
+            windows::access::access_preview,
+            windows::access::access_run,
+            windows::notepad::notepad_status,
+            windows::notepad::notepad_preview,
+            windows::notepad::notepad_run,
+            office_status,
+            office_preview,
+            office_run,
+            studio_preview,
+            studio_run,
+            studio_review,
             displays,
             inventory,
             converse,

@@ -42,13 +42,29 @@ fn metadata(path: &Path) -> Option<fs::Metadata> {
 }
 
 fn directory(dir: &Path) -> bool {
-    #[cfg(windows)]
-    if crate::audit::directory(dir).is_err() {
+    if !dir.is_absolute()
+        || dir
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+    {
         return false;
     }
-    // Validate ancestors too, including roots supplied through environment variables.
-    dir.ancestors()
-        .all(|p| metadata(p).is_some_and(|m| m.is_dir()))
+    let mut parents: Vec<_> = dir.ancestors().collect();
+    #[cfg(windows)]
+    if !parents
+        .last()
+        .is_some_and(|root| crate::audit::directory(root).is_ok())
+    {
+        return false;
+    }
+    // Inspect parents from the drive root down. Never query a child through an
+    // already unsafe junction, symlink or cloud-placeholder directory.
+    while let Some(path) = parents.pop() {
+        if !metadata(path).is_some_and(|m| m.is_dir()) {
+            return false;
+        }
+    }
+    true
 }
 
 fn size(path: &Path) -> Option<u64> {
@@ -68,22 +84,55 @@ fn list(dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-fn record(
-    files: &mut Vec<Model>,
-    file: &Path,
-    provider: &str,
-    label: String,
+// The opaque model ID commits to every ordered member, including its own
+// length. A stale ID cannot survive a refresh just because the path or the
+// total size stayed the same. This is a metadata snapshot, not a weight hash.
+#[derive(Default)]
+struct Snapshot {
     bytes: u64,
     parts: usize,
-) {
-    let id = hash(file.to_string_lossy().to_lowercase());
+    members: Vec<u8>,
+}
+
+impl Snapshot {
+    fn add(&mut self, file: &Path) -> Option<()> {
+        use std::time::UNIX_EPOCH;
+        let m = metadata(file)?;
+        if !m.is_file() || m.len() == 0 {
+            return None;
+        }
+        let name = file.to_str()?.to_lowercase();
+        self.members.extend((name.len() as u64).to_le_bytes());
+        self.members.extend(name.as_bytes());
+        self.members.extend(m.len().to_le_bytes());
+        for stamp in [Some(m.modified().ok()?), m.created().ok()] {
+            let nanos = stamp.map_or(i128::MIN, |t| {
+                t.duration_since(UNIX_EPOCH).map_or_else(
+                    |e| -(e.duration().as_nanos() as i128),
+                    |d| d.as_nanos() as i128,
+                )
+            });
+            self.members.extend(nanos.to_le_bytes());
+        }
+        self.bytes = self.bytes.checked_add(m.len())?;
+        self.parts += 1;
+        Some(())
+    }
+
+    fn id(&self) -> String {
+        hash(&self.members)
+    }
+}
+
+fn record(files: &mut Vec<Model>, file: &Path, provider: &str, label: String, snapshot: Snapshot) {
+    let id = snapshot.id();
     if !files.iter().any(|m| m.id == id) {
         files.push(Model {
             id,
             label,
             provider: provider.into(),
-            bytes,
-            parts,
+            bytes: snapshot.bytes,
+            parts: snapshot.parts,
             path: file.to_path_buf(),
         })
     }
@@ -109,7 +158,7 @@ fn index(paths: &[PathBuf]) -> Index<'_> {
     entries
 }
 
-fn gguf_entry(file: &Path, siblings: &Index<'_>) -> Option<(String, u64, usize)> {
+fn gguf_entry(file: &Path, siblings: &Index<'_>) -> Option<(String, Snapshot)> {
     if !file.extension()?.eq_ignore_ascii_case("gguf")
         || matches!(
             siblings.get(&file.file_name()?.to_str()?.to_ascii_lowercase()),
@@ -131,7 +180,8 @@ fn gguf_entry(file: &Path, siblings: &Index<'_>) -> Option<(String, u64, usize)>
     {
         return None;
     }
-    let mut bytes = size(file)?;
+    let mut snapshot = Snapshot::default();
+    snapshot.add(file)?;
     if let Some((front, count)) = lower.rsplit_once("-of-") {
         let (stem, current) = front.rsplit_once('-').unwrap_or(("", front));
         // Ordinary names such as mixture-of-experts are not split declarations.
@@ -152,12 +202,67 @@ fn gguf_entry(file: &Path, siblings: &Index<'_>) -> Option<(String, u64, usize)>
             for i in 2..=parts {
                 let key = format!("{stem}-{i:05}-of-{count}.gguf");
                 let shard = siblings.get(&key)?.as_ref()?;
-                bytes = bytes.checked_add(size(shard)?)?;
+                snapshot.add(shard)?;
             }
-            return Some((title[..stem.len()].into(), bytes, parts));
+            return Some((title[..stem.len()].into(), snapshot));
         }
     }
-    Some((title.into(), bytes, 1))
+    Some((title.into(), snapshot))
+}
+
+/// Revalidate a trusted catalog entry immediately before dispatch. This checks
+/// filesystem metadata only. Identical timestamps and lengths can hide altered
+/// bytes, and a loader reopening by path can still race a later replacement.
+/// API catalog entries describe only the shape of a pinned loopback endpoint.
+/// The server's identity, availability and weights are not verified here.
+pub(crate) fn verify_selection(m: &Model) -> Result<()> {
+    const STALE: &str = "Model files changed or became unavailable. Refresh the model library.";
+    const ENDPOINT: &str = "Invalid loopback endpoint. Refresh the local server catalog.";
+    if m.provider == "Ollama API" {
+        // chat::connect uses the fixed 127.0.0.1:11434 endpoint.
+        return m
+            .path
+            .as_os_str()
+            .is_empty()
+            .then_some(())
+            .ok_or_else(|| ENDPOINT.into());
+    }
+    if m.provider == "Local API" {
+        let text = m.path.to_str().ok_or(ENDPOINT)?;
+        let port = text.parse::<u16>().map_err(|_| ENDPOINT)?;
+        return (port >= 1024 && port.to_string() == text)
+            .then_some(())
+            .ok_or_else(|| ENDPOINT.into());
+    }
+    let dir = m.path.parent().filter(|p| directory(p)).ok_or(STALE)?;
+    let current = if m.provider == "Ollama" {
+        let digest = m
+            .path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .and_then(|name| name.strip_prefix("sha256-"))
+            .ok_or(STALE)?;
+        if !dir.file_name().is_some_and(|s| s == "blobs")
+            || digest.len() != 64
+            || !digest.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Err(STALE.into());
+        }
+        let mut snapshot = Snapshot::default();
+        snapshot.add(&m.path).ok_or(STALE)?;
+        snapshot
+    } else {
+        let children = list(dir);
+        let (title, snapshot) = gguf_entry(&m.path, &index(&children)).ok_or(STALE)?;
+        if title != m.label {
+            return Err(STALE.into());
+        }
+        snapshot
+    };
+    if current.bytes != m.bytes || current.parts != m.parts || current.id() != m.id {
+        return Err(STALE.into());
+    }
+    Ok(())
 }
 
 fn gguf(dir: &Path, level: u8, origin: &str, out: &mut Vec<Model>, left: &mut usize) {
@@ -168,8 +273,8 @@ fn gguf(dir: &Path, level: u8, origin: &str, out: &mut Vec<Model>, left: &mut us
     let children = list(dir);
     let siblings = index(&children);
     for file in siblings.values().flatten() {
-        if let Some((title, bytes, parts)) = gguf_entry(file, &siblings) {
-            record(out, file, origin, title, bytes, parts);
+        if let Some((title, snapshot)) = gguf_entry(file, &siblings) {
+            record(out, file, origin, title, snapshot);
         }
     }
     if level <= 1 {
@@ -211,7 +316,7 @@ fn declared_size<'de, D: serde::Deserializer<'de>>(
     u64::deserialize(de).map(Some)
 }
 
-fn manifest(path: &Path, blobs: &Path) -> Option<(PathBuf, u64)> {
+fn manifest(path: &Path, blobs: &Path) -> Option<(PathBuf, Snapshot)> {
     use std::io::Read;
     const MAX: u64 = 1024 * 1024;
     if size(path)? >= MAX
@@ -250,11 +355,15 @@ fn manifest(path: &Path, blobs: &Path) -> Option<(PathBuf, u64)> {
             return None;
         }
         let file = blobs.join(format!("sha256-{digest}"));
-        let bytes = size(&file)?;
-        if layer.size.is_some_and(|declared| declared != bytes) {
+        let mut snapshot = Snapshot::default();
+        snapshot.add(&file)?;
+        if layer
+            .size
+            .is_some_and(|declared| declared != snapshot.bytes)
+        {
             return None;
         }
-        found = Some((file, bytes));
+        found = Some((file, snapshot));
     }
     found
 }
@@ -276,12 +385,12 @@ fn ollama(root: &Path, out: &mut Vec<Model>) {
         let Some(parent) = f.parent().filter(|p| p != &manifests) else {
             continue;
         };
-        let Some((file, bytes)) = manifest(&f, &blobs) else {
+        let Some((file, snapshot)) = manifest(&f, &blobs) else {
             continue;
         };
         let model = parent.file_name().unwrap_or_default().to_string_lossy();
         let tag = f.file_name().unwrap_or_default().to_string_lossy();
-        record(out, &file, "Ollama", format!("{model}:{tag}"), bytes, 1)
+        record(out, &file, "Ollama", format!("{model}:{tag}"), snapshot)
     }
 }
 pub fn discover() -> Vec<Model> {
@@ -356,8 +465,8 @@ pub fn browse(folder: bool) -> Result<Vec<Model>> {
         crate::audit::directory(parent)?;
         if directory(parent) {
             let siblings = list(parent);
-            if let Some((title, bytes, parts)) = gguf_entry(&file, &index(&siblings)) {
-                record(&mut out, &file, "Selected", title, bytes, parts);
+            if let Some((title, snapshot)) = gguf_entry(&file, &index(&siblings)) {
+                record(&mut out, &file, "Selected", title, snapshot);
             }
         }
     }
@@ -412,10 +521,117 @@ mod tests {
         assert_eq!(found[0].label, "example:test");
         assert_eq!(found[0].path, blob);
         assert_eq!(found[1].bytes, 16);
+        for model in &found {
+            verify_selection(model).unwrap();
+        }
         assert!(!serde_json::to_value(&found).unwrap()[0]
             .as_object()
             .unwrap()
             .contains_key("path"));
+    }
+
+    #[test]
+    fn local_snapshot_rejects_same_length_new_time_and_missing_files() {
+        use std::time::{Duration, UNIX_EPOCH};
+        let root = Scratch::new();
+        let file = root.file("single.gguf", b"abc");
+        let model = root.scan().remove(0);
+        verify_selection(&model).unwrap();
+        assert_eq!(model.id, root.scan()[0].id);
+        let handle = fs::OpenOptions::new().write(true).open(&file).unwrap();
+        handle
+            .set_modified(UNIX_EPOCH + Duration::from_secs(1_000_000_000))
+            .unwrap();
+        drop(handle);
+        assert!(verify_selection(&model).is_err());
+        let updated = root.scan().remove(0);
+        assert_ne!(model.id, updated.id);
+        verify_selection(&updated).unwrap();
+        fs::remove_file(&file).unwrap();
+        assert!(verify_selection(&updated).is_err());
+    }
+
+    #[test]
+    fn local_snapshot_checks_each_member_even_if_total_stays_equal() {
+        let root = Scratch::new();
+        let first = "parts/Test-00001-of-00002.GGUF";
+        let second = "parts/TEST-00002-OF-00002.gguf";
+        root.file(first, b"x");
+        root.file(second, b"yz");
+        let original = root.scan().remove(0);
+        verify_selection(&original).unwrap();
+        root.file(first, b"xy");
+        let tail = root.file(second, b"z");
+        let changed = root.scan().remove(0);
+        assert_eq!(original.bytes, changed.bytes);
+        assert_ne!(original.id, changed.id);
+        assert!(verify_selection(&original).is_err());
+        verify_selection(&changed).unwrap();
+        let mut bad = changed.clone();
+        bad.parts = 1;
+        assert!(verify_selection(&bad).is_err());
+        fs::remove_file(tail).unwrap();
+        assert!(verify_selection(&changed).is_err());
+    }
+
+    #[test]
+    fn ollama_selection_rechecks_pinned_blob_without_relying_on_tag() {
+        let root = Scratch::new();
+        let digest = "a".repeat(64);
+        let file = format!("blobs/sha256-{digest}");
+        let layer = json!({"mediaType":"application/vnd.ollama.image.model","digest":format!("sha256:{digest}"),"size":3});
+        let tag = root.file(
+            "manifests/example/model/latest",
+            &serde_json::to_vec(&json!({"layers":[layer]})).unwrap(),
+        );
+        root.file(&file, b"abc");
+        let m = root.scan().remove(0);
+        fs::remove_file(tag).unwrap();
+        verify_selection(&m).unwrap();
+        let mut changed = m.clone();
+        changed.path = root.file("blobs/sha256-short", b"abc");
+        assert!(verify_selection(&changed).is_err());
+        changed = m.clone();
+        changed.bytes = 2;
+        assert!(verify_selection(&changed).is_err());
+        root.file(&file, b"longer");
+        assert!(verify_selection(&m).is_err());
+        fs::remove_file(&m.path).unwrap();
+        assert!(verify_selection(&m).is_err());
+    }
+
+    #[test]
+    fn endpoints_check_shape_only_without_connecting() {
+        let mut m = Model {
+            provider: "Ollama API".into(),
+            path: PathBuf::new(),
+            label: "test".into(),
+            bytes: 0,
+            parts: 1,
+            id: String::new(),
+        };
+        verify_selection(&m).unwrap();
+        m.path = "11434".into();
+        assert!(verify_selection(&m).is_err());
+        m.provider = "Local API".into();
+        for value in ["1024", "11434", "65535"] {
+            m.path = value.into();
+            verify_selection(&m).unwrap();
+        }
+        for value in [
+            "",
+            "0",
+            "1023",
+            "65536",
+            "01024",
+            "+1024",
+            " 1234",
+            "127.0.0.1:8080",
+            "https://host.invalid",
+        ] {
+            m.path = value.into();
+            assert!(verify_selection(&m).is_err());
+        }
     }
 
     #[test]
