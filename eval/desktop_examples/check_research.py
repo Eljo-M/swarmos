@@ -12,7 +12,9 @@ identity, peer review, human approval or the elapsed time of a run.
 
 A redacted list omits the full collection. Its DOI labels alone are unverified.
 With a bundle, each selected source's digest can be reconstructed from its
-approved fields, locator and provider hash. The signed index response cannot
+approved fields, locator and provider hash. When all retrieved rows were
+selected, the checker also reconstructs the ordered collection commitment,
+including provider counts and the retrieval timestamp. The index response cannot
 be independently reread without retaining the full provider payload.
 """
 import argparse
@@ -216,6 +218,8 @@ def project(row, locator, provider_hash):
     ordered.update(locator=locator["locator"], digest="")
     require(digest(encode(["research-source/v1", provider_hash, ordered])) == row["digest"],
             "source evidence differs from its locator")
+    ordered["digest"] = row["digest"]
+    return ordered
 
 
 def verify_sources(folder, trusted_anchor, brief=None):
@@ -276,7 +280,8 @@ def verify_sources(folder, trusted_anchor, brief=None):
                 hint["locator"] not in pointers and hint["doi"] not in seen, "invalid or duplicate locator")
         pointers.add(hint["locator"])
         seen.add(hint["doi"])
-    linked = 0
+    reconstructed = False
+    projections = []
     if brief is not None:
         day = datetime.fromtimestamp(doc["retrieved_utc_ms"] // 1000, timezone.utc).date()
         require(brief["topic"] == doc["topic"] and brief["date"] == day.isoformat()
@@ -284,12 +289,20 @@ def verify_sources(folder, trusted_anchor, brief=None):
         for row in brief["sources"]:
             require(row["id"] <= len(locators), "source missing from index map")
             hint = locators[row["id"]-1]
-            project(row, hint, providers[PROVIDERS.index(hint["provider"])]["hash"])
-            linked += 1
+            projections.append(project(row, hint, providers[PROVIDERS.index(hint["provider"])]["hash"]))
+        if len(projections) == len(locators):
+            # Match Rust Collection::digest. Re-encode the typed structures in
+            # declaration order, not the arbitrary input JSON object order.
+            roster = [{k: p[k] for k in ("name", "status", "returned", "hash")} for p in providers]
+            collection = ["research-collection/v1", a["run"], doc["topic"], doc["requested"],
+                          doc["complete"], doc["abstracts"], doc["metadata_only"],
+                          doc["retrieved_utc_ms"], roster, projections]
+            require(digest(encode(collection)) == steps[4][3], "signed collection does not match evidence")
+            reconstructed = True
     return dict(source_run=a["run"], source_receipts=5, source_chain_verified=True,
                 provider_response_hashes=[item["hash"] for item in providers],
-                signed_collection_digest=steps[4][3], selected_projections_checked=linked,
-                redacted_locator_count=len(locators), full_collection_reconstructed=False,
+                signed_collection_digest=steps[4][3], selected_projections_checked=len(projections),
+                redacted_locator_count=len(locators), full_collection_reconstructed=reconstructed,
                 raw_provider_responses_checked=False, answer_accuracy_checked=False)
 
 

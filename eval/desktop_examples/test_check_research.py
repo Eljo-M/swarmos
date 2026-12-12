@@ -102,6 +102,22 @@ def fixture(root, mode=None):
                  findings=[dict(title="Observation", text="Only a fixture.", citations=[1, 3])],
                  cautions=["Indexed excerpts only."])
     ids = [1, 3]
+    if mode in ("all", "false_collection"):
+        brief["sources"] = rows
+        ids = [1, 2, 3]
+        full_rows = []
+        for row, loc in zip(rows, locators):
+            full_rows.append({**{k:v for k,v in row.items() if k != "digest"},
+                              "locator":loc["locator"], "digest":row["digest"]})
+        digest = h(encode(["research-collection/v1", runs[0], query, 3, True, 3, 0,
+                           1735689600000, proof["providers"], full_rows]))
+        actions[-1] = (*actions[-1][:3], digest if mode == "all" else h(b"unrelated collection"))
+        src, ledger = chain(key, runs[0], plan,
+                            b"scholar-index-v1/abstract-only/public-https/no-follow/no-credentials/no-model",
+                            actions, None)
+        proof["anchor"] = src
+        (source/"locators.json").write_bytes(encode(proof))
+        (source/"receipts.jsonl").write_bytes(ledger)
     if mode == "unknown":
         brief["findings"][0]["citations"] = [2]
     if mode == "no_source":
@@ -168,6 +184,26 @@ def fixture(root, mode=None):
 
 
 class ResearchVerifier(unittest.TestCase):
+    def test_rebuild_complete_index_in_original_order(self):
+        with TemporaryDirectory() as tmp:
+            bundle, pin, source = fixture(tmp, "all")
+            self.assertTrue(checker.verify(bundle, pin, source)["full_collection_reconstructed"])
+            doc = json.loads((source/"locators.json").read_bytes())
+            doc["providers"][0] = dict(reversed(list(doc["providers"][0].items())))
+            (source/"locators.json").write_bytes(encode(doc))
+            self.assertTrue(checker.verify(bundle, pin, source)["full_collection_reconstructed"])
+            for key, change in (("time", lambda d: d.update(retrieved_utc_ms=1735689600001)),
+                                ("count", lambda d: d["providers"][0].update(returned=4))):
+                with self.subTest(key=key):
+                    copy = json.loads(encode(doc))
+                    change(copy)
+                    (source/"locators.json").write_bytes(encode(copy))
+                    with self.assertRaisesRegex(ValueError, "signed collection"):
+                        checker.verify(bundle, pin, source)
+        with TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "signed collection"):
+                checker.verify(*fixture(tmp, "false_collection"))
+
     def test_public_commitments_cannot_stand_in_for_the_full_export(self):
         here = Path(__file__).parent / "research23"
         root = here / "commitments"
