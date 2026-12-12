@@ -477,6 +477,13 @@ function assignmentRow(panel,plan,i,a){
  }
  button.onclick=pick
  const side=member(key,name,task,color,'Queued',pick)
+ if(panel.routes&&panel.routeNames?.Worker){
+  for(const cell of [title,side.children[1]]){
+   const note=make('span','Worker · '+panel.routeNames.Worker,'workerModel')
+   note.title='Selected worker model for this assignment'
+   cell.append(note)
+  }
+ }
  for(const b of [button,side]){
   b.setAttribute('aria-pressed','false')
   b.title='Follow this assignment and open its draft when available'
@@ -502,6 +509,42 @@ function updateAssignment(panel,key,value){
   }
  }
 }
+// The clock measures this request's wait in the desktop app, including
+// setup and approvals. It makes no claim about inference or completion.
+function trackTurn(panel,choice){
+ const started=performance.now(),id=panel.requestId,split=panel.routes
+ const route=name=>split?catalog.get(split[name])||null:choice
+ const names={}
+ for(const [key,value] of Object.entries({Planner:route('planner'),Worker:route('worker'),Reviewer:route('reviewer'),Solo:choice,Team:choice})){
+  if(value)names[key]=modelTitle(value)
+ }
+ panel.routeNames=names
+ const row=line('','turnLive'),label=make('span'),clock=make('time')
+ label.setAttribute('role','status');label.setAttribute('aria-atomic','true')
+ clock.setAttribute('aria-live','off');clock.title='Elapsed in this request, including setup and approvals.'
+ row.append(label,clock)
+ panel.status.after(row)
+ function tick(){
+  if(id!==panel.requestId||!row.isConnected||panel.generation!==stopGeneration){end();return}
+  if(document.hidden)return
+  const seconds=Math.floor((performance.now()-started)/1000)
+  clock.textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' elapsed'
+  clock.dateTime='PT'+seconds+'S'
+ }
+ const timer=setInterval(tick,1000)
+ function end(){clearInterval(timer);row.remove()}
+ const initial=panel.solo?'Solo':split?'Planner':'Team'
+ function stage(phase){
+  if(!row.isConnected)return
+  const items=Array.from(panel.participants?.values()||[])
+  const count=state=>items.filter(i=>i.state.textContent===state).length
+  const summary=phase==='Worker'&&items.length?
+   [count('Working')+' working',count('Queued')+' queued',count('Done')+count('Limited')+' returned'].join(' · '):''
+  label.textContent=[phase,names[phase],summary].filter(Boolean).join(' · ')
+ }
+ tick();stage(initial)
+ return {stage,end}
+}
 // Only report observed setup. A server route has no measured local slots,
 // CPU budget or model load, and does not establish the provider was contacted.
 function runtimeReady(panel,body,r){
@@ -523,6 +566,7 @@ function runtimeReady(panel,body,r){
   panel.runtimeInfo=d
  }
  panel.lastRuntime=index
+ panel.live?.stage(phase)
  panel.runtime=body
  const duration=r?(r.elapsed_ms<1000?r.elapsed_ms+' ms':(r.elapsed_ms/1000).toFixed(1)+' s')+' setup':''
  const slots=r&&!remote?r.slots+(r.slots===1?' slot':' slots'):''
@@ -535,6 +579,7 @@ function runtimeReady(panel,body,r){
 }
 $('stop').addEventListener('click',()=>{
  if(busy!=='Thinking'||!activeTurn)return
+ activeTurn.live?.end()
  retireTeam(true)
  text('hint','Stop requested')
  activeTurn.status.textContent='Stopping…'
@@ -554,6 +599,7 @@ const agentEvents=window.__TAURI__.event.listen('agent-progress',({payload})=>{
   return
  }
  if(state==='connecting'&&['Worker','Reviewer'].includes(role)&&activeTurn.routes){
+  activeTurn.live?.stage(role)
   if(activeTurn.runtimeInfo)activeTurn.runtimeInfo.firstChild.textContent=role+' · Preparing route…'
   const next=role==='Worker'?'workers':'reviewer'
   activeTurn.status.textContent='Connecting '+next+' to '+modelTitle({label:body})+'…'
@@ -592,6 +638,7 @@ const agentEvents=window.__TAURI__.event.listen('agent-progress',({payload})=>{
   if(m)member('Reviewer','Final review',modelTitle(m),'sky','Queued')
  }
  if(assignments.length){planDetails.open=true;activeTurn.work.append(planDetails)}
+ if(assignments.length)activeTurn.live?.stage('Worker')
  activeTurn.planned=true
  return
  }
@@ -606,6 +653,9 @@ const agentEvents=window.__TAURI__.event.listen('agent-progress',({payload})=>{
  activeTurn.work.append(detail)
  }
  if(item&&status)updateAssignment(activeTurn,role,status.textContent)
+ if(item)activeTurn.live?.stage('Worker')
+ else if(role==='Reviewer'&&activeTurn.routes)activeTurn.live?.stage('Reviewer')
+ else if(role==='Coordinator'&&activeTurn.planned&&!activeTurn.routes)activeTurn.live?.stage('Team')
  activeTurn.status.textContent=role==='Model'?'Connecting to '+body+'…':role==='Coordinator'&&!activeTurn.planned?'Choosing a team…':role.startsWith('agent')?'Working on assignments…':assignments.length?'Combining contributions…':'Writing a reply…'
  const complete=assignments.filter((_,i)=>['Done','Limited'].includes($('statusagent'+(i+1))?.textContent)).length
  text('hint',role==='Model'?'Connecting to model…':role.startsWith('agent')?complete+' of '+assignments.length+' assignments complete':activeTurn.status.textContent)
@@ -777,6 +827,7 @@ async function modelTurn(panel,prompt,mode,discussOnly=false){
    member('Coordinator','Coordinator','Plan · '+modelTitle(choice),'coordinator','Loading')
   }
   activeTurn=panel
+  panel.live=trackTurn(panel,choice)
   try{
    await agentEvents
    if(!live())throw Error('Stopped')
@@ -791,6 +842,7 @@ async function modelTurn(panel,prompt,mode,discussOnly=false){
    retireTeam(generation!==stopGeneration)
    offerRecovery(panel,prompt,generation!==stopGeneration,err)
   }finally{
+   panel.live?.end();panel.live=null
    if(panel.runtimeInfo){
     const count=panel.runtimeInfo.querySelectorAll('.runtimeStage').length
     panel.runtimeInfo.firstChild.textContent=count>1?'Runtime · '+count+' stages':panel.runtimeInfo.querySelector('b').textContent+' · Setup'

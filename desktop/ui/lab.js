@@ -500,6 +500,52 @@
   },requestId)
  }
 
+ const fixes={
+  missing:['html','Check that the target exists with this exact ID in the HTML when the step runs.'],
+  ambiguous:['html','Give the target a unique ID. More than one element matched.'],
+  unsupported:['html','Check that the target supports this operation. For text input, use an editable field.'],
+  hidden:['css','Check visibility and bounds at this viewport size.'],
+  assets:['html','Review the local references to style.css and app.js in index.html.'],
+  script:['js','Check app.js for an error during loading or interaction.'],
+  mismatch:['js','Check the calculation and output formatting against the exact expected value.'],
+  blocked:['html','Review scripts, file references and external requests against the offline restrictions.'],
+  timeout:['js','Check for long-running code or a step that never finishes.']
+ }
+ function failureHelp(card,result,source,failed){
+  const blocklist=block(card,'labFixes')
+  const groups=new Map()
+  for(const seat of failed){
+   const key=seat.code+'/'+seat.step
+   if(!groups.has(key))groups.set(key,{code:seat.code,step:seat.step,titles:[]})
+   groups.get(key).titles.push(seat.slot?'Mobile':'Desktop')
+  }
+  for(const {code:reason,step,titles} of groups.values()){
+   const [key,help]=fixes[reason]
+   const box=block(blocklist,'labRow labFix')
+   const desc=block(box,'')
+   const spec=step===null?null:source.steps[step]
+   const prefix=titles.length===2?'Both views':titles[0]
+   desc.append(make('b',prefix+' · '+failures[reason]+(spec?' · Step '+(step+1)+' · '+labels[spec.op]+' #'+spec.id:'')))
+   if(spec&&spec.op!=='click')desc.append(make('code',(spec.op==='fill'?'Input ':'Expected ')+JSON.stringify(spec.text)))
+   desc.append(make('p',help))
+   const inspect=button(box,'','Inspect '+files[key],()=>{
+    if(current!=='lab'||busy||waiting||reportData!==result)return
+    selectFile(key)
+    const field=code[key]
+    field.focus({preventScroll:true});field.scrollIntoView({block:'center'})
+    // Navigation only. A textual occurrence in source is not evidence of an element.
+    const index=spec?field.value.indexOf(spec.id):-1
+    if(index>=0){
+     field.setSelectionRange(index,index)
+     const before=field.value.slice(0,index)
+     const style=getComputedStyle(field),line=before.split('\n').length-1
+     field.scrollTop=Math.max(0,line*parseFloat(style.lineHeight)-field.clientHeight/3)
+    }
+   })
+   inspect.dataset.current='true'
+  }
+  blocklist.append(make('p','Change the source to retest. Model repair can only revise app.js. To change the goal or a check, choose Edit as new for a separate run.'))
+ }
  function showReport(result,source){
   const card=block(report,'labCard')
   const failed=result.seats.filter(s=>s.code!=='pass')
@@ -532,11 +578,11 @@
     if(result!==reportData||waiting||busy)return
     if(!local(selected)){choose.click();return}
     propose()
-   },'primary')
+   },failed.some(s=>fixes[s.code][0]!=='js')?'':'primary')
    repair.dataset.current='true'
   }
-  put(card,make('p',result.passed?'These checks cover the listed interactions only. Save creates a new folder after Windows approval.':
-    'Last tested version · The same goal and checks apply to repairs.'))
+  if(result.passed)put(card,make('p','These checks cover the listed interactions only. Save creates a new folder after Windows approval.'))
+  else failureHelp(card,result,source,failed)
   const pair=block(card,'labPair')
   for(const [i,seat] of result.seats.entries()){
    const title=i?'Mobile':'Desktop',pane=block(pair,'labSeat')

@@ -72,6 +72,12 @@ body[data-view=lab] .bar{padding-block:16px}
 #labStatus{font-size:13px;flex:1 1 160px;overflow-wrap:anywhere}
 .labGood{color:var(--accent)}
 .labIssue{color:var(--warn)}
+.labFixes{display:grid;gap:6px;min-width:0;font-size:13px;overflow-wrap:anywhere}
+.labFix{padding:10px 12px;border-left:2px solid var(--warn);background:var(--base);border-radius:6px}
+.labFix>div{flex:1 1 250px;min-width:0}
+.labFix code{display:block;font:12px/1.5 Consolas,monospace;user-select:text}
+.labFix b{font-weight:550}
+#lab .labFixes p{margin:2px 0 0}
 .labPair{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(245px,1fr);gap:16px}
 .labSeat{display:grid;align-content:start;min-width:0;gap:8px}
 #lab .labFrame,#lab .labNoFrame{width:100%;height:clamp(150px,29vh,340px);padding:0;background:var(--base);border:1px solid var(--edge);border-radius:8px;display:grid;place-items:center;overflow:hidden}

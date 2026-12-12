@@ -9,11 +9,9 @@
 .waInspector b{font-size:13px;color:var(--agent);font-weight:600}
 .waEvents{font-variant-numeric:tabular-nums}
 .waInspector:not(.waDone) .waEvents{flex-basis:100%}
-.waTrack{flex:0 0 100%;height:5px;position:relative;background:var(--edge);border-radius:5px;margin:6px 0}
-.waTrack::before{content:'';position:absolute;top:-2px;left:0;width:9px;height:9px;border-radius:50%;background:var(--agent);transition:left .23s ease-out}
-.waTrack[data-stage=pending]::before{display:none}
-.waTrack[data-stage=working]::before{left:calc(50% - 4.5px)}
-.waTrack:is([data-stage=verified],[data-stage=blocked],[data-stage=failed])::before{left:calc(100% - 9px)}
+.waTrack{margin-left:auto;font-weight:600;color:var(--fg)}
+.waTrack::before{content:'';display:inline-block;vertical-align:1px;margin-right:7px;width:7px;height:7px;border-radius:50%;background:var(--agent);transition:background-color .23s ease-out}
+.waTrack:is([data-stage=pending],[data-stage=waiting])::before{background:var(--dim)}
 .waTrack:is([data-stage=failed],[data-stage=blocked])::before{background:var(--warn)}
 .waDone{margin-top:7px}
 .waDone:not(.waExternal) .waEvents{display:none}
@@ -51,4 +49,4 @@
  #workDelivery:not([hidden])+#workBar #workStatus{max-height:48px;overflow-y:auto}
 }
 @media(prefers-reduced-motion:reduce){.waTrack::before{transition:none}}
-@media(max-height:660px){.waInspector{gap:4px 8px;margin-top:7px}.waTrack{margin:2px 0}}
+@media(max-height:660px){.waInspector{gap:4px 8px;margin-top:7px}}

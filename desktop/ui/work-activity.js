@@ -17,6 +17,7 @@
   info.setAttribute('role','region')
   info.setAttribute('aria-label','Follow selected task')
   timeline.setAttribute('role','status')
+  track.setAttribute('aria-hidden','true')
   info.append(title,scope,track,timeline)
   $('workFollowing')?.remove()
   $('artifactText').before(info)
@@ -37,7 +38,10 @@
    }
    return row
   })
-  const caption=row=>row.tool+' · '+dependency(row.job,plan.jobs)
+  const caption=row=>{
+   const name=['report','mail','page','checklist'].includes(row.job.tool)&&typeof plan.model_label==='string'&&plan.model_label
+   return row.tool+' · '+dependency(row.job,plan.jobs)+(name?' · '+modelTitle({label:name}):'')
+  }
   function draw(){
    if(!info.isConnected)return
    const row=rows[selected],last=row.events.at(-1)
@@ -47,6 +51,7 @@
    const stage=last?.stage
    track.hidden=closed
    track.dataset.stage=stage||'pending'
+   track.textContent=closed?'':stage==='working'?'Working':labels[stage]||'Pending'
    timeline.textContent=closed?row.result:!last?'Waiting for the first update.':'Observed · '+trail(row.events)
    info.classList.toggle('waDone',closed)
    info.classList.toggle('waExternal',row.job.tool==='mcp')
