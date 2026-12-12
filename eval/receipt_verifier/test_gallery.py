@@ -157,6 +157,35 @@ class GalleryTests(unittest.TestCase):
             with self.assertRaisesRegex(Rejected, "JPEG"):
                 self.check()
 
+    def test_every_interrupted_stream_and_repinned_prefix(self):
+        self.sign()
+        rows = self.stream.splitlines()
+        for cut in range(len(rows)):
+            with self.subTest(cut=cut):
+                with self.assertRaisesRegex(Rejected, "incomplete receipt stream"):
+                    verify(BytesIO(b"\n".join(rows[:cut])), **self.options)
+                if cut:
+                    last = bytes.fromhex(json.loads(rows[cut-1])["body"])
+                    # Even a matching terminal anchor cannot turn a prefix into success.
+                    partial = self.options | dict(count=cut, final_hash=digest(last))
+                    with self.assertRaisesRegex(Rejected, "gallery receipt count"):
+                        verify(BytesIO(b"\n".join(rows[:cut])), **partial)
+
+    def test_stop_or_retry_cannot_masquerade_as_first_attempt_success(self):
+        for index in range(15, 22):
+            with self.subTest(write=index):
+                # These are adversarial events against the success-only profile.
+                # Keep a valid signature, root, record count and terminal digest.
+                for name, status in (("gallery.stop", "blocked"), ("gallery.retry", "failed")):
+                    def replace(events):
+                        events[index][:2] = [name, status]
+                    self.sign(replace)
+                    with self.assertRaises(Rejected):
+                        self.check()
+                self.sign(lambda events: events.insert(index, events[index].copy()))
+                with self.assertRaisesRegex(Rejected, "gallery receipt count"):
+                    self.check()
+
     def test_cli_consume_only_after_file_readback(self):
         self.sign()
         folder = self.root
@@ -166,12 +195,17 @@ class GalleryTests(unittest.TestCase):
         args = [str(folder / "receipts.jsonl"), "--anchor", str(folder / "anchor.json"),
                 "--nonce", self.anchor["nonce"], "--plan-sha256", self.options["plan_sha256"],
                 "--gallery", str(folder), "--consume-in", str(db)]
-        image = folder / "07.jpg"
-        original = image.read_bytes()
         with redirect_stderr(StringIO()), redirect_stdout(StringIO()):
-            image.write_bytes(original[:-1])
-            self.assertEqual(main(args), 1)
-            self.assertFalse(db.exists())
-            image.write_bytes(original)
+            for image in sorted(folder.glob("*.jpg")):
+                original = image.read_bytes()
+                with self.subTest(name=image.name):
+                    image.rename(image.with_suffix(".part"))
+                    self.assertEqual(main(args), 1)
+                    self.assertFalse(db.exists())
+                    for cut in (0, 1, len(original)//2, len(original)-1):
+                        image.write_bytes(original[:cut])
+                        self.assertEqual(main(args), 1)
+                        self.assertFalse(db.exists())
+                    image.with_suffix(".part").replace(image)
             self.assertEqual(main(args), 0)
             self.assertEqual(main(args), 1)
