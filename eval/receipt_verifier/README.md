@@ -16,6 +16,10 @@ The checker matches file bytes and frame dimensions without decoding pixels. It 
 
 ## Two-server mutation check
 
+Build an interactive browser exercise with `python -B eval/receipt_verifier/export_relay.py eval/desktop_examples/mcp21 relay-preview`. The destination must be new. Open `relay-preview/index.html` in a browser with Web Crypto Ed25519 support. Swapping replies preserves the signature bytes and both totals. The ordered assignments fail. Flipping one signature bit independently exercises the signature check.
+
+The exporter checks the exact pinned recording and runs the offline verifier before writing files. The browser recomputes receipt signatures, chain links, response digests and sums with the bundled key. This is a teaching example for that recording. Independent trust and full policy checks belong in the verifier. To embed it, use the section from `relay/relay.html`, the exported stylesheet and both deferred scripts in capture.js then relay.js order.
+
 Run `python -B eval/receipt_verifier/mcp21.py eval/desktop_examples/mcp21` from a checkout containing the synthetic desktop capture. The capture can also be supplied as a separate directory from revision `fc53a08972467a67a90514a0f626d980308f04cc`. No servers, credentials or model are required.
 
 The checker verifies the ten signed observations before testing every signature bit independently. It swaps differing fields between same-named tools, crosses task slots, changes each exported byte and substitutes response fields. These comparisons exercise the recorded commitments offline. The result reports server timing separately. The client signatures establish the order of recorded preparations and responses. The unsigned handler intervals provide evidence of overlap on the test host.
