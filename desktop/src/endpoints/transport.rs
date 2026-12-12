@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 use super::*;
+use crate::model_http::{transfer, Limits};
 use reqwest::{
-    blocking::{Client, Request},
     header::{HeaderValue, AUTHORIZATION},
-    redirect,
+    redirect, Client, Request,
 };
-use std::{io::Read, sync::mpsc, thread};
 
 const HTTP: &str =
     "The local model server did not return a usable response. Check its port and API.";
@@ -32,6 +31,16 @@ fn build(ep: Endpoint, key: &str, method: Resource<'_>) -> Result<(Client, Reque
         (Kind::LmStudio, Resource::Catalog) => ("/api/v1/models", None),
         (Kind::LlamaCpp, Resource::Props) => ("/props", None),
         (_, Resource::Catalog) => ("/v1/models", None),
+        // Studio's CLI can enable host tools by default, even on loopback.
+        // Only this transport sets the flag, after validating the caller's
+        // text-only request. A separately configured host can override it.
+        (Kind::Unsloth, Resource::Chat(mut v)) => {
+            let obj = v.as_object_mut().ok_or(BLOCKED)?;
+            if obj.insert("enable_tools".to_owned(), Value::Bool(false)).is_some() {
+                return Err(BLOCKED.into());
+            }
+            ("/v1/chat/completions", Some(v))
+        }
         (_, Resource::Chat(v)) => ("/v1/chat/completions", Some(v)),
         _ => return Err(BLOCKED.into()),
     };
@@ -39,6 +48,7 @@ fn build(ep: Endpoint, key: &str, method: Resource<'_>) -> Result<(Client, Reque
     let url = format!("http://127.0.0.1:{}{}", ep.port, path);
     let client = Client::builder()
         .http1_only()
+        .pool_max_idle_per_host(0)
         .no_proxy()
         .redirect(redirect::Policy::none())
         .retry(reqwest::retry::never())
@@ -71,28 +81,6 @@ fn build(ep: Endpoint, key: &str, method: Resource<'_>) -> Result<(Client, Reque
         if inference { LIMIT_REPLY } else { LIMIT_META },
     ))
 }
-fn decode(r: reqwest::blocking::Response, max: usize) -> Result<Value> {
-    match r.status().as_u16() {
-        200 => {}
-        401 | 403 => return Err(AUTH.into()),
-        _ => return Err(HTTP.into()),
-    }
-    if r.content_length().is_some_and(|n| n > max as u64) {
-        return Err(HTTP.into());
-    }
-    let mut data = Zeroizing::new(Vec::new());
-    r.take(max as u64 + 1)
-        .read_to_end(&mut data)
-        .map_err(|_| HTTP)?;
-    if data.len() > max {
-        return Err(HTTP.into());
-    }
-    let value: Value = serde_json::from_slice(&data).map_err(|_| HTTP)?;
-    if !value.is_object() || !value["error"].is_null() || !value["errors"].is_null() {
-        return Err(HTTP.into());
-    }
-    Ok(value)
-}
 pub(super) fn request(
     ep: Endpoint,
     key: &str,
@@ -102,34 +90,28 @@ pub(super) fn request(
     running(stop)?;
     let (client, req, limit) = build(ep, key, resource)?;
     running(stop)?;
-    let (tx, rx) = mpsc::channel();
-    let cancelled = Arc::new(AtomicBool::new(false));
-    let flag = cancelled.clone();
-    thread::Builder::new()
-        .spawn(move || {
-            if !flag.load(Ordering::SeqCst) {
-                let result = client
-                    .execute(req)
-                    .map_err(|_| HTTP.into())
-                    .and_then(|r| decode(r, limit));
-                let _ = tx.send(result);
-            }
-        })
-        .map_err(|_| HTTP)?;
-    loop {
-        if stop.load(Ordering::SeqCst) {
-            cancelled.store(true, Ordering::SeqCst);
-            return Err(STOPPED.into());
-        }
-        match rx.recv_timeout(Duration::from_millis(60)) {
-            Ok(v) => {
-                running(stop)?;
-                return v;
-            }
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(_) => return Err(HTTP.into()),
-        }
+    let reply = transfer(
+        client,
+        req,
+        Limits {
+            bytes: limit,
+            failed: HTTP,
+            oversize: HTTP,
+            stopped: STOPPED,
+        },
+        stop,
+    )?;
+    match reply.status {
+        200 => {}
+        401 | 403 => return Err(AUTH.into()),
+        _ => return Err(HTTP.into()),
     }
+    let value: Value = serde_json::from_slice(&reply.data).map_err(|_| HTTP)?;
+    if !value.is_object() || !value["error"].is_null() || !value["errors"].is_null() {
+        return Err(HTTP.into());
+    }
+    running(stop)?;
+    Ok(value)
 }
 fn only(v: &Value, allowed: &[&str]) -> bool {
     v.as_object()

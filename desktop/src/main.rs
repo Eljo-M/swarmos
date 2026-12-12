@@ -17,6 +17,7 @@ mod launch;
 mod library;
 mod local_search;
 mod mcp;
+mod model_http;
 mod online;
 mod parallel_read;
 mod permissions;
@@ -31,6 +32,7 @@ mod seats;
 mod source_tool;
 mod sources;
 mod studio;
+mod training;
 #[cfg(test)]
 mod tests;
 mod web_reader;
@@ -61,6 +63,8 @@ struct Task {
     handoffs: queue::handoff::Journal,
     connections: mcp::Catalog,
     access: windows::access::State,
+    launch_batch: Option<launch::batch::Plan>,
+    training: training::State,
     local_search: local_search::State,
     research: research::Cache,
     research_pending: Option<research_export::Pending>,
@@ -81,8 +85,33 @@ struct Session {
     picks: gallery::Picks,
 }
 impl Task {
+    fn clear_conversation(&mut self) {
+        self.handoffs = Default::default();
+        self.code = Default::default();
+        // Keep saved files on disk. A new conversation must not re-open
+        // an earlier Work result for critique, inspection or training.
+        self.desk = Default::default();
+        self.chat.exports
+            .retain(|k, _| !k.starts_with("work-") && !k.starts_with("training-"));
+        self.office_pending = None;
+        self.notepad_pending = None;
+        self.access = Default::default();
+        self.launch_batch = None;
+        self.training = Default::default();
+        self.local_search = Default::default();
+        self.research = Default::default();
+        self.research_pending = None;
+        self.source_revisions.clear();
+        self.gallery_links.clear();
+        self.gallery_replays.clear();
+        self.chat.turns.clear();
+        self.chat.analysis = None;
+    }
+
     fn revoke_previews(&mut self) {
         self.access = Default::default();
+        self.launch_batch = None;
+        self.training.cancel();
         self.research_pending = None;
         self.office_pending = None;
         self.notepad_pending = None;
@@ -299,6 +328,7 @@ async fn reveal(app: tauri::AppHandle, state: State<'_, Session>, kind: String) 
                 || key.starts_with("browser-")
                 || key.starts_with("research-")
                 || key.starts_with("code-")
+                || key.starts_with("training-")
                 || key.starts_with("work-") =>
             {
                 t.chat
@@ -487,21 +517,7 @@ async fn converse(
 #[tauri::command]
 async fn new_thread(state: State<'_, Session>) -> Result<()> {
     work(state, move |t, _| {
-        t.handoffs = Default::default();
-        t.code = Default::default();
-        t.desk.pending = None;
-        t.desk.source = None;
-        t.office_pending = None;
-        t.notepad_pending = None;
-        t.access = Default::default();
-        t.local_search = Default::default();
-        t.research = Default::default();
-        t.research_pending = None;
-        t.source_revisions.clear();
-        t.gallery_links.clear();
-        t.gallery_replays.clear();
-        t.chat.turns.clear();
-        t.chat.analysis = None;
+        t.clear_conversation();
         Ok(())
     })
     .await
@@ -907,6 +923,8 @@ fn main() {
             compute::compute_set,
             launch::launch_list,
             launch::launch_app,
+            launch::batch::launch_batch_preview,
+            launch::batch::launch_batch_run,
             local_search::local_find,
             local_search::local_reveal,
             research::research_collect,
@@ -962,6 +980,11 @@ fn main() {
             endpoints::endpoint_disconnect,
             converse,
             roles::review::work_critique,
+            training::training_candidates,
+            training::training_preview,
+            training::training_export,
+            training::training_cancel,
+            training::training_verify,
             queue::queue_plan,
             queue::handoff::queue_revision,
             queue::handoff::queue_accept,

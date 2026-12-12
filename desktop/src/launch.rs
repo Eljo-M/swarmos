@@ -43,6 +43,7 @@ use windows_api::{
         },
     },
 };
+pub mod batch;
 const MISSING: &str = "The app is unavailable or has changed. Refresh installed apps.";
 const FAILED: &str =
     "Windows did not confirm the launch request. Check the desktop before retrying.";
@@ -448,7 +449,13 @@ fn image_digest(file: &mut fs::File, stop: &AtomicBool, start: Instant) -> Resul
     }
     Ok(hex::encode(digest.finalize()))
 }
-fn activate(t: &Target, pin: &str, stop: &AtomicBool, start: Instant) -> Result<u32> {
+fn activate(
+    t: &Target,
+    pin: &str,
+    stop: &AtomicBool,
+    start: Instant,
+    attempted: &AtomicBool,
+) -> Result<u32> {
     standard_user()?;
     permitted(stop, start)?;
     if registered(&catalog(stop)?, &t.entry.id)? != *t {
@@ -467,6 +474,7 @@ fn activate(t: &Target, pin: &str, stop: &AtomicBool, start: Instant) -> Result<
             .map_err(|_| FAILED)?;
             let name = HSTRING::from(aumid);
             permitted(stop, start)?;
+            attempted.store(true, Ordering::SeqCst);
             unsafe { manager.ActivateApplication(&name, PCWSTR::null(), AO_NONE) }
                 .map_err(|_| FAILED)?
         }
@@ -506,6 +514,7 @@ fn activate(t: &Target, pin: &str, stop: &AtomicBool, start: Instant) -> Result<
                 cmd.env_remove(name);
             }
             permitted(stop, start)?;
+            attempted.store(true, Ordering::SeqCst);
             cmd.spawn().map_err(|_| FAILED)?.id()
         }
     };
@@ -589,7 +598,7 @@ fn run(app: &tauri::AppHandle, stop: &AtomicBool, id: String) -> Result<Outcome>
         "prepared",
         "none",
     )?;
-    let result = apartment(|| activate(&target, &pin, stop, start));
+    let result = apartment(|| activate(&target, &pin, stop, start, &AtomicBool::new(false)));
     let anchor=seal(&folder,chain,&id,&bind,&result).map_err(|err|{
         if result.is_ok(){
             "Windows accepted the launch request, but the receipt could not be verified. Check the app before retrying.".to_string()
@@ -608,7 +617,8 @@ fn run(app: &tauri::AppHandle, stop: &AtomicBool, id: String) -> Result<Outcome>
 
 #[tauri::command]
 pub async fn launch_list(state: State<'_, Session>) -> Result<Vec<Entry>> {
-    work(state, |_, stop| {
+    work(state, |t, stop| {
+        t.launch_batch = None;
         standard_user()?;
         let entries = apartment(|| catalog(stop))?;
         Ok(entries.into_iter().map(|target| target.entry).collect())
@@ -622,6 +632,7 @@ pub async fn launch_app(
     id: String,
 ) -> Result<Outcome> {
     work(state, move |t, stop| {
+        t.launch_batch = None;
         let result=run(&app,stop,id)?;
         if result.status=="accepted" && !stop.load(Ordering::SeqCst){
             t.handoffs.launch(&result.name,&result.anchor);

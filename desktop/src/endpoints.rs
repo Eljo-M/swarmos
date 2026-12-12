@@ -110,7 +110,7 @@ impl Endpoint {
     }
     fn detail(self, key: bool, model: Option<&str>, purpose: &str, calls: usize) -> String {
         let action = if let Some(id) = model {
-            format!("Check the server catalog and use this model once for the current action?\n\nModel ID   {id}\n{purpose}\nAt most {calls} text request(s). This can load or switch a model. No prior chat, images or tool access.")
+            format!("Check the server catalog and use this model once for the current action?\n\nModel ID   {id}\n{purpose}\nAt most {calls} text request(s). This can load or switch a model. SwarmOS sends no prior chat, images or tool definitions.")
         } else {
             "List model metadata? SwarmOS sends no prompt, file or inference request. A successful listing replaces this connection for this session only.".into()
         };
@@ -133,7 +133,12 @@ impl Endpoint {
         } else {
             "No API key is attached."
         };
-        format!("{}  ·  http://127.0.0.1:{}\n{paths}\n\n{action}\n\n{credential} The local listener can change, forward data elsewhere or incur charges. SwarmOS cannot verify its identity or enforce its price. Approve only a server you trust.",self.name(),self.port)
+        let tools = if self.kind == Kind::Unsloth {
+            "\n\nStart Unsloth with --disable-tools. SwarmOS requests tools off during inference. Server settings can override that request and allow web access or code execution."
+        } else {
+            ""
+        };
+        format!("{}  ·  http://127.0.0.1:{}\n{paths}\n\n{action}{tools}\n\n{credential} The local listener can change, forward data elsewhere or incur charges. SwarmOS cannot verify its identity or enforce its price. Approve only a server you trust.",self.name(),self.port)
     }
 }
 

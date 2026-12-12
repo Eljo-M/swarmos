@@ -219,6 +219,60 @@ fn parse(
     Ok((p.jobs, suggestions))
 }
 
+/// Serialize a reviewed projection to the actual sampler's wire shape.
+/// Round-trip through the same parser used on a live model response.
+pub(crate) fn training_target(jobs: &[Lane], editorial: bool) -> Result<String> {
+    let mut tools = vec!["page", "report", "checklist", "mail"];
+    if !editorial {
+        tools.extend(["inspect", "edit", "table"]);
+    }
+    if !(2..=6).contains(&jobs.len())
+        || jobs.iter().any(|j| {
+            !ROLES.contains(&j.role.as_str())
+                || !tools.contains(&j.tool.as_str())
+                || !one_line(&j.task, if editorial { 74 } else { 150 })
+                || j.after.is_some_and(|i| i > 4)
+        })
+    {
+        return Err("Unsupported planner target.".into());
+    }
+    let shape = if editorial {
+        editorial_schema(jobs.len(), jobs.len(), &tools)
+    } else {
+        constrained_schema(jobs.len(), jobs.len(), &tools)
+    };
+    let rows:Vec<_> = jobs.iter().map(|j| if editorial {
+        json!({"tool":j.tool,"role":j.role,"headline":j.task,"uses":j.after.map_or(0,|i|i+1)})
+    } else {json!(j)}).collect();
+    let required = shape["properties"]["jobs"]["items"]["required"]
+        .as_array()
+        .ok_or("Unsupported target schema.")?;
+    if rows.iter().any(|row| {
+        required
+            .iter()
+            .any(|k| !k.as_str().is_some_and(|k| row.get(k).is_some()))
+    }) {
+        return Err("The planner schema changed.".into());
+    }
+    let raw = json!({"jobs":rows}).to_string();
+    let response = if editorial {
+        editorial_jobs(&raw)?
+    } else {
+        raw.clone()
+    };
+    let (parsed, _) = parse(
+        &response,
+        jobs.len(),
+        jobs.len(),
+        &tools,
+        &mcp::Offers::default(),
+    )?;
+    if parsed != jobs {
+        return Err("Planner target changed during validation.".into());
+    }
+    Ok(raw)
+}
+
 fn planning_rules(requested: &str, availability: &str, offers: &mcp::Offers) -> Result<String> {
     if !offers.is_empty() {
         return Ok(format!(

@@ -8,6 +8,95 @@ use std::{
     thread,
 };
 static SERIAL: Mutex<()> = Mutex::new(());
+
+#[test]
+fn stop_drops_stalled_transfers_and_never_publishes_a_late_reply() {
+    // A loopback peer has received a real HTTP request. Stall before headers
+    // or halfway through the body. Only the operator's Stop can let the
+    // test advance. A new request must never pick up the old result.
+    use std::sync::mpsc;
+    let _lock = single();
+    for partial in [false, true] {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let ep = Endpoint::new("openai", listener.local_addr().unwrap().port()).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let (entered, ready) = mpsc::sync_channel(1);
+        let (finished, received) = mpsc::sync_channel(1);
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&stop);
+        let consumer = thread::spawn(move || {
+            let answer = transport::request(ep, "", transport::Resource::Catalog, &flag);
+            finished.send(answer).unwrap()
+        });
+        let server = thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(8);
+            let mut socket = loop {
+                if let Ok((s, _)) = listener.accept() {
+                    break s;
+                }
+                assert!(Instant::now() < deadline, "missing client");
+                thread::sleep(Duration::from_millis(3));
+            };
+            socket.set_nonblocking(false).unwrap();
+            socket
+                .set_read_timeout(Some(Duration::from_secs(6)))
+                .unwrap();
+            socket
+                .set_write_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            let mut input = BufReader::new(&socket);
+            let mut head = String::new();
+            while !head.ends_with("\r\n\r\n") {
+                assert!(head.len() < 4096 && input.read_line(&mut head).unwrap() > 0);
+            }
+            assert!(head.starts_with("GET /v1/models HTTP/1.1\r\n"));
+            drop(input);
+            if partial {
+                socket
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 55\r\n\r\n{\"data\":")
+                    .unwrap();
+            }
+            entered.send(()).unwrap();
+            // A successful abort closes the client half without requiring
+            // this slow provider to finish writing the response.
+            let mut buf = [0; 1];
+            match socket.read(&mut buf) {
+                Ok(0) => (),
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted
+                    ) =>
+                {
+                    ()
+                }
+                other => panic!("client kept a canceled operation open: {other:?}"),
+            }
+            let _ = socket.write_all(b"{\"data\":[{\"id\":\"late\"}]}");
+        });
+        ready.recv_timeout(Duration::from_secs(10)).unwrap();
+        stop.store(true, Ordering::SeqCst);
+        assert_eq!(
+            received
+                .recv_timeout(Duration::from_secs(3))
+                .unwrap()
+                .unwrap_err(),
+            STOPPED
+        );
+        consumer.join().unwrap();
+        server.join().unwrap();
+        assert!(received.try_recv().is_err());
+        stop.store(false, Ordering::SeqCst);
+        let expected = json!({"data":[{"id":"next"}]});
+        let (new_ep, peer) = listen("openai", vec![ok(expected.clone())]);
+        assert_eq!(
+            transport::request(new_ep, token("openai"), transport::Resource::Catalog, &stop)
+                .unwrap(),
+            expected
+        );
+        assert_eq!(peer.join().unwrap().len(), 1);
+    }
+}
 const SECRET: &str = "sk-unsloth-synthetic-token-123";
 const LOCAL: &str = "local_fixture_token_002";
 const LABEL: &str = "example/model-v1";
@@ -188,7 +277,18 @@ fn five_real_loopback_protocols_have_separate_probe_and_bounded_chat() {
             requests.iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>(),
             expected
         );
-        assert_eq!(requests.last().unwrap().1, input(ollama));
+        let mut body = input(ollama);
+        if kind == "unsloth" {
+            body["enable_tools"] = json!(false);
+            for selected in [None, Some(LABEL)] {
+                let notice = ep.detail(true, selected, "Synthetic review", 1);
+                assert!(notice.contains("--disable-tools") && notice.contains("override"));
+                assert!(!notice.contains(SECRET));
+            }
+        }
+        let sent = &requests.last().unwrap().1;
+        assert_eq!(sent, &body);
+        assert!(sent.get("tools").is_none() && sent.get("tool_choice").is_none());
         if ollama {
             assert_eq!(requests[4].1, json!({"model":LABEL,"verbose":false}))
         }
@@ -306,6 +406,10 @@ fn refuse_added_history_images_tools_duplicates_and_reused_or_cancelled_permissi
     let mut requests = Vec::new();
     for k in [
         "tools",
+        "enable_tools",
+        "tool_choice",
+        "functions",
+        "function_call",
         "previous_response_id",
         "file",
         "system",
@@ -440,6 +544,9 @@ fn split_role_bindings_send_each_text_only_to_its_reserved_local_fixture() {
         assert!(chat::call(&connection, body.clone(), &go()).is_err());
         let log = recv.join().unwrap();
         let sent = &log.last().unwrap().1;
+        if locate(model).unwrap().ep.kind == Kind::Unsloth {
+            body["enable_tools"] = json!(false);
+        }
         assert_eq!(sent, &body);
         assert_eq!(sent["model"], model.label);
     }

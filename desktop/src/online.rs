@@ -7,10 +7,7 @@ use crate::{
     library::Model,
     proof::{dpapi, hash, Result},
 };
-use reqwest::{
-    blocking::{Client, Request},
-    header::HeaderValue,
-};
+use reqwest::{header::HeaderValue, Client, Request};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -20,9 +17,8 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
-        mpsc, Arc, Mutex, MutexGuard, Weak,
+        Arc, Mutex, MutexGuard, Weak,
     },
-    thread,
     time::Duration,
 };
 use zeroize::Zeroizing;
@@ -464,7 +460,7 @@ impl PendingKey {
             let client = client()?;
             let req = request(&client, provider, key, None)?;
             running(stop)?;
-            send(&client, req, CATALOG_LIMIT, key)
+            send(client, req, CATALOG_LIMIT, key, stop)
         })
     }
 }
@@ -597,6 +593,7 @@ fn one_turn(provider: &str, id: &str, input: &Value) -> Result<Value> {
 fn client() -> Result<Client> {
     Client::builder()
         .https_only(true)
+        .pool_max_idle_per_host(0)
         .tls_backend_native()
         .tls_version_min(reqwest::tls::Version::TLS_1_2)
         .no_proxy()
@@ -680,7 +677,7 @@ fn decode(status: u16, reader: impl Read, limit: usize, key: &str) -> Result<Val
         }
         _ => return Err(NETWORK.into()),
     }
-    let mut raw = Vec::new();
+    let mut raw = Zeroizing::new(Vec::new());
     reader
         .take(limit as u64 + 1)
         .read_to_end(&mut raw)
@@ -694,12 +691,21 @@ fn decode(status: u16, reader: impl Read, limit: usize, key: &str) -> Result<Val
     }
     Ok(data)
 }
-fn send(client: &Client, req: Request, limit: usize, key: &str) -> Result<Value> {
-    let response = client.execute(req).map_err(|_| NETWORK)?;
-    if response.content_length().is_some_and(|n| n > limit as u64) {
-        return Err(NO_TEXT.into());
-    }
-    decode(response.status().as_u16(), response, limit, key)
+fn send(client: Client, req: Request, limit: usize, key: &str, stop: &AtomicBool) -> Result<Value> {
+    let reply = crate::model_http::transfer(
+        client,
+        req,
+        crate::model_http::Limits {
+            bytes: limit,
+            failed: NETWORK,
+            oversize: NO_TEXT,
+            stopped: "Canceled. The provider may still finish and charge for a sent request.",
+        },
+        stop,
+    )?;
+    let data = decode(reply.status, reply.data.as_slice(), limit, key)?;
+    running(stop)?;
+    Ok(data)
 }
 fn catalog(provider: &str, data: &Value) -> Result<Vec<String>> {
     if !data["error"].is_null() || !data["errors"].is_null() {
@@ -803,45 +809,15 @@ pub fn call(route: &Route, input: Value, stop: &AtomicBool) -> Result<String> {
         return Err("Canceled.".into());
     }
     let key = route.credential()?;
-    let provider = route.provider.clone();
-    let id = route.id.clone();
-    let (tx, rx) = mpsc::channel();
-    let canceled = Arc::new(AtomicBool::new(false));
-    let abort = canceled.clone();
-    thread::Builder::new()
-        .spawn(move || {
-            let run = || {
-                let client = client()?;
-                let req = request(&client, &provider, &key, Some((&id, &input)))?;
-                active(&provider, &key)?;
-                if abort.load(Ordering::SeqCst) {
-                    return Err("Canceled.".into());
-                }
-                let data = send(&client, req, LIMIT, &key)?;
-                answer(&provider, &data)
-            };
-            let _ = tx.send(run());
-        })
-        .map_err(|_| NETWORK)?;
-    loop {
-        if stop.load(Ordering::SeqCst) {
-            canceled.store(true, Ordering::SeqCst);
-            return Err(
-                "Canceled. The provider may still finish and charge for a sent request.".into(),
-            );
-        }
-        match rx.recv_timeout(Duration::from_millis(75)) {
-            Ok(result) => {
-                if stop.load(Ordering::SeqCst) {
-                    return Err("Canceled. The provider may still charge for the request.".into());
-                }
-                route.credential()?;
-                return result;
-            }
-            Err(mpsc::RecvTimeoutError::Timeout) => (),
-            Err(_) => return Err(NETWORK.into()),
-        }
-    }
+    let provider = &route.provider;
+    let client = client()?;
+    let req = request(&client, provider, &key, Some((&route.id, &input)))?;
+    active(provider, &key)?;
+    let data = send(client, req, LIMIT, &key, stop)?;
+    route.credential()?;
+    let result = answer(provider, &data)?;
+    running(stop)?;
+    Ok(result)
 }
 
 #[cfg(test)]

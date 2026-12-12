@@ -20,6 +20,7 @@ pub use execute::run;
 pub(crate) fn read_output(path: &Path, max: usize) -> Result<Vec<u8>> {
     execute::read(path, max)
 }
+pub(crate) use planning::training_target;
 pub use planning::{propose, Proposal};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
