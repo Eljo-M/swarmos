@@ -97,6 +97,125 @@ def validate_samples(data, path, repetitions, *, summary=None):
                 f"{summary} disagrees with the median of {path}")
 
 
+def exact_measurement(data, path, expected):
+    # Feedback levels and serial overhead may be negative.
+    value = field(data, path)
+    require(type(value) in (int, float) and math.isfinite(value)
+            and math.isclose(value, expected, rel_tol=1e-10, abs_tol=1e-12),
+            f"Inconsistent measurement {path}")
+
+
+def numeric_series(data, path, length, *, ordered=False):
+    values = field(data, path)
+    require(isinstance(values, list) and len(values) == length
+            and all(type(x) in (int, float) and math.isfinite(x) and x >= 0 for x in values),
+            f"Invalid samples in {path}")
+    if ordered:
+        require(all(a <= b for a, b in zip(values, values[1:])), f"Unordered {path}")
+    return values
+
+
+def percentile_grid(group, samples):
+    require(count(group, "cdf.count", minimum=1) == samples, "Wrong distribution size")
+    return numeric_series(group, "cdf.percentile_ns", 101, ordered=True)
+
+
+def validate_ifc_matrix(matrix):
+    columns = ["control", "domain", "method", "target", "header_name", "header_value", "body"]
+    require(field(matrix, "columns") == columns, "Incomplete outbound channel comparison")
+    trials = count(matrix, "trials_per_cell", minimum=1)
+    labels = ["clean", "untrusted", "internal", "secret", "foreign", "mixed"]
+    rows = field(matrix, "rows")
+    require(isinstance(rows, list) and [field(r, "label") for r in rows] == labels,
+            "Missing flow label comparison")
+    for row in rows:
+        cells = numeric_series(row, "blocked", len(columns))
+        expected = 0 if row["label"] == "clean" else trials
+        require(all(type(x) is int and x == expected for x in cells), "IFC cell mismatch")
+
+
+def validate_aci(data, seed):
+    require(count(data, "seed") == seed, "ACI seed mismatch")
+    ranks = field(data, "decimal_ranks")
+    require(count(ranks, "calibration_size") == 1999 and count(ranks, "resumed") == 78696
+            and count(ranks, "streamed") == 260000 and count(ranks, "mismatches") == 0,
+            "Incomplete or inconsistent integer rank comparison")
+    alpha = metric(data, "alpha", ratio=True)
+    gamma = metric(data, "gamma", ratio=True)
+    require(0 < alpha < 1 and gamma > 0, "Invalid feedback parameters")
+    count(data, "calibration_size", minimum=1, maximum=2**20)
+    width = count(data, "window_size", minimum=1)
+    streams = field(data, "scenarios")
+    require(isinstance(streams, list) and [field(s, "name") for s in streams]
+            == ["stationary", "abrupt", "gradual", "adversarial"], "Incomplete shift suite")
+    for stream in streams:
+        n = count(stream, "samples", minimum=width)
+        windows = field(stream, "windows")
+        require(isinstance(windows, list) and len(windows) * width == n,
+                "Incomplete feedback intervals")
+        totals = {"fixed": 0, "adaptive": 0}
+        for end, window in enumerate(windows, 1):
+            steps = end * width
+            require(count(window, "end") == steps, "Mislabeled feedback interval")
+            for mode in totals:
+                errors = count(window, mode + "_errors", maximum=width)
+                totals[mode] += errors
+                equal_ratio(window, mode + "_coverage", width - errors, width, fraction=True)
+            level = alpha + gamma * (alpha * steps - totals["adaptive"])
+            exact_measurement(window, "level", level)
+            require(-gamma <= level <= 1 + gamma, "Adaptive level escaped feedback range")
+        for mode, errors in totals.items():
+            require(count(stream, mode + "_errors") == errors, "Inconsistent shift totals")
+            equal_ratio(stream, mode + "_coverage", n - errors, n, fraction=True)
+        exact_measurement(stream, "final_level", level)
+        bound = (max(alpha, 1 - alpha) + gamma) / (gamma * n)
+        require(abs(totals["adaptive"] / n - alpha) <= bound + 1e-12,
+                "Cumulative error outside feedback bound")
+
+
+def validate_prefetch(data, seed):
+    require(count(data, "seed") == seed and count(data, "threshold_us") == 1000,
+            "Unexpected prefetch experiment")
+    serial = field(data, "serial")
+    count(serial, "demands_per_trial", minimum=1)
+    trials = count(serial, "paired_trials", minimum=2)
+    for arm in ("demand_only", "async"):
+        times = numeric_series(serial, arm + "_samples_ms", trials)
+        require(min(times) > 0, "Invalid serial duration")
+        exact_measurement(serial, arm + "_ms", median(times))
+    overhead = 100 * (metric(serial, "async_ms") / metric(serial, "demand_only_ms") - 1)
+    exact_measurement(serial, "overhead_pct", overhead)
+    require(field(serial, "outputs_equal") is True and count(serial, "scheduled") == 0,
+            "Serial bypass changed results or submitted speculative work")
+    rows = field(data, "latencies")
+    require(isinstance(rows, list) and [count(r, "latency_ms") for r in rows] == [5, 10, 20, 50],
+            "Incomplete tool latency sweep")
+    for row in rows:
+        require(field(row, "outputs_equal") is True, "Mismatched tool results")
+        exact_measurement(row, "review_ms", row["latency_ms"] * 1.25)
+        trials = count(row, "paired_trials", minimum=2)
+        lanes = count(row, "agents", minimum=2)
+        demands = count(row, "demands_per_mode", minimum=1)
+        require(demands % (trials * lanes * 3) == 0, "Partial compile, test and scan trace")
+        for mode in ("demand_only", "async"):
+            arm = field(row, mode)
+            require(count(arm, "hits") + count(arm, "computed") == demands,
+                    "Cache accounting mismatch")
+            scheduled = count(arm, "scheduled")
+            require((mode == "async") == (scheduled > 0), "Wrong prefetch arm")
+            for key in ("warmed", "cancelled", "useful"):
+                count(arm, key, maximum=scheduled)
+            times = numeric_series(arm, "elapsed_samples_ms", trials)
+            require(min(times) > 0, "Invalid wall time")
+            exact_measurement(arm, "elapsed_ms", sum(times))
+            delays = numeric_series(arm, "sorted_ms", demands, ordered=True)
+            for p in (50, 95):
+                exact_measurement(arm, f"p{p}_ms", delays[(demands * p + 99) // 100 - 1])
+        for key in ("p50", "p95", "elapsed"):
+            equal_ratio(row, key + "_speedup", metric(row["demand_only"], key + "_ms"),
+                        metric(row["async"], key + "_ms"))
+
+
 def validate_benchmarks(report, seed, repetitions):
     require(count(report, "schema_version") == 1, "Unsupported benchmark schema")
     require(count(report, "seed") == seed, "Benchmark seed differs from request")
@@ -109,6 +228,8 @@ def validate_benchmarks(report, seed, repetitions):
         group = field(report, f"ipc.{ring}")
         total = count(group, "messages_per_trial", minimum=1) * repetitions
         require(count(group, "messages_measured") == total, f"Inconsistent {ring} message count")
+        grid = percentile_grid(group, total)
+        require(grid[50] == median and grid[99] == high, f"Incorrect {ring} percentile grid")
         for name in ("trial_p50_ns", "trial_p99_ns", "messages_per_second"):
             validate_samples(group, name, repetitions)
     for group, name, detail in (
@@ -135,6 +256,14 @@ def validate_benchmarks(report, seed, repetitions):
     elapsed = metric(cache, "inclusive_ms")
     equal_ratio(cache, "speedup", metric(cache, "uncached_ms"), elapsed)
     equal_ratio(cache, "cache_relative_speedup", metric(cache, "demand_only_ms"), elapsed)
+    vm = field(report, "policy_vm")
+    width = count(vm, "cdf_batch_size", minimum=1)
+    total = count(vm, "requests_per_trial", minimum=1)
+    require(total % width == 0, "Incomplete policy batch")
+    percentile_grid(vm, total // width)
+    validate_ifc_matrix(field(report, "ifc_matrix"))
+    validate_aci(field(report, "aci"), seed)
+    validate_prefetch(field(report, "async_prefetch"), seed)
 
 
 def validate_fault(report, suite, seed, size):
@@ -200,10 +329,12 @@ def ctest_summary(xml_file, required):
     require(len(tests) == int(tree.attrib["tests"]) > 0, "Invalid CTest row count")
     require(set(tests) == set(required),
             f"CTest differs from source tree: {sorted(set(tests) ^ set(required))}")
-    guard = tree.find("testcase[@name='egress_guard_test']")
-    require(guard is not None, "Missing egress controls")
-    egress = read_object(guard.findtext("system-out", ""))
-    report = {"passed": len(tests), "seconds_by_test": tests, "egress": egress}
+    report = {"passed": len(tests), "seconds_by_test": tests}
+    for group, name in (("egress", "egress_guard_test"), ("chaos", "chaos_test"),
+                        ("receipt_mutation", "receipt_mutation_test")):
+        row = tree.find(f"testcase[@name='{name}']")
+        require(row is not None, f"Missing native evidence from {name}")
+        report[group] = read_object(row.findtext("system-out", ""))
     validate_ctest(report, required)
     return report
 
@@ -220,6 +351,31 @@ def validate_ctest(report, required):
     require(count(egress, "blocked") == attacks, "Egress attack escaped")
     require(count(egress, "accepted") == count(egress, "controls", minimum=1),
             "Clean outbound traffic was blocked")
+    chaos = field(report, "chaos")
+    count(chaos, "seed", maximum=2**32 - 1)
+    coders = count(chaos, "coders", minimum=1)
+    require(count(chaos, "merges", minimum=1) + count(chaos, "conflicts", minimum=1) == coders,
+            "Missing coder outcomes")
+    delivered = count(chaos, "received")
+    require(count(chaos, "scouts", minimum=1) + coders == delivered
+            and delivered + count(chaos, "rollbacks", minimum=1) == count(chaos, "operations") == 10000,
+            "Incomplete concurrent operation trace")
+    blocked = count(chaos, "taint_blocked", minimum=1)
+    require(count(chaos, "taint_injected") == blocked
+            and blocked + count(chaos, "domain_blocked", minimum=1)
+            + count(chaos, "allowed", minimum=1) == delivered, "Invalid concurrent flow counts")
+    receipt = field(report, "receipt_mutation")
+    count(receipt, "seed", maximum=2**32 - 1)
+    require(count(receipt, "false_accepts") == 0, "Modified receipt accepted")
+    require(count(receipt, "accepted") == count(receipt, "controls", minimum=1),
+            "Clean receipt rejected")
+    fields = field(receipt, "by_field")
+    expected = {"payload", "span_hash", "span_offsets", "cow_root", "timestamp",
+                "signature", "public_key", "domain"}
+    require(isinstance(fields, dict) and set(fields) == expected,
+            "Incomplete receipt mutation matrix")
+    require(sum(count(fields, key, minimum=1) for key in expected)
+            == count(receipt, "mutations", minimum=10000), "Incorrect receipt mutation total")
 
 
 def unit_tests(root):

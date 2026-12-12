@@ -4,6 +4,8 @@
 
 #include "storage/tool_cache.hpp"
 
+#include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -88,6 +90,84 @@ public:
     // the learned model so the next independent sequence can reuse patterns.
     void finish();
     [[nodiscard]] Stats stats() const;
+
+private:
+    friend class AsyncSpeculator;
+    class Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+// Share a pool between ordered streams. Every worker has its own bounded MPSC
+// ring. Submission never waits for a queue slot, a worker, or a cache flight.
+// Only the queues are lock-free. Cache accesses and the tools may block.
+class PrefetchPool final {
+public:
+    explicit PrefetchPool(std::size_t workers = 2);
+    ~PrefetchPool();
+    PrefetchPool(const PrefetchPool&) = delete;
+    PrefetchPool& operator=(const PrefetchPool&) = delete;
+
+private:
+    friend class AsyncSpeculator;
+    class Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+// Each instance is confined to one scheduling lane, like Speculator. Only
+// authorized, pure computations on immutable inputs may be submitted. A
+// callback must own its captures, recheck revocable authority before work,
+// respect a host deadline and poll the cancellation flag during long work.
+// It must not capture the pool, access this stream or keep the flag.
+class AsyncSpeculator final {
+public:
+    using Compute = std::function<ToolOutput(const std::atomic<bool>& cancelled)>;
+    struct Candidate {
+        ToolCall call;
+        std::uint64_t cost;
+        Compute execute;
+    };
+    struct Submission {
+        std::size_t scheduled{};
+        std::size_t skipped{};
+        std::size_t saturated{};
+        std::uint64_t reserved{};
+    };
+    struct Stats {
+        std::uint64_t scheduled{};
+        std::uint64_t cancelled{};
+        std::uint64_t warmed{};
+        std::uint64_t failed{};
+        std::uint64_t resident{};
+        std::uint64_t saturated{};
+        std::uint64_t useful{};
+        std::uint64_t sampled{};
+        double ewma_us{};
+        bool enabled{};
+    };
+    static constexpr auto threshold = std::chrono::milliseconds(1);
+    AsyncSpeculator(std::string principal, std::string workspace, std::string environment,
+                    std::shared_ptr<ToolCache> cache, std::shared_ptr<PrefetchPool> workers,
+                    Speculator::Config config = {});
+    ~AsyncSpeculator();
+    AsyncSpeculator(const AsyncSpeculator&) = delete;
+    AsyncSpeculator& operator=(const AsyncSpeculator&) = delete;
+
+    // Mismatched predictions receive a cancellation request before demand
+    // execution. A correct but late prediction never stalls demand. Both may
+    // compute independently and race for one cache insertion.
+    [[nodiscard]] CacheReply demand(const ToolCall& call, const ToolCache::Compute& compute);
+    // Skip catalog construction entirely when the latency gate is closed.
+    [[nodiscard]] bool enabled() const noexcept;
+    // Supply observed, uncached service times for externally metered tools.
+    // demand also meters successful executions and consumed warm hits.
+    void observe_latency(std::chrono::nanoseconds elapsed);
+    [[nodiscard]] Submission prefetch(std::span<const Candidate> catalog, std::uint64_t budget);
+    [[nodiscard]] Stats stats() const noexcept;
+    // finish cancels without waiting. drain also waits for callbacks to exit,
+    // including work already committed to cache insertion. Drain all sharing
+    // streams before clearing a cache or retiring an authorization epoch.
+    void finish();
+    void drain();
 
 private:
     class Impl;

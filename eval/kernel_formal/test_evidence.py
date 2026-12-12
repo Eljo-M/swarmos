@@ -108,6 +108,28 @@ class BenchmarkTests(unittest.TestCase):
         with self.assertRaises(InvalidEvidence):
             validate_benchmarks(data, 17, 2)
 
+    def test_mutated_measurements(self):
+        mutations = [
+            (("ipc", "spsc", "cdf", "percentile_ns"), 50, -1),
+            (("policy_vm", "cdf"), "count", 0),
+            (("ifc_matrix", "rows", 1, "blocked"), 0, 0),
+            (("aci", "scenarios", 1, "windows", 2), "level", 2),
+            (("aci", "scenarios", 2), "adaptive_errors", -1),
+            (("async_prefetch", "serial"), "overhead_pct", None),
+            (("async_prefetch", "latencies", 0), "p95_speedup", 0),
+            (("async_prefetch", "latencies", 1), "outputs_equal", False),
+            (("async_prefetch", "latencies", 2, "async"), "sorted_ms", []),
+            (("async_prefetch", "latencies", 3, "demand_only"), "hits", -1),
+        ]
+        for path, key, change in mutations:
+            data = copy.deepcopy(self.data)
+            target = data
+            for part in path:
+                target = target[part]
+            target[key] = change
+            with self.subTest(path=path, key=key), self.assertRaises(InvalidEvidence):
+                validate_benchmarks(data, 17, 2)
+
 
 @unittest.skipUnless(os.environ.get("KERNEL_JUNIT"), "requires a unit-only CTest XML report")
 class CTestTests(unittest.TestCase):
@@ -131,6 +153,21 @@ class CTestTests(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("KERNEL_REPORT"), "requires an exported evidence file")
 class ExportTests(unittest.TestCase):
+    def test_inconsistent_security_evidence(self):
+        data = read_object(Path(os.environ["KERNEL_REPORT"]).read_bytes())
+        validate_report(data)
+        for group, key in (("receipt_mutation", "false_accepts"), ("receipt_mutation", "controls"),
+                           ("receipt_mutation", "mutations"), ("chaos", "taint_injected"),
+                           ("chaos", "rollbacks")):
+            bad = copy.deepcopy(data)
+            bad["verification"]["ctest"][group][key] += 1
+            with self.subTest(group=group, counter=key), self.assertRaises(InvalidEvidence):
+                validate_report(bad)
+        bad = copy.deepcopy(data)
+        del bad["verification"]["ctest"]["receipt_mutation"]["by_field"]["span_hash"]
+        with self.assertRaises(InvalidEvidence):
+            validate_report(bad)
+
     def test_live_report(self):
         data = read_object(Path(os.environ["KERNEL_REPORT"]).read_bytes())
         validate_report(data)
