@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Eljo Mustafaj <mustafajeljo@gmail.com>
 
+from contextlib import closing, redirect_stderr, redirect_stdout
 from hashlib import sha256
-from io import BytesIO
+from io import BytesIO, StringIO
 import json
 import sqlite3
 from threading import Barrier
@@ -16,10 +17,10 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 if __package__:
     from .capture import tree
-    from .verify import Frontier, MAX_LINE, Rejected, consume, parse, verify
+    from .verify import Frontier, MAX_LINE, Rejected, consume, main, parse, verify
 else:
     from capture import tree
-    from verify import Frontier, MAX_LINE, Rejected, consume, parse, verify
+    from verify import Frontier, MAX_LINE, Rejected, consume, main, parse, verify
 
 
 def digest(value):
@@ -31,15 +32,16 @@ class ReceiptTests(unittest.TestCase):
         self.key = Ed25519PrivateKey.generate()
         self.public = self.key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
 
-    def batch(self, edit=None, domain=b"SwarmOS/receipt/v1\0", *, run="proof-A", challenge="challenge"):
+    def batch(self, edit=None, domain=b"SwarmOS/receipt/v1\0", *, run="proof-A", challenge="challenge",
+              plan="plan", policy="policy", operation="capture"):
         states = [digest(str(i)) for i in range(6)]
         previous = "0" * 64
         lines = []
         for seq in range(5):
             body = dict(v=1, run=run, seq=seq, nonce=digest(challenge),
-                        plan_hash=digest("plan"), pre_state_hash=states[seq],
-                        post_state_hash=states[seq+1], tool_invocations=["capture"],
-                        policy_proof=digest("policy"), rollback_pointer="none",
+                        plan_hash=digest(plan), pre_state_hash=states[seq],
+                        post_state_hash=states[seq+1], tool_invocations=[operation],
+                        policy_proof=digest(policy), rollback_pointer="none",
                         previous=previous, merkle_root=tree(states[1:seq+2]), status="observed")
             if seq == 1 and edit:
                 body.update(edit)
@@ -85,6 +87,51 @@ class ReceiptTests(unittest.TestCase):
                 self.check(lines, pin | {k: v})
         with self.assertRaises(Rejected):
             self.check(*self.batch(domain=b"SwarmOS/receipt/v2\0"))
+
+    def test_review_pins_are_independent_of_valid_signatures(self):
+        lines, pin = self.batch({"policy_proof": digest("second policy")})
+        self.assertTrue(self.check(lines, pin)["verified"])
+        self.assertTrue(self.check(lines, pin | {"plan_sha256": digest("plan")})["verified"])
+        with self.assertRaisesRegex(Rejected, "reviewed policy"):
+            self.check(lines, pin | {"policy_sha256": digest("policy")})
+        for field in ("plan_sha256", "policy_sha256"):
+            for invalid in ("", "0"*63, digest("policy").upper(), False, 0):
+                with self.subTest(field=field, value=invalid), self.assertRaisesRegex(Rejected, "hex field"):
+                    self.check(lines, pin | {field: invalid})
+
+    def test_cli_review_precedes_single_use_acceptance(self):
+        lines, pin = self.batch()
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            proof, anchor, ledger = (root / name for name in ("run.jsonl", "anchor.json", "seen.sqlite"))
+            proof.write_bytes(b"\n".join(lines))
+            anchor.write_text(json.dumps(pin), encoding="utf-8")
+
+            def invoke(plan, policy):
+                out, err = StringIO(), StringIO()
+                with redirect_stdout(out), redirect_stderr(err):
+                    code = main([str(proof), "--anchor", str(anchor), "--nonce", pin["nonce"],
+                                 "--plan-sha256", plan, "--policy-sha256", policy,
+                                 "--consume-in", str(ledger)])
+                self.assertEqual((err if code == 0 else out).getvalue(), "")
+                return code, json.loads((out if code == 0 else err).getvalue())
+
+            plan, policy = digest("plan"), digest("policy")
+            for kind, inputs in [("plan", (digest("other"), policy)),
+                                 ("policy", (plan, digest("other")))]:
+                with self.subTest(kind=kind):
+                    self.assertEqual(invoke(*inputs), (1, dict(verified=False,
+                                     reason=f"reviewed {kind} digest mismatch")))
+                    self.assertFalse(ledger.exists())
+            code, result = invoke(plan, policy)
+            self.assertEqual(code, 0)
+            self.assertTrue(result["verified"] and result["consumed"])
+            self.assertEqual(result["reviewed_plan_sha256"], plan)
+            self.assertEqual(result["reviewed_policy_sha256"], policy)
+            self.assertEqual(invoke(plan, policy), (1, dict(verified=False, reason="challenge already consumed")))
+            with closing(sqlite3.connect(ledger)) as db:
+                self.assertEqual(db.execute("SELECT nonce,digest FROM consumed").fetchall(),
+                                 [(pin["nonce"], pin["final_hash"])])
 
     def test_stream_edits(self):
         lines, pin = self.batch()
