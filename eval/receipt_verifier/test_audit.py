@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Eljo Mustafaj <mustafajeljo@gmail.com>
 """Regression checks for audit scope independent of signature and transport tests."""
 
+from copy import deepcopy
 from hashlib import sha256
 import json
 import unittest
@@ -21,11 +22,19 @@ def digest(s):
 class AuditTest(unittest.TestCase):
     def setUp(self):
         def action(tool):
-            return dict(tool=tool, target="item_0", assertion=digest("file"))
-        self.plan = dict(run="test", v=1, nodes=[
-            dict(actions=[action("copy"), action("readback")]),
-            dict(actions=[dict(tool="snapshot", target="workspace")]),
-            dict(actions=[action("move"), action("readback")])])
+            return dict(tool=tool, target="item_0", assertion=digest("file"),
+                        arguments_hash=digest("args"), critical=False)
+        grant = dict(apps=[], domains=[], tools=["copy", "readback", "snapshot", "move"],
+                     roots=["selected_inputs", "workspace"], bytes=8, cost_micros=0,
+                     critical=["external_send", "delete", "login", "payment"], expires_utc_ms=1)
+        checkpoint = dict(tool="snapshot", target="workspace", arguments_hash=digest("expected"),
+                          assertion=digest("expected"), critical=False)
+        self.plan = dict(run="test", v=1, grant=grant, revision=0,
+                         goal_hash=digest("workspace.organize.copies.v1"), nodes=[
+            dict(id="import_0", agent="importer", needs=[], actions=[action("copy"), action("readback")]),
+            dict(id="checkpoint", agent="reviewer", needs=["import_0"], actions=[checkpoint]),
+            dict(id="organize_0", agent="organizer", needs=["checkpoint"],
+                 actions=[action("move"), action("readback")])])
         self.steps = [
             ("workspace.open", "observed", "empty", "empty"),
             ("import.0", "prepared", "empty", "empty"),
@@ -40,14 +49,43 @@ class AuditTest(unittest.TestCase):
             ("restore.0", "applied", "edited", "base"),
             ("rollback.verify", "restored", "base", "base")]
 
-    def inspect(self, steps, change=None):
+    def inspect(self, steps, change=None, policy=None):
         audit = Audit(json.dumps(self.plan).encode(), self.plan, "test", require)
+        decision = dict(decision="approved", plan_hash=audit.plan_hash, grant=self.plan["grant"])
+        actual = digest(json.dumps(decision, separators=(",", ":"), sort_keys=True))
         for i, (op, state, before, after) in enumerate(steps):
             row = dict(plan_hash=audit.plan_hash, tool_invocations=[op], status=state,
-                       rollback_pointer="none" if i < 3 else "Snapshot", policy_proof=digest("p"),
+                       rollback_pointer="none" if i < 3 else "Snapshot", policy_proof=policy or actual,
                        pre_state_hash=digest(before), post_state_hash=digest(after))
             audit.observe(row | (change or {}).get(i, {}))
         return audit.result()
+
+    def test_constant_but_unrelated_policy(self):
+        with self.assertRaisesRegex(Rejected, "policy"):
+            self.inspect(self.steps, policy=digest("unrelated"))
+
+    def test_reject_rebound_plan(self):
+        original = self.plan
+        for path, value in [
+            (("revision",), True), (("v",), 1.0), (("goal_hash",), digest("other")),
+            (("grant", "domains"), ["example.org"]), (("grant", "apps"), ["browser"]),
+            (("grant", "roots"), ["workspace", "other"]), (("grant", "critical"), []),
+            (("grant", "cost_micros"), False), (("grant", "expires_utc_ms"), 0),
+            (("grant", "bytes"), 1), (("grant", "bytes"), (16 << 20)+2),
+            (("grant", "tools"), ["copy", "send"]), (("grant", "extra"), True),
+            (("nodes", 0, "agent"), "reviewer"), (("nodes", 0, "needs"), ["checkpoint"]),
+            (("nodes", 1, "needs"), []), (("nodes", 2, "id"), "import_0"),
+            (("nodes", 2, "actions", 1, "arguments_hash"), digest("other")),
+            (("nodes", 0, "actions", 0, "critical"), True),
+            (("nodes", 1, "actions", 0, "assertion"), digest("other")),
+        ]:
+            self.plan = deepcopy(original)
+            target = self.plan
+            for key in path[:-1]:
+                target = target[key]
+            target[path[-1]] = value
+            with self.subTest(path=path, value=value), self.assertRaises(Rejected):
+                self.inspect(self.steps)
 
     def test_scoped_restore(self):
         self.assertEqual(self.inspect(self.steps),

@@ -35,6 +35,10 @@ By default, every pre-state must match the preceding post-state. For a completed
 
 Run all tests with Python unittest discovery from this directory using python3 -B -m unittest discover.
 
+### Approval binding
+
+The workspace profile is specific to the desktop v1 copy organizer. It checks the grant, goal, ordered dependencies, roles, per-item arguments and paired assertions for up to 32 selected files. It recomputes the approved decision digest over the grant and plan hash, using sorted compact JSON, and checks it against every signed policy proof. This rejects a substituted decision even if it stays constant throughout a valid chain. It does not establish that a person clicked approval. The receipts do not contain a trusted execution clock or original input sizes. The expiry and byte limit can only be checked for valid bounds here. Live enforcement belongs to the producer.
+
 ### A refused restore
 
 The audit profile numbers selected files from zero without gaps. It requires one policy digest across the run and the Snapshot rollback pointer from snapshot preparation onwards. A blocked observation is permitted only after workspace verification and before preparing the first restore. It must have identical before and after hashes, different from the committed root for that scope. Use rollback.check for a workspace conflict and rollback.snapshot.check for a snapshot conflict. These readings never replace either committed root.
