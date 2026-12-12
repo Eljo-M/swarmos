@@ -4,6 +4,7 @@
 //! a prior failed test only through its session pin and the exact original tests.
 use super::*;
 use std::{collections::HashMap, path::PathBuf};
+mod bindings;
 mod generate;
 mod journal;
 #[cfg(test)]
@@ -198,6 +199,7 @@ pub struct Report {
 #[derive(Serialize)]
 pub struct Created {
     draft: Draft,
+    targets: Vec<bindings::Notice>,
     draft_hash: String,
     model: String,
     anchor: Anchor,

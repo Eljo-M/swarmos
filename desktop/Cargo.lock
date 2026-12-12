@@ -3558,6 +3558,7 @@ dependencies = [
  "anyhow",
  "base64 0.21.7",
  "crc32fast",
+ "dom_query",
  "ed25519-dalek",
  "flate2",
  "hex",

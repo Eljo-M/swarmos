@@ -115,6 +115,7 @@
  function clearDraftProof(){
   signature?.remove();signature=generated=null
   draftPins.replaceChildren();draftPins.hidden=true
+  for(const note of steps.querySelectorAll('.labBinding'))note.remove()
  }
  function say(s,issue=false){notice.textContent=s;notice.classList.toggle('labIssue',issue)}
  function selectFile(key){
@@ -323,6 +324,12 @@
    require(result?.model===model.label&&result.parent===prior&&anchor(result.anchor)&&result.anchor.count===(prior?3:7)&&
     result.draft?.goal===brief&&!problem(result.draft))
    const d=shape(result.draft)
+   const targets=result.targets
+   const target=s=>typeof s==='string'&&/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(s)
+   require(Array.isArray(targets)&&(!prior||!targets.length)&&targets.length<=d.steps.length&&
+    targets.every((t,i)=>Number.isSafeInteger(t?.step)&&t.step>=0&&t.step<d.steps.length&&
+     (i===0||targets[i-1].step<t.step)&&target(t.from)&&
+     (t.to===null?t.from===d.steps[t.step].id:target(t.to)&&t.to===d.steps[t.step].id&&t.from!==t.to)))
    require(!prior||follows(result.anchor,reportData.anchor)&&
     d.html===tested.html&&d.css===tested.css&&d.js!==tested.js&&JSON.stringify(d.steps)===JSON.stringify(tested.steps))
    require(result.draft_hash===await digest(JSON.stringify(d)))
@@ -332,6 +339,12 @@
    const receipt=evidence((prior?'Repair · ':'App draft · ')+modelTitle(model),result.anchor)
    clearDraftProof()
    generated={anchor:external(result.anchor),draft_hash:result.draft_hash,model:result.model}
+   for(const item of targets){
+    const note=make('small',item.to?'Matched #'+item.from+' to #'+item.to+' in the HTML. Check this choice.':
+     'No clear match for #'+item.from+'. Check the element ID in the HTML.','labBinding')
+    note.classList.toggle('labIssue',!item.to)
+    steps.children[item.step].append(note)
+   }
    proofGroup(draftPins,'Generation pin',result.anchor)
    draftPins.append(make('p','Only the unchanged proposal matches this pin. Review any edits independently.'))
    proofRow(draftPins,'Generation',generated)
@@ -339,6 +352,7 @@
    signature=button(stats,'','Draft receipt',()=>openReceipt(receipt))
    if(prior)selectFile('js')
    say(prior?'New script ready · Review app.js, then rerun the original checks.':'Check all three files and the expected results before testing.')
+   if(targets.length)say(targets.some(t=>!t.to)?'Review the highlighted element IDs before testing.':'Check the matched element IDs and the expected results.',true)
    if(current==='lab'){
     editor.scrollIntoView({block:'start'})
     menu[currentFile].focus({preventScroll:true})
@@ -368,6 +382,7 @@
    make('p',d.goal,'labQuote'))
   const ol=put(sheet,make('ol'))
   for(const s of d.steps)ol.append(make('li',labels[s.op]+' · #'+s.id+(s.op==='click'?'':' · '+JSON.stringify(s.text))))
+  for(const note of steps.querySelectorAll('.labBinding'))sheet.append(make('p',note.textContent,'labQuote'))
   for(const [key,name] of Object.entries(files)){
    const part=put(sheet,make('details'))
    const raw=labelled('pre',name+' source')

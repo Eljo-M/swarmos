@@ -64,7 +64,8 @@ async function check(browser,width,height,light){
     evt(parent?'Repair':'Planner','working');evt('Mobile','failed');evt('Interface','working','f'.repeat(32))
     if(fault==='late')await new Promise(r=>window.finish=r)
     evt(parent?'Repair':'Planner','done')
-    return {draft:d,parent,draft_hash:fault==='draft'?'8'.repeat(64):await digest(JSON.stringify(d)),model:model.label,anchor:anchor(parent?3:7)}
+    const targets=parent?[]:[{step:0,from:'step1',to:fault==='wrongTarget'?'other':'add'},{step:1,from:'out',to:null}]
+    return {draft:d,parent,targets,draft_hash:fault==='draft'?'8'.repeat(64):await digest(JSON.stringify(d)),model:model.label,anchor:anchor(parent?3:7)}
    }
    if(cmd==='lab_preview'){
     if(fault==='offline')throw Error('Unknown preview SECRET_FAKE_PATH')
@@ -136,7 +137,12 @@ async function check(browser,width,height,light){
   await p.evaluate(()=>chooseModel(userModel))
   await pick('draft');await click('labGenerate');await idle()
   assert.equal(await el('labhtml').inputValue(),'')
+  await pick('wrongTarget');await click('labGenerate');await idle()
+  assert.equal(await el('labhtml').inputValue(),'')
   await pick('');await click('labGenerate');await idle()
+  assert.equal(await p.locator('#labSteps .labBinding').count(),2)
+  assert.match(await p.locator('#labSteps .labBinding').first().innerText(),/#step1 to #add/)
+  assert.match(await p.locator('#labSteps .labBinding.labIssue').innerText(),/No clear match/)
   assert.equal((await last())[0],'lab_generate')
   assert.match((await last())[1].requestId,/^[a-f0-9]{32}$/)
   assert.equal((await last())[1].parent,null)

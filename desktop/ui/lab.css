@@ -54,6 +54,7 @@ body[data-view=lab] .bar{padding-block:16px}
 .labDialog{scroll-padding-block:14px 92px}
 #lab .labStep{display:grid;grid-template-columns:17px minmax(0,1fr) minmax(0,1fr) auto;gap:6px;align-items:center}
 #lab .labStep b{font-size:12px;color:var(--dim)}
+#lab .labBinding{grid-column:2/-1;overflow-wrap:anywhere;font-size:11px;line-height:1.4}
 #lab .labStep :is(input,select,textarea){padding:7px;font-size:12px;width:100%}
 #lab .labStep textarea{grid-column:2/5;grid-row:2;line-height:1.4}
 .labStepTools{display:flex;gap:2px}

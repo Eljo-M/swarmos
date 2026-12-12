@@ -160,6 +160,14 @@ fn test_source_model_and_markdown() {
     assert!(!generate::allowed(&m));
     let fence = "\x60\x60\x60";
     assert_eq!(
+        generate::unquote("#style.css\nbody {}", true).unwrap(),
+        "body {}\n"
+    );
+    assert_eq!(
+        generate::unquote("#style.css { color: blue }", true).unwrap(),
+        "#style.css { color: blue }\n"
+    );
+    assert_eq!(
         generate::unquote(&format!("{fence}javascript\nlet a=1;\n{fence}"), false).unwrap(),
         "let a=1;\n"
     );

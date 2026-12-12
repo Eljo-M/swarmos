@@ -310,7 +310,9 @@ pub(super) fn save(
         .ok_or(CHANGED)?;
     let folder = format!("lab-{run}");
     if base.join(&folder).try_exists().map_err(|_| CHANGED)? {
-        return Err("There is already a folder for this test. Nothing has been overwritten.".into());
+        return Err(
+            "There is already a folder for this test. Nothing has been overwritten.".into(),
+        );
     }
     let policy = hash("swarmos.lab.export.v1/local-new-only/zone3/no-launch");
     let signed = hash(bytes(&draft)?);
