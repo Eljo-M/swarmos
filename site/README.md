@@ -6,6 +6,10 @@ The animated field is an illustration. The comparison controls use measurements 
 
 ## Try the evidence
 
+The workspace runs entirely in the browser. Select Separate extra copies and edit the second brief. When the contents differ, there is no duplicate to move. Start over, approve the plan and edit a file. Restore refuses to discard those edits. Undo the post-move edits to return to the saved version and restore the folder. The optional JSON log contains sample filenames, destinations and SHA-256 checksums. It is unsigned and separate from the recorded Linux proof.
+
+With CHROMIUM configured as described below, run `node site/check_workspace.cjs` for the keyboard workflow at four viewport widths.
+
 Use a browser with Web Crypto Ed25519 support. Choose an arithmetic example, change the recorded answer or alter a digest, then verify again. The lab checks signatures locally against the bundled public key. This checks consistency with that key. Authenticating the publisher separately requires a trusted copy of the key or distribution checksum.
 
 The model comparison replays saved responses from two local Qwen2.5-0.5B-Instruct files. Toggle the scoring rule and inspect the mismatches. The small arithmetic set and differences in conversion make this a pipeline check. Neither model is distributed here.

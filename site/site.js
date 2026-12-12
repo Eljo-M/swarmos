@@ -10,6 +10,22 @@ const steps = [
 function choose(group, selected) {
   group.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === selected ? 'true' : 'false'));
 }
+const menu = find('#sections');
+function setMenu(open) {
+  menu.setAttribute('aria-expanded',String(open));
+}
+menu.onclick = () => setMenu(menu.getAttribute('aria-expanded')!=='true');
+document.addEventListener('keydown',e=>{
+  if (e.key==='Escape' && menu.getAttribute('aria-expanded')==='true') {
+    setMenu(false);
+    menu.focus();
+  }
+});
+for (const event of ['click','focusin']) {
+  document.addEventListener(event,e=>{
+    if (e.target!==menu && (!e.target.closest('#navigation') || event==='click')) setMenu(false);
+  });
+}
 const switcher = find('.flow .switch');
 switcher.querySelectorAll('button').forEach((el, i) => {
   el.onclick = () => {
@@ -99,7 +115,14 @@ function settle(seconds) {
   if (!aim && influence<.0001) influence=velocity=0;
 }
 function clearPointer() {aim=null;influence=velocity=0;}
-let yaw = 0, tilt = 0, held = null;
+let yaw = 0, tilt = 0, held = null, loop = true;
+const shape = find('#shape');
+shape.onclick = () => {
+  loop = !loop;
+  shape.textContent = loop?'Try knot':'Try loop';
+  shape.setAttribute('aria-label',loop?'Switch to knot':'Switch to loop');
+  find('#resetSpin').click();
+};
 function rotateField(dx,dy) {
   yaw = (yaw+dx)%tau;
   tilt = Math.max(-1.2,Math.min(1.2,tilt+dy));
@@ -135,15 +158,17 @@ function render() {
   ctx.save();
   ctx.translate(w*.5,h*.51);
   ctx.scale(scale*1.11, scale*.95);
-  ctx.rotate(-.33+.06*sin(clock*.45));
+  ctx.rotate((loop?-.15:-.33)+.06*sin(clock*.45));
   const transform = ctx.getTransform().inverse();
   const mouse = transform.transformPoint({x:w*cursor[0],y:h*cursor[1]});
   const cy=cos(yaw), sy=sin(yaw), ct=cos(tilt), st=sin(tilt);
   const layers = colors.map(()=>new Path2D());
   for (let i=0; i<360; i++) {
     const t = tau*i/360+clock*.085;
-    const x = sin(t)+2*sin(2*t), y = cos(t)-2*cos(2*t), z = -sin(3*t);
-    const dx = cos(t)+4*cos(2*t), dy = -sin(t)+4*sin(2*t);
+    const x = loop?3.37*sin(t):sin(t)+2*sin(2*t);
+    const y = loop?1.58*sin(2*t):cos(t)-2*cos(2*t);
+    const z = loop ? .82*cos(t):-sin(3*t);
+    const dx = loop?3.37*cos(t):cos(t)+4*cos(2*t), dy = loop?3.16*cos(2*t):-sin(t)+4*sin(2*t);
     const length = Math.hypot(dx,dy);
     const band = .51+.20*cos(3*t-.8)+.05*sin(5*t+clock);
     for (let j=0; j<48; j++) {
