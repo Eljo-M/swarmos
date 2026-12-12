@@ -35,7 +35,13 @@ or HTTP services are required.
 Optional --files-with-host SHA256 requests strict on-disk validation for every
 accepted operation. Supply the trusted Windows helper digest separately. This
 profile requires unredacted jobs and all saved outputs. Calculator, Notepad
-and photo results are supported. Other tools fail closed.
+and photo results are supported, as are research collections with locator
+proofs and complete research exports. Other tools fail closed.
+
+Every accepted research_export requires an unredacted research parent,
+its locators.json, both research-RUN folders and all three exported files.
+The tenet here is exact collection identity. Full reconstruction is mandatory
+even without --files-with-host. It does not verify the truth of the research.
 
 Linked Notepad revisions add input="calculator_result", an empty subject
 and after pointing to an earlier Calculator row. Record the result event
@@ -80,9 +86,9 @@ HANDOFF = digest(b"queue.handoff.v1/local/one-observation/explicit-acceptance/no
 MANUAL = digest(b"queue.manual.v1")
 PREFIX = dict(launch="launch", local="find", control="access", office="windows",
               files="work", approval="work", calculator="windows", notepad="windows",
-              research="research", photos="photos")
+              research="research", research_export="research", photos="photos")
 LIMITS = dict(launch=52, control=52, office=5, files=240, approval=240, notepad=500,
-              local=160, calculator=25, research=120, photos=88, unsupported=0)
+              local=160, calculator=25, research=120, research_export=240, photos=88, unsupported=0)
 SIMPLE = {
     "launch": ("launch.approve", "prepared", "launch.request", "observed",
                digest(b"launch.v1:AppsFolder+reviewed-GUI+signed+no-arguments+native-approval")),
@@ -93,6 +99,9 @@ BAD = "result scope or task order mismatch"
 
 
 def scope(tool, subject, count, *, legacy_research=False):
+    if tool == "research_export":
+        # The scope is resolved only at acceptance, once the exact collection is known.
+        return None
     if tool in ("control", "office", "launch"):
         subject = subject.strip().translate(str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ",
                                                          "abcdefghijklmnopqrstuvwxyz")).removeprefix("microsoft ")
@@ -107,6 +116,8 @@ def projection(job, index, *, legacy_research=False):
     fields(job, "tool subject count after"+(" input" if "input" in job else ""))
     tool, count, after = job["tool"], job["count"], job["after"]
     require(tool in LIMITS, BAD)
+    if tool == "research_export":
+        require(not legacy_research and after is not None and type(count) is int and count == 1, BAD)
     fmt.text(job["subject"], LIMITS[tool], optional=True)
     require("\u00ad" not in job["subject"], BAD)
     ordered = dict(tool=tool, subject=job["subject"], count=count, after=after)
@@ -114,7 +125,7 @@ def projection(job, index, *, legacy_research=False):
         require(job["input"] == "calculator_result" and tool == "notepad"
                 and not job["subject"] and after is not None and count == 1, BAD)
         ordered["input"] = job["input"]
-    domain = "queue.job.v2" if tool == "research" and not legacy_research else "queue.job.v1"
+    domain = "queue.job.v2" if tool in ("research", "research_export") and not legacy_research else "queue.job.v1"
     result = dict(tool=tool, count=count, after=after,
                   job_hash=digest(encode([domain, index, ordered])),
                   scope_hash=scope(tool, job["subject"], count, legacy_research=legacy_research))
@@ -141,6 +152,8 @@ def proposal_commitment(p):
     for i, row in enumerate(p["jobs"]):
         fields(row, "tool subject task count after")
         shape(row, i)
+        if row["tool"] == "research_export":
+            require(row["after"] is not None and ordered[row["after"]]["tool"] == "research", BAD)
         fmt.text(row["task"], 240)
         fmt.text(row["subject"], LIMITS[row["tool"]], optional=True)
         require(row["task"] in p["goal"] and row["subject"] in row["task"], BAD)
@@ -300,6 +313,12 @@ def native(proof, a, job, subject, files_with_host=None, *, link=None, legacy_re
     name, count = job["tool"], job["count"]
     require(name in PREFIX and (subject is None or subject.strip()), BAD)
     folder, plan, policy, rows = proof.read(PREFIX[name], a)
+    if name == "research":
+        research(rows, plan, policy, subject, a["run"], None if legacy_research else count)
+        if files_with_host is not None:
+            require(subject is not None, BAD)
+            fmt.verify_sources(folder, a, algorithm=proof.algorithm, queue_source=True)
+        return a
     if files_with_host is not None:
         if __package__:
             from .queue_files import check
@@ -307,8 +326,6 @@ def native(proof, a, job, subject, files_with_host=None, *, link=None, legacy_re
             from queue_files import check
         check(folder, a, job, subject, rows, files_with_host, policy, plan,
               algorithm=proof.algorithm, link=link)
-    if name == "research":
-        return research(rows, plan, policy, subject, a["run"], None if legacy_research else count)
     if name == "photos":
         return photos(rows, plan, policy, subject, count)
     continuity(rows)
@@ -371,6 +388,19 @@ def native(proof, a, job, subject, files_with_host=None, *, link=None, legacy_re
     require(rows[-1][3] == digest(encode(saved)), BAD)
 
 
+def research_export(proof, evidence, parent, topic, count, subject):
+    """Require the accepted parent, complete DOI order and actual saved outputs."""
+    fmt.text(subject, LIMITS["research_export"])
+    folder, plan, policy, rows = proof.read("research", evidence, 11)
+    require(policy == fmt.BUNDLE_POLICY and rows[0][2] == parent["final_hash"], BAD)
+    collection = proof.root / ("research-" + parent["run"])
+    pin = dict(anchor=evidence, source_anchor=parent, plan_hash=plan)
+    report = fmt._verify_manifest(folder, pin, collection, algorithm=proof.algorithm, queue_terms=(topic, count))
+    require(report["complete"] and report["selected"] == count and report["full_collection_reconstructed"], BAD)
+    return digest(("queue.result.v2/research_export/" + parent["final_hash"] + "/" +
+                   digest(subject.encode())).encode())
+
+
 def linked_value(event, revision, revision_hash, rows, accepted, results, proof):
     fields(event, "kind anchor revision source slot")
     i, dep = event["slot"], event["source"]
@@ -421,7 +451,7 @@ def _verify(workspace, pin_path, files_with_host=None, *, algorithm=fmt.work.SOF
     previous, revision = origin, None
     rows, accepted, subjects = [], {}, []
     results, pending, derived, linked = {}, None, 0, 0
-    revisions, decisions, redacted = 0, 0, False
+    revisions, decisions, exports, redacted = 0, 0, 0, False
     events = pin["events"]
     require(type(events) is list and 0 <= len(events) <= 256 and (events or source), "empty or unbounded journal")
     for event in events:
@@ -433,6 +463,10 @@ def _verify(workspace, pin_path, files_with_host=None, *, algorithm=fmt.work.SOF
             next_rows, inherited, subjects = [], {}, []
             for index, job in enumerate(items):
                 shape(job, index)
+                if job["tool"] == "research_export":
+                    dep = job["after"]
+                    require(not legacy_research and dep is not None and next_rows[dep]["tool"] == "research"
+                            and subjects[dep] is not None and "subject" in job, BAD)
                 if legacy_research and job["tool"] == "research":
                     require(job["count"] == 1, BAD)
                 if "subject" in job:
@@ -485,14 +519,21 @@ def _verify(workspace, pin_path, files_with_host=None, *, algorithm=fmt.work.SOF
                 link, pending = pending, None
                 linked += 1
             strict = host if link or row["tool"] == "calculator" and subjects[i] is not None else files_with_host
-            value = native(proof, evidence, row, link["value"] if link else subjects[i], strict,
-                           link=link, legacy_research=legacy_research)
+            observed_scope = row["scope_hash"]
+            if row["tool"] == "research_export":
+                observed_scope = research_export(proof, evidence, results[dep][1], subjects[dep],
+                                                 rows[dep]["count"], subjects[i])
+                exports += 1
+                value = None
+            else:
+                value = native(proof, evidence, row, link["value"] if link else subjects[i], strict,
+                               link=link, legacy_research=legacy_research)
             doc = proof.handoff(event, kind, evidence["final_hash"])
             binary(doc["summary"], 32)
             integer(doc["slot"], 0, len(rows)-1)
             expected = dict(v=1, revision=previous, slot=i, job=row["job_hash"],
                             requires=accepted.get(dep), evidence=evidence["final_hash"],
-                            observed_scope=row["scope_hash"], summary=doc["summary"])
+                            observed_scope=observed_scope, summary=doc["summary"])
             if link:
                 expected["result"] = expected["observed_scope"] = link["anchor"]
             require(doc == expected, BAD)
@@ -505,7 +546,7 @@ def _verify(workspace, pin_path, files_with_host=None, *, algorithm=fmt.work.SOF
                 current_slots=len(rows), accepted_slots=sorted(accepted), revision=revision,
                 source_files_checked=files_with_host is not None and decisions > 0, operator_presence_checked=False,
                 linked_previews_checked=derived, linked_outputs_checked=linked,
-                legacy_research=legacy_research,
+                legacy_research=legacy_research, research_exports_checked=exports,
                 wall_time_verified=False, factual_accuracy_checked=False, algorithm=algorithm,
                 hardware_attested=False)
 

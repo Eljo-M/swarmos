@@ -225,14 +225,21 @@ def project(row, locator, provider_hash):
     return ordered
 
 
-def verify_sources(folder, trusted_anchor, brief=None, *, algorithm=work.SOFTWARE):
+def verify_sources(folder, trusted_anchor, brief=None, *, algorithm=work.SOFTWARE, queue_source=False):
     folder = directory(folder)
-    inventory(folder, {"locators.json", "receipts.jsonl"})
+    expected = {"locators.json", "receipts.jsonl"}
+    if queue_source:
+        expected.add("anchor.json")
+    inventory(folder, expected)
     doc = parse(load(folder / "locators.json", 131072))
     fields(doc, "anchor providers retrieved_utc_ms topic requested abstracts metadata_only complete locators note")
     schemas = work.validators()
     a = trusted_anchor
     anchor(a, 5, schemas, algorithm=algorithm)
+    if queue_source:
+        local = parse(load(folder / "anchor.json", 4096))
+        anchor(local, 5, schemas, algorithm=algorithm)
+        require(local == a, "wrong collection anchor")
     anchor(doc["anchor"], 5, schemas, algorithm=algorithm)
     require(doc["anchor"] == a, "unexpected source anchor")
     text(doc["topic"], 120)
@@ -342,6 +349,11 @@ def renderer(name, data):
 def verify(folder, pin_path, source_proof=None, *, commitments_only=False, algorithm=work.SOFTWARE):
     folder = directory(folder)
     pin = external(pin_path, folder)
+    return _verify_manifest(folder, pin, source_proof, commitments_only=commitments_only, algorithm=algorithm)
+
+
+def _verify_manifest(folder, pin, source_proof, *, algorithm, commitments_only=False, queue_terms=None):
+    """Use only an external pin or the anchors and plan already authenticated in a queue."""
     fields(pin, "anchor source_anchor plan_hash")
     schemas = work.validators()
     a, source = pin["anchor"], pin["source_anchor"]
@@ -369,6 +381,13 @@ def verify(folder, pin_path, source_proof=None, *, commitments_only=False, algor
         require(plan["run"] == a["run"] and plan["source_anchor"] == source
                 and plan["outputs"] == OUTPUTS, "wrong research export scope")
         brief_check(plan["brief"], plan["ids"])
+        if queue_terms is not None:
+            topic, count = queue_terms
+            brief = plan["brief"]
+            require(source_proof is not None and brief["topic"] == topic and brief["requested"] == count
+                    and plan["ids"] == list(range(1, count + 1))
+                    and all(row["kind"] == "abstract" for row in brief["sources"]),
+                    "export did not use the full reviewed collection")
     steps = ledger(load(folder / "receipts.jsonl", 131072), a, plan_hash, BUNDLE_POLICY, schemas,
                    algorithm=algorithm)
     require(steps[0] == ("research.approve", "prepared", source["final_hash"], plan_hash),
@@ -415,7 +434,10 @@ def verify(folder, pin_path, source_proof=None, *, commitments_only=False, algor
                   selected=len(plan["ids"]), source_chain_verified=False, hardware_attested=False, algorithm=algorithm,
                   answer_accuracy_checked=False, rendered_content_checked=False)
     if source_proof is not None:
-        result.update(verify_sources(source_proof, source, plan["brief"], algorithm=algorithm))
+        result.update(verify_sources(source_proof, source, plan["brief"], algorithm=algorithm,
+                                     queue_source=queue_terms is not None))
+        if queue_terms is not None:
+            require(result["full_collection_reconstructed"], "incomplete queue source reconstruction")
     return result
 
 
