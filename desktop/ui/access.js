@@ -140,6 +140,18 @@
  const exactEntries=(scope,s)=>scope&&exactLabel(s)?scope.controls.filter(c=>
   exactLabel(c.label)&&c.label.toLowerCase()===s.toLowerCase()):[]
  let npStatus='',npChecking=false,npActive=false,npLast=-1
+ let linked=null,linkTimer
+ const linkInfo=$('notepadLinked')
+ const returnToPlan='Return to the task plan and review the Calculator result again.'
+ window.clearLinkedResult=()=>{
+  if(!linked)return
+  clearTimeout(linkTimer)
+  const field=$('notepadText')
+  field.value=linked.previous;field.readOnly=false
+  linked=null;linkInfo.hidden=true;linkInfo.textContent=''
+  if(approval?.result)clearApproval()
+  sync()
+ }
  const draft=()=>$('notepadText').value
  const safeDraft=()=>draft().trim()&&draft().length<=16000&&!/[\u0000-\u0008\u000b-\u001f\u007f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/.test(draft())
  const write=()=>choice?.action==='write'?$('accessText').value:''
@@ -215,13 +227,32 @@
   $('accessIntent').value=plain(action).slice(0,140)
   sync();goto($('findWindows').disabled?'display':'findWindows')
  }
- window.openNotepad=({text:value=''}={})=>{
-  if(busy)return
+ window.openNotepad=({text:value='',result}={})=>{
+  if(busy)return false
+  if(result!==undefined&&(value||!result||typeof result.text!=='string'||!/^(?:0|[1-9]\d{0,11}|-[1-9]\d{0,5})$/.test(result.text)||
+   !/^[a-f0-9]{32}$/.test(result.anchor?.run)||result.anchor.count!==1||
+   !Number.isInteger(result.source)||!Number.isInteger(result.slot)||result.source<0||result.source>=result.slot||result.slot>5||
+   !Number.isSafeInteger(result.expires_utc_ms)||result.expires_utc_ms<=Date.now()||result.expires_utc_ms>Date.now()+120000))return false
+  window.clearLinkedResult()
   tab('pc')
   const field=$('notepadText')
-  if(value&&value!==field.value&&(!field.value||confirm('Replace the current Notepad draft in SwarmOS?')))field.value=normalized(value)
+  if(result){
+   linked={run:result.anchor.run,text:result.text,until:result.expires_utc_ms,previous:field.value}
+   field.readOnly=true;field.value=result.text
+   linkInfo.textContent='Calculator result from task '+(result.source+1)+' · Read-only for task '+(result.slot+1)+'. '
+   addButton(linkInfo,'Return to manual draft',()=>window.clearLinkedResult())
+   linkInfo.hidden=false
+   linkTimer=setTimeout(()=>{
+    window.clearLinkedResult()
+    if(!npActive)text('pcResult',returnToPlan)
+   },Math.max(0,linked.until-Date.now()))
+  }else if(value&&value!==field.value){
+   if(field.value&&!confirm('Replace the current Notepad draft in SwarmOS?'))return false
+   field.value=normalized(value)
+  }
   $('notepad').open=true
   sync();goto('notepadText')
+  return true
  }
  $('toNotepad').onclick=()=>window.openNotepad()
  $('toOffice').onclick=()=>goto('officeRefresh')
@@ -457,6 +488,7 @@
   text('accessConfirmTitle',note?'Review Notepad draft':'Review one Windows action')
   box.replaceChildren(line(details()))
   if(note){
+   if(p.result)box.append(line('Verified Calculator result · Windows will ask before opening Notepad.'))
    box.append(make('b','Windows Notepad · Unsaved draft'),make('pre',p.text),make('b','New workspace'),
     make('pre',[p.folder,p.filename,p.snapshot].join('\n')),
     line('Opening Notepad can take focus or restore tabs. The new draft file stays empty until you save it. SwarmOS saves a separate copy of the checked text in Verified.txt.'))
@@ -470,7 +502,7 @@
     line('Esc stops pending work. Stop cannot undo an action the app already received.'))
   }
   approval={...p,kind,screen:screenId(d)}
-  text('approveAccess',note?'Approve once & open':'Continue to Windows')
+  text('approveAccess',note&&!p.result?'Approve once & open':'Continue to Windows')
   text('accessExpiry','Expires at '+new Date(p.expires_utc_ms).toLocaleTimeString())
   expiry=setTimeout(()=>{text('accessExpiry','Expired · Return and review again.');$('approveAccess').disabled=true},Math.min(2147483647,p.expires_utc_ms-Date.now()+1))
   $('accessConfirm').showModal()
@@ -488,18 +520,23 @@
    review(p,'access',d);text('pcResult','Waiting for approval')
   })
  }
- $('notepadPreview').onclick=()=>{
+ $('notepadPreview').onclick=async()=>{
   if($('notepadPreview').disabled)return
-  const value=draft()
-  windowsTask('Preparing the draft…',async(d,check)=>{
-   const p=await invoke('notepad_preview',{request:{text:value,display:d}})
+  const value=draft(),ticket=linked
+  try{await windowsTask('Preparing the draft…',async(d,check)=>{
+   if(ticket!==linked||ticket&&(value!==ticket.text||Date.now()>=ticket.until))throw Error(returnToPlan)
+   const request=ticket?{text:'',display:d,result:ticket.run}:{text:value,display:d}
+   const p=await invoke('notepad_preview',{request})
    check()
+   if(ticket!==linked||ticket?.run!==p?.result||ticket&&ticket.until!==p.expires_utc_ms)throw Error(returnToPlan)
    if(value!==draft()||p?.text!==value||!p.folder||!p.filename||p.snapshot!=='Verified.txt'||screenId(p.display)!==screenId(d))
     throw Error('Notepad preview changed. Check your draft and display.')
    review(p,'notepad',d);text('pcResult','Waiting for approval')
-  })
+  })}finally{
+   if(ticket&&ticket===linked&&!approval?.result){window.clearLinkedResult();text('pcResult',returnToPlan)}
+  }
  }
- $('cancelAccess').onclick=$('accessConfirm').oncancel=()=>{clearApproval();text('pcResult','Cancelled · No action taken')}
+ $('cancelAccess').onclick=$('accessConfirm').oncancel=()=>{if(approval?.result)window.clearLinkedResult();clearApproval();text('pcResult','Cancelled · No action taken')}
  const steps={open:'Opening',show:'Showing',populate:'Writing',draft:'Checking draft',snapshot:'Saving verified copy',uncover:'Uncover Notepad'}
  const stream=window.__TAURI__.event.listen('notepad-step',({payload:p})=>{
   if(!npActive||p?.slot!==0||p.app!=='Notepad'||!Number.isSafeInteger(p.elapsed_ms)||p.elapsed_ms<0||
@@ -522,7 +559,10 @@
      throw Error('Selection changed or expired. Review again.')
     npActive=note;npLast=-1
     if(!note)text('pcResult','After Windows approval, switch to '+plain(p.window.app)+' within 10 seconds. Keep it in front.')
-    const observe=window.taskQueue?.capture(note?'notepad':'control',note?p.text:p.window.app)
+    if(note&&p.result!==linked?.run)throw Error(returnToPlan)
+    const observe=note&&p.result?window.taskQueue?.capture('notepadResult',p.result):
+     window.taskQueue?.capture(note?'notepad':'control',note?p.text:p.window.app)
+    if(note&&p.result&&typeof observe!=='function')throw Error(returnToPlan)
     const result=await invoke(note?'notepad_run':'access_run',{approval:p.approval})
     if(note){
      if(result?.saved!==false||result.snapshot!=='Verified.txt'||!result.folder)throw Error('Check the Notepad draft directly.')
@@ -543,6 +583,7 @@
    })
   }finally{
    npActive=false
+   if(note&&p.result)window.clearLinkedResult()
    if(note&&current==='pc')checkNotepad()
    if(!note)resetList('Find windows again before another action.')
   }

@@ -23,6 +23,25 @@ const SEPARATORS: [&str; 9] = [
 fn clean_word(s: &str) -> &str {
     s.trim_matches(|c: char| matches!(c, ',' | ';' | '.' | '?' | '!' | ':'))
 }
+// Match the operation after a polite introduction. Keep the reviewed task
+// byte-for-byte, including that introduction, in the signed proposal.
+pub(super) fn instruction(mut s: &str) -> &str {
+    for prefix in [
+        "please ",
+        "can you ",
+        "could you ",
+        "will you ",
+        "would you ",
+        "please ",
+    ] {
+        if s.get(..prefix.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+        {
+            s = s[prefix.len()..].trim_start()
+        }
+    }
+    s
+}
 fn starts(s: &str) -> bool {
     matches!(
         s,
@@ -65,6 +84,37 @@ fn starts(s: &str) -> bool {
             | "buy"
             | "in"
             | "make"
+            | "copy"
+            | "paste"
+            | "put"
+            | "record"
+            | "save"
+            | "rename"
+            | "remove"
+            | "move"
+            | "export"
+            | "publish"
+            | "submit"
+            | "stage"
+            | "scan"
+            | "locate"
+            | "list"
+            | "identify"
+            | "compare"
+            | "fetch"
+            | "retrieve"
+            | "deep"
+            | "reconcile"
+            | "organize"
+            | "summarise"
+            | "describe"
+            | "build"
+            | "generate"
+            | "print"
+            | "draw"
+            | "arrange"
+            | "attach"
+            | "convert"
     )
 }
 fn launch(s: &str) -> bool {
@@ -170,21 +220,33 @@ pub(super) fn parts(goal: &str) -> Result<Vec<Part<'_>>> {
             break;
         }
         let word = clean_word(piece(i));
-        let prior = lower[start..spans[at].0].trim();
+        let prior = instruction(lower[start..spans[at].0].trim());
         let note = prior.contains("notepad");
         let this_verb = prior.split_whitespace().next().unwrap_or_default();
         let same_app = (note
-            && matches!(word, "type" | "write" | "enter" | "add")
-            && !prior.contains(" type "))
+            && matches!(word, "type" | "write" | "enter" | "add" | "paste" | "put")
+            && !prior
+                .split_whitespace()
+                .any(|v| matches!(v, "type" | "write" | "enter" | "add" | "paste" | "put")))
             || (prior.contains("calculator")
                 && matches!(word, "compute" | "calculate")
-                && !prior.contains(" calculate "))
+                && !prior
+                    .split_whitespace()
+                    .any(|v| matches!(v, "calculate" | "compute")))
             || (matches!(this_verb, "open" | "use" | "inspect" | "in")
                 && matches!(
                     word,
                     "read" | "check" | "type" | "enter" | "switch" | "inspect"
                 )
                 && !ordered
+                && !loose[spans[i].0..]
+                    .split([',', ';', '\n'])
+                    .next()
+                    .is_some_and(|s| {
+                        s.to_ascii_lowercase().split_whitespace().any(|w| {
+                            matches!(clean_word(w), "notepad" | "calculator" | "excel" | "word")
+                        })
+                    })
                 && !prior.contains(" and "));
         let app_list = (launch(prior) || launch_name)
             && !prior.contains(" type ")

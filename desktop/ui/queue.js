@@ -34,14 +34,21 @@
  let handoff=null
  function release(){
   if(!handoff)return
-  handoff.strip.remove()
+  const previous=handoff
   handoff=null
+  previous.strip.remove()
+  if(previous.kind==='notepadResult')window.clearLinkedResult?.()
+  previous.owner?.retire()
  }
+ $('stop').addEventListener('click',()=>{
+  if(handoff&&!handoff.owner?.record)release()
+ })
  // No status scraping or global event attribution. Capture a result callback
  // only at a matching approval in this view, and retire it on navigation.
  function capture(kind,value){
   const h=handoff
-  if(!h||current!==h.view||kind!==h.kind||!h.strip.isConnected)return
+  if(!h||current!==h.view||kind!==h.kind||!h.strip.isConnected||
+    kind==='notepadResult'&&!h.linked())return
   const match=kind==='calculator'?canonical(h.value)===canonical(value):
     ['office','control'].includes(kind)?normalizeApp(h.value)===normalizeApp(value):h.value===value
   if(!match)return
@@ -103,10 +110,28 @@
   const journalLink=addButton(head,'Order receipt',()=>{if(journal)openReceipt(journal.receipt)})
   journalLink.hidden=true
   changed.hidden=true
-  foot.append(make('p','Review tasks separately. Accept results to release dependent tasks. No content passes between steps.'))
+  foot.append(make('p','Accept each result before reviewing dependent tasks. A step shares no content unless you link a Calculator result to Notepad.'))
   const add=addButton(foot,'Add task',()=>{if(!busy&&entries.length<6){edit();row();sync()}})
-  card.append(head,list,foot);panel.node.append(card,results)
-  function edit(){changed.hidden=!p}
+  // A single, plan-local navigator follows the user into a long review.
+  // It can only reveal the requested row, never dispatch or approve it.
+  const group=line('','queueGroup'),rail=line('','queueRail'),totals=make('span'),jump=make('select')
+  rail.setAttribute('role','group');rail.setAttribute('aria-label','Task navigation')
+  totals.setAttribute('role','status');totals.setAttribute('aria-atomic','true')
+  jump.setAttribute('aria-label','Jump to a task')
+  jump.add(new Option('Jump to…',''));jump.options[0].disabled=true
+  jump.onchange=()=>{
+   const row=entries[Number(jump.value)]
+   if(jump.value!==''&&row&&!busy&&activePlans.has(plan))row.back()
+   jump.value=''
+  }
+  rail.append(totals,jump)
+  let target=null
+  const focus=addButton(rail,'',()=>{if(!busy&&activePlans.has(plan))target?.back()})
+  card.append(list,foot);group.append(head,rail,card,results);panel.node.append(group)
+  function edit(){
+   if(handoff?.kind==='notepadResult')release()
+   changed.hidden=!p
+  }
   const plan={sync}
   activePlans.add(plan)
   const snapshot=()=>entries.map(r=>r.snapshot())
@@ -142,6 +167,10 @@
    if(!activePlans.has(plan)||!card.isConnected||current!=='chat'||stop!==stopGeneration||
      JSON.stringify(snapshot())!==data||row.skip||row.record)return false
    if(linked)return true
+   if(row.snapshot().input){
+    feedback.textContent='The Calculator result could not be linked. Review the previous task and try again.'
+    return false
+   }
    if(!confirm('This plan could not be linked to receipts. Continue to the regular review without task credit? No dependent task can be released.'))return false
    feedback.textContent='Separate review only. No result can be linked to this task.'
    return 'manual'
@@ -151,14 +180,31 @@
    add.disabled=lock||entries.length>=6
    add.hidden=entries.length>=6
    for(const r of entries)r.sync(lock)
-   const observed=entries.filter(r=>r.record).length
-   summary.textContent=(p?modelTitle({label:p.model})+' · '+participants+' proposed worker'+(participants===1?'':'s'):'Manual setup')+
-    ' · '+entries.length+' tasks · '+observed+' with receipts'
-   panel.status.textContent=note||'Choose a task to review. No automatic approvals.'
+   const count=phase=>entries.filter(r=>r.phase===phase).length
+   const bits=[count('accepted')+' of '+entries.length+' accepted']
+   if(count('match'))bits.push(count('match')+' to check')
+   if(count('held'))bits.push(count('held')+' waiting')
+   if(count('skipped'))bits.push(count('skipped')+' skipped')
+   if(totals.textContent!==bits.join(' · '))totals.textContent=bits.join(' · ')
+   const next=['match','inspect','approval','ready','setup','held','skipped'].find(count)
+   target=entries.find(r=>r.phase===next)
+   focus.hidden=!target
+   if(target){
+    const i=entries.indexOf(target)+1
+    focus.textContent=({match:'Check result ',inspect:'Inspect result ',approval:'View review ',ready:'Review task ',setup:'Set up task ',held:'See blocker ',skipped:'View task '})[next]+i
+    focus.title='Show task '+i+'. No action starts.'
+   }
+   jump.disabled=focus.disabled=lock
+   summary.textContent=(p?modelTitle({label:p.model})+' suggested '+participants+' worker'+(participants===1?'':'s'):'Manual setup')+
+    ' · Review one action at a time'
+   panel.status.textContent=note||''
+   panel.status.hidden=!note
   }
   function row(initial){
    const i=entries.length,n=i+1
    const block=make('details','','queueLine'),bar=make('summary'),caption=make('span','','queueTitle')
+   const destination=new Option('',String(i))
+   jump.add(destination);jump.value=''
    const title=make('b'),detail=make('small'),state=make('span','','queueState')
    caption.append(title,detail);bar.append(make('span',String(n),'queueIndex'),caption,state)
    const form=line('','queueSettings'),grid=line('','queueGrid'),hint=make('p'),actions=line('','queueActions')
@@ -180,6 +226,12 @@
    qty.type='number';qty.min=1;qty.max=12;qty.value=initial?.count||1
    const slot=()=>after.value===''?null:Number(after.value)
    const allows=()=>slot()===null||entries[slot()].verified
+   // Only the operator can request a result link. A model plan never sets it.
+   const transfer=make('label','','queueTransfer'),link=make('input'),sourceName=make('span')
+   link.type='checkbox';link.checked=false
+   transfer.append(link,sourceName);form.append(transfer)
+   const calculator=()=>type.value==='notepad'&&slot()!==null&&entries[slot()]?.snapshot().tool==='calculator'
+   const linked=()=>calculator()&&allows()&&link.checked
    const exact=initial?.task&&goal.includes(initial.task)?initial.task:''
    subject.value=['files','approval'].includes(type.value)?exact:initial?.subject||''
    const feedback=make('small','','queueWarning'),observed=line('','queueObserved')
@@ -198,36 +250,52 @@
    form.append(hint,observed,actions);block.append(bar,form);list.append(block)
    const module=line('','queueModule')
    results.append(module)
-   const r={verified:false,pending:false,record:null,skip:false,label:'',sync:refresh,
-    snapshot:()=>r.skip?{tool:'unsupported',subject:'',count:1,after:null}:
+   const r={verified:false,pending:false,record:null,skip:false,label:'',sync:refresh,back,
+    retire(){if(!r.record&&localReview){localReview=false;feedback.textContent='Review closed. Check for previous effects before retrying.';sync()}},
+    snapshot:()=>r.skip?{tool:'unsupported',subject:'',count:1,after:null}:linked()?
+     {tool:'notepad',subject:'',count:1,after:slot(),input:'calculator_result'}:
      {tool:type.value,subject:value(),count:type.value==='photos'?qty.valueAsNumber:1,after:slot()}}
    entries.push(r)
-   let generation=0,localReview=false
+   let generation=0,localReview=false,reviewStamp=null
    const value=()=>type.value==='notepad'?subject.value:subject.value.trim()
    function refresh(lock){
+    if(localReview&&!r.record&&reviewStamp!==stopGeneration){
+     localReview=false
+     feedback.textContent='Review interrupted. Check for partial results before trying again.'
+    }
     const key=type.value,[name,term,max,description]=routes[key]
     title.textContent=name
-    detail.textContent=type.value===initial?.tool&&value()===(initial.subject||exact)?initial.task:value()||initial?.task||'Select an action'
+    if(!calculator()||!allows())link.checked=false
+    transfer.hidden=!calculator()||!!r.record
+    link.disabled=lock||r.skip||!allows()||!!r.record
+    sourceName.textContent=calculator()?'Use the checked number from Calculator task '+(slot()+1)+(allows()?'':' after you accept it'):''
+    const binding=linked()?'Calculator result from task '+(slot()+1):''
+    if(question)question.textContent=(binding?'Original request · ':'')+initial.task
+    detail.textContent=binding||(type.value===initial?.tool&&value()===(initial.subject||exact)?initial.task:value()||initial?.task||'Select an action')
     detail.title=initial?.task||detail.textContent
     body.firstChild.textContent=term
     subject.maxLength=max||1
-    hint.textContent=description
+    hint.textContent=linked()?'Review only the accepted number in Notepad. Windows asks before opening it. This link is single-use and expires after two minutes.':description
     if(key==='photos'){
      const number=photoWorkers(qty.valueAsNumber)
      if(number)hint.textContent=number+' image worker'+(number===1?'':'s')+' for this step. '+description
     }
     const waiting=!allows()
     grid.hidden=hint.hidden=!!r.record
-    body.hidden=!!r.record||!term
+    body.hidden=!!r.record||!term||linked()
     size.hidden=!!r.record||key!=='photos'
     state.textContent=r.label||(r.skip?'Skipped':waiting?'After '+(slot()+1):
       localReview?'Awaiting approval':key==='unsupported'?'Set up':key==='approval'?'Configure':'Review')
     state.classList.toggle('wait',waiting||r.skip)
+    r.phase=r.verified?'accepted':r.pending?'match':r.record?'inspect':r.skip?'skipped':
+     waiting?'held':localReview?'approval':key==='unsupported'||key==='approval'?'setup':'ready'
+    block.dataset.phase=r.phase
+    destination.textContent=n+' · '+name+' · '+state.textContent
     for(const el of [type,after,subject,qty])el.disabled=lock||r.skip||!!r.record
     after.disabled||=!i
     review.disabled=lock||waiting||key==='unsupported'
     review.hidden=!!r.record||r.skip
-    review.textContent=localReview&&module.childElementCount?'Continue review':
+    review.textContent=linked()?'Review linked number':localReview&&module.childElementCount?'Continue review':
       key==='approval'?'Configure tool':key==='photos'?'Review in Windows…':'Review'
     skip.hidden=!!r.record
     skip.textContent=r.skip?'Restore':'Skip'
@@ -240,8 +308,9 @@
     generation++;localReview=false;module.replaceChildren();feedback.textContent=''
     if(handoff?.owner===r)release()
    }
-   for(const field of [subject,qty,after,type])field.oninput=()=>{
+   for(const field of [subject,qty,after,type,link])field.oninput=()=>{
     if(busy||r.record)return
+    if(field===type||field===after)link.checked=false
     discard();edit()
     if(field===type){subject.value='';qty.value=1}
     sync()
@@ -251,12 +320,13 @@
     const target=r.record?observed:bar
     if(r.record)target.tabIndex=-1
     target.focus({preventScroll:true})
-    target.scrollIntoView({block:r.record?'start':'nearest'})
+    target.scrollIntoView({block:'start'})
    }
    async function run(){
     if(busy||scanning||r.record||r.skip||!allows()||!activePlans.has(plan)||!card.isConnected)return
     if(localReview&&module.childElementCount){module.scrollIntoView({block:'start'});return}
-    const key=type.value,v=value(),number=qty.valueAsNumber,warning=issue(key,v,number)
+    const key=type.value,transfer=linked(),v=transfer?'Calculator result from task '+(slot()+1):value()
+    const number=qty.valueAsNumber,warning=issue(key,v,number)
     if(warning){feedback.textContent=warning;subject.focus();return}
     discard();release()
     const sealed=await seal(r,feedback)
@@ -266,19 +336,22 @@
      if(sealed!==true||journal?.run!==revision||generation!==version||stop!==stopGeneration||!activePlans.has(plan)||!card.isConnected||
         r.record||!validRecord(anchor)||anchor.public_key!==journal?.key||
         !proof?.isConnected||!$('chatProof').contains(proof))return false
-     r.record=proof;r.label=label
+     r.record=proof;r.label=label;r.observedRun=anchor.run
      const accept=(verified==='review'||verified===true)&&typeof scope==='string'&&scope.trim().length>0
      r.pending=accept
      observed.hidden=false
-     observed.replaceChildren(make('b',label),make('p',routes[key][0]+' · '+v,'queueOriginal'))
+     const requested=routes[key][0]+' · '+v
+     observed.replaceChildren(make('b',label))
+     if(typeof scope!=='string'||scope.split('\n',1)[0]!==requested)observed.append(make('p',requested,'queueOriginal'))
      if(scope)observed.append(make('pre',scope))
      const digest=make('details')
      digest.append(make('summary','Receipt digest'),make('pre',anchor.final_hash))
      observed.append(digest)
-     feedback.textContent=r.verified?'':'Dependent tasks are on hold.'
+     feedback.textContent=entries.some(job=>job.snapshot().after===i)?'Dependent tasks are on hold.':''
      if(accept){
       r.label='Check match'
-      observed.append(make('p','Check the outcome against this task. Windows will ask before recording acceptance. No other task starts automatically.'))
+      const guidance=make('p','Check the outcome against this task. Windows will ask before recording acceptance. No other task starts automatically.')
+      observed.append(guidance)
       const match=line('','queueActions')
       const fresh=()=>activePlans.has(plan)&&card.isConnected&&r.record===proof&&r.pending&&
        generation===version&&match.isConnected&&allows()&&journal?.run===revision&&
@@ -294,7 +367,8 @@
             reply.revision!==revision||reply.evidence!==anchor.run||reply.slot!==i||
             [revision,anchor.run].includes(reply.anchor.run))throw Error()
          const confirmation=evidence('Task '+n+' · Accepted by you',reply.anchor)
-         r.verified=true;r.pending=false;r.label='Accepted by you'
+         r.verified=true;r.pending=false;r.label='Accepted by you';r.acceptedRun=reply.anchor.run
+         guidance.textContent='Accepted by you. Each remaining task needs its own review.'
          feedback.textContent='';match.remove()
          addButton(observed,'Acceptance receipt',()=>openReceipt(confirmation))
          sync()
@@ -320,7 +394,42 @@
      }
      sync();return true
     }
-    const go=()=>{localReview=true;sync()}
+    const go=()=>{localReview=true;reviewStamp=stop;sync()}
+    if(transfer){
+     const source=slot(),previous=entries[source]
+     const fresh=()=>sealed===true&&revision===journal?.run&&stop===stopGeneration&&version===generation&&
+      !r.record&&!r.skip&&activePlans.has(plan)&&card.isConnected&&linked()&&source===slot()&&
+      JSON.stringify(snapshot())===journal.data
+     if(!fresh())return
+     let ticket
+     await action('Checking plan',async()=>{
+      try{
+       const t=await invoke('queue_result',{revision,source,slot:i})
+       const now=Date.now()
+       if(!fresh()||current!=='chat'||!validRecord(t?.anchor)||t.anchor.count!==1||
+          t.anchor.public_key!==journal.key||t.revision!==revision||t.source!==source||t.slot!==i||
+          !previous.observedRun||!previous.acceptedRun||t.evidence!==previous.observedRun||
+          t.acceptance!==previous.acceptedRun||[revision,t.evidence,t.acceptance].includes(t.anchor.run)||
+          typeof t.text!=='string'||!/^(?:0|[1-9]\d{0,11}|-[1-9]\d{0,5})$/.test(t.text)||
+          !Number.isSafeInteger(t.expires_utc_ms)||t.expires_utc_ms<=now||t.expires_utc_ms>now+120000)return
+       ticket=t
+      }catch{/* No number or fallback text is released on refusal. */}
+     })
+     if(!fresh()||current!=='chat')return
+     if(!ticket||ticket.expires_utc_ms<=Date.now()){
+      feedback.textContent='Cannot verify the Calculator link. Check the accepted task and request a fresh review.'
+      return
+     }
+     evidence('Task '+n+' · Calculator result link',ticket.anchor)
+     if(window.openNotepad({result:ticket})!==true){
+      feedback.textContent='Notepad review did not open. Request a fresh link to try again.'
+      return
+     }
+     go()
+     addStrip('notepadResult',ticket.anchor.run,observe,back,'Task '+n+' · Notepad · '+v)
+     handoff.linked=fresh;handoff.owner=r
+     return
+    }
     if(['notepad','control','calculator','office','files','approval'].includes(key)){
      if(key==='notepad'){
       window.openNotepad({text:v})
@@ -373,7 +482,7 @@
     else if(value?.goal===goal&&!value.anchor&&textOK(value.notice,140)&&Array.isArray(value.outline)&&
       value.outline.length>=2&&value.outline.length<=6&&value.outline.every((item,i)=>
        item&&Object.hasOwn(routes,item.tool)&&textOK(item.task,240)&&item.task.trim()&&goal.includes(item.task)&&
-       textOK(item.subject,routes[item.tool][2])&&item.task.includes(item.subject)&&item.count===1&&
+       textOK(item.subject,routes[item.tool][2])&&item.task.includes(item.subject)&&amount(item.count,item.tool==='photos'?12:1)&&
        (item.after===null||i>0&&item.after===i-1))){
       outline=value.outline
       reason=value.notice+' Check the steps taken from your message. No app has run.'

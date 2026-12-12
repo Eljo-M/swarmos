@@ -126,6 +126,7 @@ impl Task {
 
     fn revoke_previews(&mut self) {
         self.lab.cancel();
+        self.handoffs.revoke_result();
         self.reconciliation = None;
         self.access = Default::default();
         self.layout = Default::default();
@@ -1028,6 +1029,7 @@ fn main() {
             training::training_verify,
             queue::queue_plan,
             queue::handoff::queue_revision,
+            queue::handoff::transfer::queue_result,
             queue::handoff::queue_accept,
             new_thread,
             save_turn,

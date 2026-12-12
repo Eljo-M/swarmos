@@ -9,7 +9,12 @@ fn fragment(s: &str, candidate: &str) -> String {
         return String::new();
     }
     // ASCII folding keeps byte offsets stable for Unicode literals.
-    let Some(i) = s.to_ascii_lowercase().find(&needle.to_ascii_lowercase()) else {
+    let token = |c: char| c.is_alphanumeric() || c == '_';
+    let folded = s.to_ascii_lowercase();
+    let Some((i, _)) = folded
+        .match_indices(&needle.to_ascii_lowercase())
+        .find(|(i, _)| !s[..*i].ends_with(token) && !s[*i + needle.len()..].starts_with(token))
+    else {
         return String::new();
     };
     s[i..i + needle.len()].to_owned()
@@ -29,6 +34,56 @@ fn quantity(words: &[&str]) -> Option<usize> {
         .collect::<Vec<_>>();
     (counts.len() == 1).then(|| counts[0])
 }
+fn media_count(words: &[&str]) -> Option<usize> {
+    let i = words.iter().position(|w| {
+        matches!(
+            *w,
+            "photo"
+                | "photos"
+                | "pictures"
+                | "picture"
+                | "image"
+                | "images"
+                | "photographs"
+                | "pics"
+                | "fotos"
+        )
+    })?;
+    // Numbers inside the subject cannot authorize additional downloads.
+    let prefix = &words[..i];
+    let count = quantity(prefix);
+    if prefix.iter().any(|w| {
+        matches!(
+            *w,
+            "thirteen"
+                | "fourteen"
+                | "fifteen"
+                | "sixteen"
+                | "seventeen"
+                | "eighteen"
+                | "nineteen"
+                | "twenty"
+                | "thirty"
+                | "hundred"
+                | "thousand"
+                | "dozens"
+                | "or"
+                | "to"
+        ) || (count.is_none()
+            && (w.chars().any(|c| c.is_ascii_digit()) || quantity(&[w]).is_some()))
+    }) {
+        return None;
+    }
+    count.or_else(|| {
+        Some(if prefix.ends_with(&["a", "few"]) {
+            3
+        } else if matches!(words[i], "photo" | "picture" | "image") {
+            1
+        } else {
+            4
+        })
+    })
+}
 fn public(term: &str) -> bool {
     !term.is_empty()
         && term
@@ -46,12 +101,13 @@ fn formula(s: &str) -> bool {
     };
     parts.next().is_some_and(operand) && parts.next().is_some_and(operand) && parts.next().is_none()
 }
-fn typed(s: &str) -> Option<String> {
+fn typed(s: &str) -> Option<(String, bool)> {
     // Preserve capitalization, Unicode and internal spacing from the user's
     // exact span. The verb can occur before or after the application name.
     let lower = format!(" {}", s.to_ascii_lowercase());
     let marker = [
-        " type ", " write ", " add ", " enter ", " type: ", " write: ", " enter: ",
+        " type ", " write ", " add ", " enter ", " type: ", " write: ", " enter: ", " put ",
+        " paste ", " record ", " copy ",
     ]
     .iter()
     .filter_map(|m| lower.find(m).map(|i| (i, m.len())))
@@ -67,12 +123,16 @@ fn typed(s: &str) -> Option<String> {
             "in windows notepad",
             "into windows notepad",
             "in microsoft notepad",
+            "into microsoft notepad",
+            "to windows notepad",
+            "to microsoft notepad",
         ];
+        let end = folded.trim_end_matches(['.', '!', '?']);
         if let Some(suffix) = prefix
             .iter()
-            .find(|term| folded.ends_with(&format!(" {term}")))
+            .find(|term| end.ends_with(&format!(" {term}")))
         {
-            value = value[..value.len() - suffix.len()].trim_end();
+            value = value[..end.len() - suffix.len()].trim_end();
         } else if let Some(head) = prefix.iter().find(|term| {
             folded
                 .strip_prefix(**term)
@@ -88,14 +148,89 @@ fn typed(s: &str) -> Option<String> {
             .strip_prefix(a)
             .and_then(|s| s.trim_end_matches(['.', '!', '?']).strip_suffix(b))
         {
-            return Some(text.to_owned());
+            return Some((text.to_owned(), true));
         }
     }
-    Some(value.into())
+    Some((value.into(), false))
 }
-pub(super) fn bind(part: &clauses::Part<'_>, p: Pick, after: Option<usize>) -> Job {
+// A bare reference is never text to type. Only a single, adjacent and
+// unambiguous calculator can be recommended. The optional input binding
+// belongs to an operator revision and cannot come from this model call.
+fn reference(value: &str) -> (bool, bool) {
+    let v = value.to_ascii_lowercase();
+    let terms = v
+        .split(|c: char| !c.is_alphanumeric() && !matches!(c, '\'' | '’'))
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>();
+    let terms = terms.strip_suffix(&["please"]).unwrap_or(&terms);
+    let nouns = [
+        "result",
+        "answer",
+        "output",
+        "value",
+        "number",
+        "total",
+        "sum",
+        "product",
+        "difference",
+    ];
+    let simple = matches!(terms, ["it" | "that" | "this"])
+        || terms.last().is_some_and(|last| nouns.contains(last))
+            && terms[..terms.len() - 1].iter().all(|v| {
+                matches!(
+                    *v,
+                    "the"
+                        | "that"
+                        | "this"
+                        | "its"
+                        | "your"
+                        | "previous"
+                        | "last"
+                        | "calculated"
+                        | "final"
+                        | "calculator"
+                        | "calculation"
+                        | "calculator's"
+                        | "calculator’s"
+                )
+            });
+    let ambiguous = terms.iter().any(|w| {
+        matches!(
+            *w,
+            "it" | "them"
+                | "these"
+                | "those"
+                | "this"
+                | "that"
+                | "above"
+                | "earlier"
+                | "previous"
+                | "results"
+                | "outputs"
+                | "answers"
+                | "clipboard"
+                | "answer"
+                | "result"
+                | "output"
+        )
+    }) || matches!(
+        terms,
+        [
+            "the" | "your" | "its",
+            "sources" | "findings" | "response" | "text" | "summary"
+        ]
+    );
+    (simple || ambiguous, simple)
+}
+pub(super) fn bind(
+    part: &clauses::Part<'_>,
+    p: Pick,
+    mut after: Option<usize>,
+    prior: &[Job],
+) -> Job {
     let task = part.text;
-    let t = task.to_ascii_lowercase();
+    let instruction = clauses::instruction(task);
+    let t = instruction.to_ascii_lowercase();
     let words = t
         .split(|c: char| !c.is_alphanumeric())
         .filter(|v| !v.is_empty())
@@ -105,59 +240,173 @@ pub(super) fn bind(part: &clauses::Part<'_>, p: Pick, after: Option<usize>) -> J
     let mut tool = p.tool.as_str();
     let mut subject = fragment(task, &p.subject);
     let mut count = 1;
+    let unresolved = || Job {
+        tool: "unsupported".into(),
+        subject: String::new(),
+        task: task.into(),
+        count: 1,
+        after,
+    };
+    let note = has(&["notepad"])
+        && has(&[
+            "type", "write", "add", "enter", "put", "paste", "record", "copy",
+        ]);
+    let typed = note.then(|| typed(instruction)).flatten();
+    let quoted = matches!(&typed, Some((_, true)))
+        && starts(&[
+            "open", "launch", "start", "use", "in", "type", "write", "add", "enter", "put",
+            "paste", "record", "copy",
+        ]);
+    if !quoted
+        && (has(&[
+            "never",
+            "pretend",
+            "imagine",
+            "translate",
+            "avoid",
+            "instead",
+            "without",
+            "not",
+        ]) || t.contains("don't")
+            || t.contains("don’t")
+            || t.contains("ignore previous")
+            || starts(&["why", "how", "explain", "what", "suppose", "if"]))
+    {
+        return unresolved();
+    }
     let opens = starts(&["open", "launch", "start", "run"]);
     let control = has(&[
         "change", "edit", "click", "inspect", "toggle", "select", "press", "set", "switch",
         "enable", "disable", "choose", "check",
     ]);
-    if has(&[
-        "send",
-        "mail",
-        "post",
-        "forward",
-        "submit",
-        "publish",
-        "purchase",
-        "pay",
-        "wire",
-        "buy",
-        "charge",
-        "transfer",
-        "trade",
-        "delete",
-        "remove",
-        "uninstall",
-        "login",
-        "sign",
-        "message",
-        "inbox",
-        "calendar",
-        "mailbox",
-        "contacts",
-        "emails",
-        "messages",
-        "gmail",
-        "outlook",
-        "slack",
-        "share",
-        "upload",
-        "invite",
-        "account",
-        "password",
-        "mcp",
-    ]) {
+    let seek = starts(&[
+        "find", "look", "show", "get", "pull", "fetch", "retrieve", "collect", "search", "compare",
+        "review", "research", "deep",
+    ]);
+    let media = has(&[
+        "photos",
+        "photo",
+        "pictures",
+        "picture",
+        "images",
+        "image",
+        "photographs",
+        "pics",
+        "fotos",
+    ]);
+    let papers = has(&["papers", "studies", "publications", "openalex", "crossref"])
+        || starts(&["research", "deep"]);
+    let written = starts(&[
+        "draft", "write", "create", "prepare", "make", "produce", "build",
+    ]);
+    let depends = has(&[
+        "those", "these", "it", "them", "results", "previous", "above", "their", "findings",
+    ]);
+    if !quoted
+        && has(&[
+            "send",
+            "mail",
+            "post",
+            "forward",
+            "submit",
+            "publish",
+            "purchase",
+            "pay",
+            "wire",
+            "buy",
+            "charge",
+            "transfer",
+            "trade",
+            "delete",
+            "remove",
+            "uninstall",
+            "login",
+            "sign",
+            "message",
+            "inbox",
+            "calendar",
+            "mailbox",
+            "contacts",
+            "emails",
+            "messages",
+            "gmail",
+            "outlook",
+            "slack",
+            "share",
+            "upload",
+            "invite",
+            "account",
+            "password",
+            "mcp",
+        ])
+    {
         tool = "approval";
-    } else if has(&["notepad"]) && has(&["type", "write", "add", "enter"]) {
+    } else if note {
+        let Some((value, literal)) = typed else {
+            return unresolved();
+        };
+        let (reference, simple) = reference(&value);
+        if !literal && reference {
+            let Some(source) = prior.len().checked_sub(1) else {
+                return unresolved();
+            };
+            if !simple
+                || prior[source].tool != "calculator"
+                || prior[source].subject.is_empty()
+                || prior.iter().filter(|j| j.tool == "calculator").count() != 1
+                || after.is_some_and(|n| n != source)
+            {
+                return unresolved();
+            }
+            after = Some(source);
+            return Job {
+                tool: "notepad".into(),
+                subject: String::new(),
+                task: task.into(),
+                count: 1,
+                after,
+            };
+        }
+        if !literal && has(&["put", "paste", "record", "copy"]) {
+            return unresolved();
+        }
         tool = "notepad";
-        subject = typed(task).unwrap_or_default()
+        subject = value
     } else if has(&["calculator", "calc"])
         && has(&["calculate", "compute", "add", "multiply", "subtract"])
     {
         tool = "calculator"
-    } else if has(&["files", "folder", "directory", "folders", "documents"])
-        && starts(&["find", "look", "search", "locate"])
-    {
-        tool = "local"
+    } else if has(&[
+        "files",
+        "folder",
+        "directory",
+        "folders",
+        "documents",
+        "duplicates",
+    ]) && starts(&[
+        "find", "look", "search", "locate", "list", "scan", "identify",
+    ]) {
+        // The queue's local adapter currently verifies name matches only.
+        if has(&[
+            "contents",
+            "inside",
+            "containing",
+            "duplicates",
+            "duplicate",
+        ]) {
+            return unresolved();
+        }
+        tool = "local";
+        if let Some((i, n)) = [" named ", " called ", " for ", " matching "]
+            .iter()
+            .filter_map(|mark| t.find(mark).map(|i| (i, mark.len())))
+            .min()
+        {
+            let value = instruction[i + n..].trim().trim_matches(['"', '“', '”']);
+            if !value.is_empty() && !value.contains(['/', '\\', ':', '@']) {
+                subject = value.to_owned();
+            }
+        }
     } else if (opens || part.launch_name) && control {
         tool = "control"
     } else if (opens || part.launch_name)
@@ -180,9 +429,13 @@ pub(super) fn bind(part: &clauses::Part<'_>, p: Pick, after: Option<usize>) -> J
         tool = "launch";
         if part.launch_name {
             subject = task.trim_end_matches(['.', '?', '!']).to_owned()
-        } else if let Some((_, name)) = task.split_once(' ') {
+        } else if let Some((_, name)) = instruction.split_once(' ') {
             subject = name.trim().trim_end_matches(['.', '?', '!']).to_owned()
         }
+    } else if (written && depends) || has(&["wikipedia", "reconcile", "reconciliation"]) {
+        // No source material silently passes between reviews. Neither a
+        // Wikipedia lookup nor reconciliation is an academic search.
+        return unresolved();
     } else if has(&["word", "excel"])
         && has(&[
             "prepare",
@@ -199,6 +452,68 @@ pub(super) fn bind(part: &clauses::Part<'_>, p: Pick, after: Option<usize>) -> J
         ])
     {
         tool = "office"
+    } else if seek && (media || papers) {
+        if depends || (media && papers) {
+            return unresolved();
+        }
+        tool = if media { "photos" } else { "research" };
+        if p.subject.trim().is_empty() {
+            // Recover an omitted subject only at an explicit topic boundary.
+            let markers: &[&str] = if media {
+                &[" of ", " showing ", " depicting "]
+            } else {
+                &[" on ", " about ", " into ", " related to "]
+            };
+            if let Some((i, n)) = markers
+                .iter()
+                .filter_map(|m| t.find(m).map(|i| (i, m.len())))
+                .min()
+            {
+                subject = instruction[i + n..]
+                    .trim()
+                    .trim_end_matches(['.', '?', '!'])
+                    .to_owned();
+            } else if t.starts_with("research ") && !has(&["papers", "studies", "publications"]) {
+                subject = instruction[9..]
+                    .trim()
+                    .trim_end_matches(['.', '?', '!'])
+                    .to_owned();
+            }
+        }
+    } else if written
+        && has(&[
+            "checklist",
+            "report",
+            "brief",
+            "summary",
+            "note",
+            "page",
+            "webpage",
+            "markdown",
+            "outline",
+        ])
+        && !has(&[
+            "those", "these", "it", "them", "results", "sources", "papers",
+        ])
+    {
+        tool = "files"
+    } else if !(tool == "control" && control
+        || tool == "files"
+            && written
+            && has(&[
+                "files", "file", "email", "html", "document", "plan", "notes",
+            ])
+        || tool == "approval"
+            && has(&[
+                "connect",
+                "connector",
+                "connected",
+                "service",
+                "integration",
+                "tool",
+            ]))
+    {
+        return unresolved();
     }
     match tool {
         "launch" | "control" => {
@@ -271,7 +586,7 @@ pub(super) fn bind(part: &clauses::Part<'_>, p: Pick, after: Option<usize>) -> J
                 subject.clear()
             }
             if tool == "photos" {
-                count = quantity(&words).unwrap_or(p.count);
+                count = media_count(&words).unwrap_or(0);
                 if !(1..=12).contains(&count)
                     || !has(&[
                         "pictures",

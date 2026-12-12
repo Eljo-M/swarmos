@@ -53,6 +53,151 @@ fn no_private_routes_or_incomplete_tasks() {
 fn pair(first: &str, second: &str) -> Value {
     json!({"workers":4,"jobs":[{"tool":first,"subject":"hello","uses":0,"count":1},{"tool":second,"subject":"19+4","uses":0,"count":1}]})
 }
+fn suggestions(goal: &str) -> Vec<Job> {
+    let p = parts(goal).unwrap();
+    // Intentionally unrelated output. It cannot add a connection, supply
+    // an argument, force extra downloads or silently skip any part.
+    let picks = p
+        .iter()
+        .map(|_| json!({"tool":"approval", "subject":"", "uses":0, "count":12}))
+        .collect::<Vec<_>>();
+    let raw = json!({"workers":4,"jobs":picks}).to_string();
+    read(&p, &raw, 0).unwrap().1
+}
+#[test]
+fn references_offer_only_a_reviewable_dependency_in_both_planning_modes() {
+    for goal in [
+        "Please calculate 120 * 3 in Calculator then type the result in Notepad",
+        "Open Calculator and calculate 120 * 3, then open Notepad and type it",
+        "Use Calculator to compute 120 * 3 and paste its value into Notepad",
+        "Compute 120 * 3 in Calculator; put that number in Notepad",
+        "Compute 120 * 3 in Calculator then open Notepad and type the result, please.",
+        "Calculate 120 * 3 in Calculator and write in Notepad: the calculated total",
+    ] {
+        let Review::Outline { outline, .. } = fallback(goal, &parts(goal).unwrap(), INVALID) else {
+            panic!()
+        };
+        for j in [suggestions(goal), outline] {
+            assert_eq!(j.len(), 2, "{goal}");
+            assert_eq!(j[0].tool, "calculator", "{goal}");
+            assert_eq!(j[0].subject, "120 * 3", "{goal}");
+            assert_eq!(j[1].tool, "notepad", "{goal}");
+            assert_eq!(j[1].after, Some(0), "{goal}");
+            assert!(j[1].subject.is_empty(), "{goal}");
+            assert!(serde_json::to_value(&j[1]).unwrap().get("input").is_none());
+        }
+    }
+}
+#[test]
+fn ambiguous_references_never_turn_into_literal_text() {
+    for goal in [
+        "Open Paint then type the result in Notepad",
+        "Type it in Notepad then launch Paint",
+        "Calculate 3+7 in Calculator, calculate 4+5 in Calculator then type the result in Notepad",
+        "Calculate 2+8 in Calculator then type the result and its units in Notepad",
+        "Calculate 2+8 in Calculator then open Notepad and type the answer, rounded.",
+        "Calculate 7/0 in Calculator then type the result in Notepad",
+        "Search Wikipedia for ocelots then type the sources in Notepad",
+        "Calculate 3-2 in Calculator then open Word then paste it into Notepad",
+    ] {
+        let jobs = suggestions(goal);
+        let note = jobs.iter().find(|j| j.task.contains("Notepad")).unwrap();
+        assert_eq!(note.tool, "unsupported", "{goal}");
+        assert_eq!(note.subject, "", "{goal}");
+    }
+    for text in [
+        "it",
+        "the result",
+        "the previous answer",
+        "delete the file",
+        "Réponse  7",
+    ] {
+        let goal = format!("Calculate 3+5 in Calculator then write “{text}” in Notepad.");
+        let j = suggestions(&goal);
+        assert_eq!(j[1].subject, text);
+        assert_eq!(j[1].tool, "notepad");
+    }
+}
+#[test]
+fn mixed_scopes_keep_requested_unsupported_work_in_the_plan() {
+    for (goal, first, second) in [
+        (
+            "Search my files for invoices and create a checklist",
+            "local",
+            "files",
+        ),
+        ("Open Paint and draw a tree", "launch", "unsupported"),
+        ("Open Paint then sketch a cloud", "launch", "unsupported"),
+        (
+            "Find papers about seagrass, then create a cited slide deck",
+            "research",
+            "unsupported",
+        ),
+        (
+            "Find duplicates in my folder, then make a checklist",
+            "unsupported",
+            "files",
+        ),
+        (
+            "Look up Arctic foxes on Wikipedia then open Paint",
+            "unsupported",
+            "launch",
+        ),
+        (
+            "Find two images of skis and summarize them",
+            "photos",
+            "unsupported",
+        ),
+        (
+            "Research tidal power and write a report",
+            "research",
+            "files",
+        ),
+        (
+            "Find five photos of lakes then open Calculator",
+            "photos",
+            "launch",
+        ),
+        ("Open Paint and export a snapshot", "launch", "unsupported"),
+    ] {
+        let jobs = suggestions(goal);
+        assert_eq!(jobs.len(), 2, "{goal}");
+        assert_eq!(jobs[0].tool, first, "{goal}");
+        assert_eq!(jobs[1].tool, second, "{goal}");
+        assert!(jobs
+            .iter()
+            .all(|r| goal.contains(&r.task) && r.task.contains(&r.subject)));
+    }
+    let goal = "Find local files named Été 2025, open Paint and fetch three photos of herons";
+    let j = suggestions(goal);
+    assert_eq!(j.len(), 3);
+    assert_eq!(j[0].subject, "Été 2025");
+    assert_eq!(j[1].subject, "Paint");
+    assert_eq!(j[2].subject, "herons");
+    assert_eq!(j[2].count, 3);
+}
+#[test]
+fn a_model_cannot_expand_or_invent_picture_scope() {
+    for (goal, expected) in [
+        ("Find 1 photo of 2 cranes then open Paint", 1),
+        ("Find two pictures of birds in 2024 then open Paint", 2),
+        ("Find photos of beetles then open Paint", 4),
+        ("Find 13 photos of rabbits then open Paint", 0),
+        ("Get two or three photos of bison then open Paint", 0),
+        ("Find photos of those then open Paint", 0),
+    ] {
+        let j = suggestions(goal);
+        if expected == 0 {
+            assert_eq!(j[0].tool, "unsupported", "{goal}");
+        } else {
+            assert_eq!(j[0].count, expected, "{goal}");
+        }
+    }
+    let p = parts("Find 3 photos of notebooks then open Paint").unwrap();
+    let mut v = pair("photos", "launch");
+    v["jobs"][0]["subject"] = json!("book");
+    assert!(read(&p, &v.to_string(), 0).unwrap().1[0].subject.is_empty());
+}
 #[test]
 fn binds_the_whole_operator_span_for_typed_text_and_arithmetic() {
     let guesses = pair("launch", "calculator").to_string();

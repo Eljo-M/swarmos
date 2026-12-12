@@ -71,20 +71,34 @@
  // body. Otherwise check for sibling tasks before matching a greedy editor,
  // window-action or connection rule. These clauses never grant authority.
  function mixed(t,note){
-  const lead=/^(?:open|launch|start|run|use|control|inspect|in|check|read|review|summarize|search|find|research|look up|write|type|add|enter|create|prepare|calculate|compute|draft|send|post|pull up|show|collect|update|get|make)\b/iu
+  const lead=/^(?:open|launch|start|run|use|control|inspect|in|check|read|review|summari[sz]e|search|find|research|deep research|look up|look for|scan|list|locate|fetch|retrieve|compare|identify|write|type|add|enter|create|prepare|calculate|compute|draft|send|post|pull up|show|collect|update|get|make|reconcile|organize|put|paste)\b/iu
   if(!lead.test(t))return false
   const content=note?note[1]:t
-  const pieces=content.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|(?:^|\s)'[^']*'(?=\s|$)/gu,' item ')
+  const masked=content.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|(?:^|\s)'[^']*'(?=\s|$)/gu,' item ')
+  const pieces=masked
     .split(/(?:\s*[,;]\s*|[.!?]\s+|\s+(?:and(?: then)?|then|also|plus|while|next|finally|afterwards|&)\s+|\n+)+/iu)
     .map(s=>s.trim().replace(/^(?:and |then |also |next |finally |afterwards |please )+/iu,'')).filter(Boolean)
   if(pieces.length<2)return false
   const pc=/\b(?:notepad|calculator|paint|word|excel|office|windows|outlook|g-?mail|inbox|slack|teams|calendar|mcp|connector|connected app|apps?|window|vs code|powerpoint|crm|settings|chrome|edge|firefox|visual studio|blender|bambu studio)\b/iu
-  const step=/^(?:open|launch|start|run|use|control|inspect|check|read|search|find|look up|calculate|compute|send|post|share|summarize|research|collect|pull up|show|create|prepare|draft|write|type|enter|switch to|in|review|update|get|download|upload|delete|remove|pay|buy|make|publish|submit|move|copy|rename|save)\b/iu
+  const step=/^(?:open|launch|start|run|use|control|inspect|check|read|search|find|look up|look for|calculate|compute|send|post|share|summari[sz]e|research|collect|pull up|show|create|prepare|draft|write|type|enter|switch to|in|review|update|get|download|upload|delete|remove|pay|buy|make|publish|submit|move|copy|rename|save|paste|put|record|stage|reconcile|export|print|scan|locate|list|identify|compare|fetch|retrieve|deep research|organize|describe|build|generate|attach|convert|draw)\b/iu
+  // A first capability and an independent request are enough for a plan.
+  // No individual clause is sent to a provider by this parser. A source
+  // followed by an unsupported transformation must stay visible as well.
+  const source=/^(?:(?:deep )?research |(?:find|search|look|show|list|scan|locate|identify|fetch|retrieve|collect|pull up|get|compare|review|check)\b.*\b(?:photos?|photographs?|pictures?|pics|images?|studies|papers|publications|articles|wikipedia|openalex|crossref|files|folders?|directory|documents|duplicates)\b)/iu
+  const output=/^(?:create|prepare|make|draft|write|build|produce)\b.*\b(?:checklist|brief|report|page|outline|summary|draft|website|markdown|note)\b/iu
+  // Preserve an explicitly ordered remainder for manual review even when
+  // no capability recognizes its verb. Quoted strings remain a single span.
+  const orderedRemainder=/(?:\s+(?:then|afterwards|finally)\s+|;\s*)\S/iu.test(masked)&&
+     (source.test(pieces[0])||pc.test(pieces[0])||output.test(pieces[0])||!!note)
+  const different=source.test(pieces[0])&&pieces.slice(1).some(p=>step.test(p)&&
+     !/^(?:send|post|share|upload|pay|buy|delete|publish|submit|remove|download)\b/iu.test(p))||
+    output.test(pieces[0])&&pieces.slice(1).some(p=>source.test(p))
   const orderedPublic=/\b(?:then|afterwards|next|finally)\s+(?:find|research|collect|review|show|search|pull up|get)\b/iu.test(t)&&
    /\b(?:photos?|pictures?|images?|articles|papers|studies|research)\b/iu.test(pieces[0])
-  if(!note&&!pc.test(t)&&!orderedPublic&&!/^(?:open|launch|start|run|control|inspect|in|use) /iu.test(t))return false
+  if(!note&&!different&&!orderedRemainder&&!pc.test(t)&&!orderedPublic&&!/^(?:open|launch|start|run|control|inspect|in|use) /iu.test(t))return false
   if(!note&&pieces.length===2&&/^(?:open|start|use) (?:my )?(?:microsoft |windows )?calculator$/iu.test(pieces[0])&&
     /^(?:calculate|compute|work out) \d{1,6}\s*[+*×\-−]\s*\d{1,6}$/iu.test(pieces[1]))return false
+  if(orderedRemainder)return true
   return pieces.slice(1).some((p,i)=>{
    if(step.test(p)){
     if(!note&&!i&&/^(?:open|launch|start|use|control|inspect|in) /iu.test(pieces[0])&&
@@ -168,7 +182,13 @@
    if(/(?:[A-Za-z]:[\\/]|\\\\|https?:|(?:^|\s)[~.]*[\\/]|@|\b(?:password|passphrase|secret|token|api key|credential|example|explain|tutorial|instructions for|how to)\b)/iu.test(t))return null
    return {kind:'queue'}
   }
-  if(note)return {kind:'notepad',text:note[1]}
+  if(note){
+   // No previous message, clipboard value or app content can fill a bare
+   // reference. The exact quoted literal path has already returned above.
+   const reference=/\b(?:it|this|that|these|those|them|above|earlier|previous|results?|outputs?|answers?|clipboard)\b|^(?:(?:the|its|your|final|calculated|calculator|calculation) +)*(?:number|value|sum|total|product|difference|sources|findings|response|text|summary)[.?!]*$/iu
+   if(reference.test(note[1]))return {kind:'limit',message:'Include the Calculator task before this step, or put the exact text to type in quotes.'}
+   return {kind:'notepad',text:note[1]}
+  }
   if(!/[\r\n]/u.test(raw)){
    const dup=/^(?:find|identify|locate|check for|look for) (?:the |all |any )?(?:duplicate files|duplicates)(?: (?:in|under|on) (?:my |a |the |this |local )*(?:files|folder|directory|computer|pc))?$/iu.test(t)
    if(dup)return {kind:'local',mode:'duplicates',query:''}

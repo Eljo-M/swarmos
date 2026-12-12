@@ -14,6 +14,7 @@ alone cannot establish hardware attestation.
 Pin v1 API (JSON, UTF-8)
   {v:1, source:QUEUE_ANCHOR_OR_NULL, proposal?:{goal,model,workers,jobs},
    events:[{kind:"revision",anchor,jobs},
+           {kind:"result",anchor,revision,source,slot},
            {kind:"accept",anchor,revision,slot,evidence}, ...]}
 source may also be the full queue_plan response incl. anchor. Proposal jobs
 are the original ordered {tool,subject,task,count,after} rows. Revision jobs
@@ -28,13 +29,23 @@ associations and cannot check the subject, input spelling or content itself.
 
 Use local stationary copies named queue-RUN, handoff-RUN and the native
 prefix-RUN. Copy anchor.json and receipts.jsonl for each. Include
-commitments.json in each handoff directory. No original output files,
-credentials, model calls or HTTP services are required or opened.
+commitments.json in each handoff directory. No credentials, model calls
+or HTTP services are required.
 
 Optional --files-with-host SHA256 requests strict on-disk validation for every
 accepted operation. Supply the trusted Windows helper digest separately. This
-profile requires literal jobs and all locally saved replay and gallery files.
-Only Calculator and photo results are supported. Other tools fail closed.
+profile requires unredacted jobs and all saved outputs. Calculator, Notepad
+and photo results are supported. Other tools fail closed.
+
+Linked Notepad revisions add input="calculator_result", an empty subject
+and after pointing to an earlier Calculator row. Record the result event
+between the source acceptance and destination acceptance, including a full
+ticket anchor and the zero-based source and destination slots. Use
+--links-with-host SHA256 for mixed plans or --files-with-host for a complete
+on-disk check. The Calculator replay and destination plan, untouched empty
+launch file and verified copy are mandatory for a completed transfer. Only
+the signed expiry commitment is checked. Timing and popup consent cannot
+be established from this history.
 
 The signed proof binds task order, dependencies, result anchors and operator
 acceptance. Distinct sibling acceptances have no signed total order. Receipt
@@ -87,15 +98,22 @@ def scope(tool, subject, count):
 
 def projection(job, index):
     """Build a redacted trusted pin row from the actual reviewed UI input."""
-    fields(job, "tool subject count after")
+    fields(job, "tool subject count after"+(" input" if "input" in job else ""))
     tool, count, after = job["tool"], job["count"], job["after"]
     require(tool in LIMITS, BAD)
     fmt.text(job["subject"], LIMITS[tool], optional=True)
     require("\u00ad" not in job["subject"], BAD)
     ordered = dict(tool=tool, subject=job["subject"], count=count, after=after)
-    return dict(tool=tool, count=count, after=after,
-                job_hash=digest(encode(["queue.job.v1", index, ordered])),
-                scope_hash=scope(tool, job["subject"], count))
+    if "input" in job:
+        require(job["input"] == "calculator_result" and tool == "notepad"
+                and not job["subject"] and after is not None and count == 1, BAD)
+        ordered["input"] = job["input"]
+    result = dict(tool=tool, count=count, after=after,
+                  job_hash=digest(encode(["queue.job.v1", index, ordered])),
+                  scope_hash=scope(tool, job["subject"], count))
+    if "input" in job:
+        result["input"] = job["input"]
+    return result
 
 
 def shape(job, i):
@@ -270,7 +288,7 @@ def work_result(rows, external):
             and ("mcp" in tools.values()) == external, BAD)
 
 
-def native(proof, a, job, subject, files_with_host=None):
+def native(proof, a, job, subject, files_with_host=None, *, link=None):
     name, count = job["tool"], job["count"]
     require(name in PREFIX and (subject is None or subject.strip()), BAD)
     folder, plan, policy, rows = proof.read(PREFIX[name], a)
@@ -279,7 +297,8 @@ def native(proof, a, job, subject, files_with_host=None):
             from .queue_files import check
         else:
             from queue_files import check
-        check(folder, a, job, subject, rows, files_with_host, policy, plan, algorithm=proof.algorithm)
+        check(folder, a, job, subject, rows, files_with_host, policy, plan,
+              algorithm=proof.algorithm, link=link)
     if name == "research":
         return research(rows, plan, policy, subject, a["run"])
     if name == "photos":
@@ -314,7 +333,13 @@ def native(proof, a, job, subject, files_with_host=None):
                              op[3] if re.fullmatch("num[0-9]Button", op) else "!") for op in body[1:])
         require(re.fullmatch(r"(?:0|[1-9][0-9]{0,5})[+*-](?:0|[1-9][0-9]{0,5})", expression)
                 and scope(name, expression, 1) == job["scope_hash"], BAD)
-        return
+        if files_with_host:
+            if __package__:
+                from .queue_files import calculate
+            else:
+                from queue_files import calculate
+            return list(calculate(expression))[-1][1]
+        return None
     if name == "notepad":
         require(ops[:3] == [("notepad.approve", "prepared"), ("notepad.open", "observed"),
                             ("notepad.populate", "observed")] and
@@ -338,9 +363,33 @@ def native(proof, a, job, subject, files_with_host=None):
     require(rows[-1][3] == digest(encode(saved)), BAD)
 
 
-def _verify(workspace, pin_path, files_with_host=None, *, algorithm=fmt.work.SOFTWARE):
+def linked_value(event, revision, revision_hash, rows, accepted, results, proof):
+    fields(event, "kind anchor revision source slot")
+    i, dep = event["slot"], event["source"]
+    integer(i, 1, len(rows)-1)
+    integer(dep, 0, i-1)
+    require(event["revision"] == revision and i not in accepted and dep in accepted
+            and rows[i].get("input") == "calculator_result" and rows[i]["after"] == dep
+            and rows[dep]["tool"] == "calculator" and dep in results, BAD)
+    observed, value = results[dep]
+    require(type(value) is str, "a linked value needs a pinned Calculator replay")
+    doc = proof.handoff(event, "result", accepted[dep])
+    integer(doc["slot"], 1, len(rows)-1)
+    integer(doc["source"], 0, i-1)
+    integer(doc["expires_utc_ms"], 1, 2**64-1)
+    require(doc == dict(v=1, revision=revision_hash, source=dep, slot=i, evidence=observed,
+                        acceptance=accepted[dep], job=rows[i]["job_hash"],
+                        value=digest(value.encode()), expires_utc_ms=doc["expires_utc_ms"]), BAD)
+    return dict(slot=i, anchor=event["anchor"]["final_hash"], value=value, expires=doc["expires_utc_ms"])
+
+
+def _verify(workspace, pin_path, files_with_host=None, *, algorithm=fmt.work.SOFTWARE, links_with_host=None):
     if files_with_host is not None:
         binary(files_with_host, 32)
+    if links_with_host is not None:
+        binary(links_with_host, 32)
+        require(files_with_host is None or links_with_host == files_with_host, BAD)
+    host = links_with_host or files_with_host
     proof = Proof(workspace, algorithm=algorithm)
     name, raw = Path(pin_path), os.fspath(pin_path)
     require(not raw.startswith(("//", "\\\\")) and name.name and ":" not in name.name, "invalid external pin")
@@ -361,6 +410,7 @@ def _verify(workspace, pin_path, files_with_host=None, *, algorithm=fmt.work.SOF
     origin = source["final_hash"] if source else None
     previous, revision = origin, None
     rows, accepted, subjects = [], {}, []
+    results, pending, derived, linked = {}, None, 0, 0
     revisions, decisions, redacted = 0, 0, False
     events = pin["events"]
     require(type(events) is list and 0 <= len(events) <= 256 and (events or source), "empty or unbounded journal")
@@ -375,6 +425,11 @@ def _verify(workspace, pin_path, files_with_host=None, *, algorithm=fmt.work.SOF
                 shape(job, index)
                 if "subject" in job:
                     projected = projection(job, index)
+                    if "input" in projected:
+                        dep = job["after"]
+                        require(next_rows[dep]["tool"] == "calculator" and subjects[dep] is not None
+                                and re.fullmatch(r"(?:0|[1-9][0-9]{0,5}) *[+*×−-] *(?:0|[1-9][0-9]{0,5})",
+                                                 subjects[dep].strip()), BAD)
                 else:
                     fields(job, "tool count after job_hash scope_hash")
                     redacted = True
@@ -394,9 +449,15 @@ def _verify(workspace, pin_path, files_with_host=None, *, algorithm=fmt.work.SOF
             for slot, _ in doc["accepted"]:
                 integer(slot, 0, len(next_rows)-1)
             rows, accepted = next_rows, inherited
+            results = {i: record for i, record in results.items() if i in inherited}
+            pending = None
             revision = event["anchor"]["run"]
             previous = event["anchor"]["final_hash"]
             revisions += 1
+        elif kind == "result":
+            require(revision is not None and host is not None, "result links need a trusted helper hash")
+            pending = linked_value(event, revision, previous, rows, accepted, results, proof)
+            derived += 1
         else:
             require(kind == "accept" and revision is not None, BAD)
             fields(event, "kind anchor revision slot evidence")
@@ -406,27 +467,38 @@ def _verify(workspace, pin_path, files_with_host=None, *, algorithm=fmt.work.SOF
             row = rows[i]
             dep = row["after"]
             require(dep is None or dep in accepted, "unaccepted prerequisite")
-            native(proof, evidence, row, subjects[i], files_with_host)
+            link = None
+            if row.get("input") == "calculator_result":
+                require(pending is not None and pending["slot"] == i and host is not None, BAD)
+                link, pending = pending, None
+                linked += 1
+            strict = host if link or row["tool"] == "calculator" and subjects[i] is not None else files_with_host
+            value = native(proof, evidence, row, link["value"] if link else subjects[i], strict, link=link)
             doc = proof.handoff(event, kind, evidence["final_hash"])
             binary(doc["summary"], 32)
             integer(doc["slot"], 0, len(rows)-1)
-            require(doc == dict(v=1, revision=previous, slot=i, job=row["job_hash"],
-                                requires=accepted.get(dep), evidence=evidence["final_hash"],
-                                observed_scope=row["scope_hash"], summary=doc["summary"]), BAD)
+            expected = dict(v=1, revision=previous, slot=i, job=row["job_hash"],
+                            requires=accepted.get(dep), evidence=evidence["final_hash"],
+                            observed_scope=row["scope_hash"], summary=doc["summary"])
+            if link:
+                expected["result"] = expected["observed_scope"] = link["anchor"]
+            require(doc == expected, BAD)
             accepted[i] = event["anchor"]["final_hash"]
+            results[i] = evidence["final_hash"], value
             decisions += 1
     return dict(complete=bool(rows) and len(accepted) == len(rows), revisions=revisions,
                 proposal_signed=source is not None, proposal_contents_bound=proposal is not None,
                 revision_subjects_recomputed=bool(rows) and not redacted, accepted_events=decisions,
                 current_slots=len(rows), accepted_slots=sorted(accepted), revision=revision,
                 source_files_checked=files_with_host is not None and decisions > 0, operator_presence_checked=False,
+                linked_previews_checked=derived, linked_outputs_checked=linked,
                 wall_time_verified=False, factual_accuracy_checked=False, algorithm=algorithm,
                 hardware_attested=False)
 
 
-def verify(workspace, pin_path, *, files_with_host=None, algorithm=fmt.work.SOFTWARE):
+def verify(workspace, pin_path, *, files_with_host=None, algorithm=fmt.work.SOFTWARE, links_with_host=None):
     try:
-        return _verify(workspace, pin_path, files_with_host, algorithm=algorithm)
+        return _verify(workspace, pin_path, files_with_host, algorithm=algorithm, links_with_host=links_with_host)
     except (UnicodeError, ValueError, KeyError, TypeError, OSError, RecursionError, OverflowError, IndexError):
         raise Rejected("incomplete or malformed queue evidence") from None
 
@@ -436,10 +508,12 @@ def main():
     parser.add_argument("workspace")
     parser.add_argument("pin")
     fmt.work.algorithm_arg(parser)
-    parser.add_argument("--files-with-host", help="verify original Calculator/Commons outputs with a pinned Windows helper SHA-256")
+    parser.add_argument("--files-with-host", help="verify all Calculator, Notepad and Commons outputs with a pinned helper hash")
+    parser.add_argument("--links-with-host", help="pin the helper for Calculator and linked Notepad results in a mixed plan")
     args = parser.parse_args()
     try:
-        result = verify(args.workspace, args.pin, files_with_host=args.files_with_host, algorithm=args.algorithm)
+        result = verify(args.workspace, args.pin, files_with_host=args.files_with_host, algorithm=args.algorithm,
+                        links_with_host=args.links_with_host)
     except Rejected:
         print("Queue rejected. Check the trusted pin and evidence copies.", file=sys.stderr)
         return 1

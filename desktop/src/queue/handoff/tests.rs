@@ -54,6 +54,7 @@ impl Drop for Fixture {
 
 fn row(tool: &str, subject: &str, after: Option<usize>) -> Row {
     Row {
+        input: None,
         tool: tool.into(),
         subject: subject.into(),
         after,

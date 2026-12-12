@@ -10,6 +10,7 @@ pub(super) struct Observation {
     pub(super) scope: String,
     pub(super) summary: String,
     tool: &'static str,
+    pub(super) ticket: Option<transfer::Ticket>,
 }
 fn canonical(tool: &str, subject: &str, count: usize) -> String {
     let text = match tool {
@@ -48,12 +49,23 @@ impl Journal {
             r.jobs.iter().enumerate().any(|(i, job)| {
                 !r.accepted.contains_key(&i)
                     && job.after.is_none_or(|p| r.accepted.contains_key(&p))
+                    && job.input.is_none()
                     && job.tool == tool
                     && canonical(tool, &job.subject, job.count) == scope
             })
         }) {
             return;
         }
+        self.insert_observation(a, tool, scope, summary, None);
+    }
+    fn insert_observation(
+        &mut self,
+        a: &Anchor,
+        tool: &'static str,
+        scope: String,
+        summary: String,
+        ticket: Option<transfer::Ticket>,
+    ) {
         if self.results.len() >= LIMIT {
             if let Some(id) = self
                 .results
@@ -68,6 +80,7 @@ impl Journal {
         self.results.insert(
             a.run.clone(),
             Observation {
+                ticket,
                 anchor: a.clone(),
                 seq,
                 scope,
@@ -75,6 +88,10 @@ impl Journal {
                 summary,
             },
         );
+    }
+    pub(crate) fn linked_notepad(&mut self, ticket: transfer::Ticket, a: &Anchor) {
+        self.insert_observation(a, "notepad", ticket.anchor.final_hash.clone(),
+            format!("The separate verified copy matches the Calculator result from task {}. Notepad remains unsaved.", ticket.source + 1), Some(ticket));
     }
     pub(crate) fn launch(&mut self, name: &str, a: &Anchor) {
         self.observed(
@@ -173,7 +190,16 @@ impl Journal {
 
 impl Observation {
     pub(super) fn matches(&self, j: &Row) -> bool {
-        self.tool == j.tool && self.scope == canonical(&j.tool, &j.subject, j.count)
+        if let Some(ticket) = &self.ticket {
+            return self.tool == "notepad"
+                && j.tool == "notepad"
+                && j.input == Some(Input::Calculator)
+                && j.after == Some(ticket.source)
+                && self.scope == ticket.anchor.final_hash;
+        }
+        j.input.is_none()
+            && self.tool == j.tool
+            && self.scope == canonical(&j.tool, &j.subject, j.count)
     }
     pub(super) fn verify(&self, base: &Path, t: &Task, stop: &AtomicBool) -> Result<()> {
         running(stop)?;
@@ -214,11 +240,20 @@ impl Observation {
                 crate::windows::replay::load(&dir, a)?;
             }
             "launch" | "control" | "notepad" | "office" => {
-                check(hash(read_output(&dir.join("plan.json"), 65536)?) == r.plan_hash)?;
+                let raw = read_output(&dir.join("plan.json"), 65536)?;
+                check(hash(&raw) == r.plan_hash)?;
                 if self.tool == "notepad" {
                     check(
                         hash(read_output(&dir.join("Verified.txt"), 65536)?) == r.post_state_hash,
                     )?;
+                    if let Some(ticket) = &self.ticket {
+                        ticket.verify_stamp(base)?;
+                        ticket.verify_destination(&raw, &rows)?;
+                    } else {
+                        if let Ok(plan) = serde_json::from_slice::<Value>(&raw) {
+                            check(plan.get("result").is_none())?;
+                        }
+                    }
                 } else if self.tool == "office" {
                     let (app, name) = if self.scope == canonical("office", "Word", 1) {
                         ("Word", "Brief.docx")

@@ -42,7 +42,7 @@ pub struct Completed {
     pub message: String,
     pub folder: String,
 }
-fn calculation(input: &str) -> Result<(String, Vec<(String, String)>)> {
+pub(crate) fn calculation(input: &str) -> Result<(String, Vec<(String, String)>)> {
     let s = input.trim();
     let pos = s
         .find(['+', '-', '*'])

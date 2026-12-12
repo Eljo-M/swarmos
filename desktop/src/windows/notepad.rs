@@ -6,6 +6,7 @@ use crate::{
     audit::{directory, token},
     dispatch::read_output,
     proof::*,
+    queue::handoff::transfer::{self, Ticket},
     root, work, Session, Task,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -46,12 +47,14 @@ pub struct Status {
 pub struct Request {
     pub text: String,
     pub display: Display,
+    result: Option<String>,
 }
 pub struct Plan {
     id: String,
     preview: Preview,
     inventory: Vec<Display>,
     manifest: Vec<u8>,
+    ticket: Option<Ticket>,
 }
 #[derive(Clone, Serialize)]
 pub struct Preview {
@@ -62,6 +65,8 @@ pub struct Preview {
     pub filename: String,
     pub snapshot: String,
     pub expires_utc_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    result: Option<String>,
 }
 #[derive(Clone, Serialize)]
 struct Step {
@@ -130,7 +135,8 @@ fn ready(stop: &AtomicBool) -> Result<()> {
 }
 fn build(base: &Path, t: &Task, r: Request, id: String, expires: u64) -> Result<Plan> {
     directory(base)?;
-    if id.len() != 32
+    if r.result.is_some()
+        || id.len() != 32
         || !id
             .bytes()
             .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
@@ -172,10 +178,39 @@ fn build(base: &Path, t: &Task, r: Request, id: String, expires: u64) -> Result<
             filename,
             snapshot: SNAPSHOT.into(),
             expires_utc_ms: expires,
+            result: None,
         },
         inventory: t.displays.clone(),
         manifest,
+        ticket: None,
     })
+}
+fn preview(
+    base: &Path,
+    t: &Task,
+    mut request: Request,
+    id: String,
+    expires: u64,
+    ticket: Option<Ticket>,
+    stop: &AtomicBool,
+) -> Result<Plan> {
+    let Some(ticket) = ticket else {
+        return build(base, t, request, id, expires);
+    };
+    if !request.text.is_empty() || request.result.take().as_ref() != Some(&ticket.anchor.run) {
+        return Err(CHANGED.into());
+    }
+    ticket.confirm(base, t, stop, true)?;
+    request.text = ticket.text.clone();
+    let mut plan = build(base, t, request, id, ticket.expires_utc_ms)?;
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&plan.manifest).map_err(|_| CHANGED)?;
+    manifest["result"] = serde_json::json!(ticket.anchor.final_hash);
+    plan.manifest = bytes(&manifest)?;
+    plan.preview.approval = hash(&plan.manifest);
+    plan.preview.result = Some(ticket.anchor.run.clone());
+    plan.ticket = Some(ticket);
+    Ok(plan)
 }
 fn check(plan: &Plan, approval: &str, now: u64) -> Result<()> {
     let end = plan.preview.expires_utc_ms;
@@ -306,6 +341,7 @@ fn snapshot(dir: &Path, plan: &Plan, editor: &Editor) -> Result<String> {
     Ok(hash(data))
 }
 fn run(
+    app: &tauri::AppHandle,
     base: &Path,
     t: &Task,
     plan: Plan,
@@ -320,19 +356,43 @@ fn run(
         return Err(CHANGED.into());
     }
     let p = &plan.preview;
-    let fresh = build(
+    let fresh = preview(
         base,
         t,
         Request {
-            text: p.text.clone(),
+            text: if plan.ticket.is_some() {
+                String::new()
+            } else {
+                p.text.clone()
+            },
             display: p.display.clone(),
+            result: p.result.clone(),
         },
         plan.id.clone(),
         p.expires_utc_ms,
+        plan.ticket.clone(),
+        stop,
     )?;
     check(&fresh, approval, now()?)?;
     if bytes(&fresh.preview)? != bytes(p)? {
         return Err(CHANGED.into());
+    }
+    if let Some(link) = &plan.ticket {
+        let prompt=format!("Use the verified Calculator result from task {} in a new Notepad draft for task {}?\n\nExact text\n{}\n\nDisplay   {}\nNew file   {}\n\nNotepad can take focus or restore tabs. The draft remains unsaved. A separate Verified.txt will contain this number in the new workspace. No clipboard access or additional task is authorized.",
+            link.source+1,link.slot+1,p.text,p.display.id,p.filename);
+        crate::permissions::approve_leased(
+            &_focus,
+            app,
+            "Open Notepad with this number?",
+            &prompt,
+            stop,
+        )?;
+        link.confirm(base, t, stop, true)?;
+        ready(stop)?;
+        check(&plan, approval, now()?)?;
+        if displays()? != plan.inventory {
+            return Err(CHANGED.into());
+        }
     }
     if stop.load(Ordering::SeqCst) {
         return Err(STOPPED.into());
@@ -390,6 +450,9 @@ fn run(
                 }
                 if line == "notepad|launch" && editor.phase == 0 {
                     check(&plan, approval, now()?)?;
+                    if let Some(link) = &plan.ticket {
+                        link.confirm(base, t, stop, true)?;
+                    }
                     editor.phase = 1;
                     return launch(&file).map(Some);
                 }
@@ -469,7 +532,16 @@ pub async fn notepad_preview(
 ) -> Result<Preview> {
     work(state, move |t, stop| {
         t.notepad_pending = None;
-        let plan = build(&root(&app)?, t, request, token(), now()? + TTL)?;
+        let ticket = transfer::take(t, request.result.as_deref())?;
+        let plan = preview(
+            &root(&app)?,
+            t,
+            request,
+            token(),
+            now()? + TTL,
+            ticket,
+            stop,
+        )?;
         ready(stop)?;
         if displays()? != plan.inventory {
             return Err(CHANGED.into());
@@ -492,15 +564,20 @@ pub async fn notepad_run(
     work(state, move |t, stop| {
         let plan = t.notepad_pending.take().ok_or(CHANGED)?;
         let text = plan.preview.text.clone();
+        let ticket = plan.ticket.clone();
         let base = root(&app)?;
-        let done = run(&base, t, plan, &approval, stop, |step| {
+        let done = run(&app, &base, t, plan, &approval, stop, |step| {
             let _ = app.emit("notepad-step", step);
         })?;
         t.chat
             .exports
             .insert(done.folder.clone(), base.join(&done.folder));
         if !stop.load(Ordering::SeqCst) {
-            t.handoffs.notepad(&text, &done.anchor);
+            if let Some(ticket) = ticket {
+                t.handoffs.linked_notepad(ticket, &done.anchor);
+            } else {
+                t.handoffs.notepad(&text, &done.anchor);
+            }
         }
         Ok(done)
     })
@@ -516,6 +593,7 @@ mod tests {
     }
     fn request(text: &str) -> Request {
         Request {
+            result: None,
             text: text.into(),
             display: display(),
         }
@@ -637,4 +715,31 @@ mod tests {
         fs::remove_dir(base).unwrap();
         Ok(())
     }
+}
+
+// Build a real preview in queue integration tests without a Windows launch.
+#[cfg(test)]
+pub(crate) fn preview_fixture(
+    base: &Path,
+    t: &Task,
+    id: &str,
+    ticket: Ticket,
+    text: &str,
+) -> Result<Vec<u8>> {
+    let request = Request {
+        text: text.into(),
+        display: t.displays[0].clone(),
+        result: Some(ticket.anchor.run.clone()),
+    };
+    let plan = preview(
+        base,
+        t,
+        request,
+        id.into(),
+        now()? + TTL,
+        Some(ticket),
+        &AtomicBool::new(false),
+    )?;
+    check(&plan, &plan.preview.approval, now()?)?;
+    Ok(plan.manifest)
 }

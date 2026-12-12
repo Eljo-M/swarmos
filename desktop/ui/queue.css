@@ -1,15 +1,29 @@
 /* SPDX-License-Identifier: MIT */
-.taskQueue{margin-block:12px 6px;min-width:0;overflow-wrap:anywhere;border:1px solid var(--edge);background:var(--panel);border-radius:15px}
+.queueGroup{margin-block:12px 6px;min-width:0;overflow-wrap:anywhere}
+.queueGroup>.queueHeader,.taskQueue,.queueRail{border:1px solid var(--edge);background:var(--panel)}
+.queueGroup>.queueHeader{border-radius:15px 15px 0 0;border-bottom:0}
+.taskQueue{border-radius:0 0 15px 15px;border-top:0;min-width:0}
+.queueRail{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:7px 14px;background:var(--soft)}
+.queueRail span{flex:1;min-width:0;font-size:12px;font-variant-numeric:tabular-nums;color:var(--dim)}
+.queueRail select{font:12px/1.4 'Segoe UI',sans-serif;padding:6px 5px;max-width:87px;background:var(--soft);color:var(--fg);border:1px solid transparent;border-radius:7px}
+.queueRail select:hover{border-color:var(--dim)}
+.queueRail select:focus-visible{outline:2px solid var(--accent)}
+.queueRail button{color:var(--accent);background:var(--shade)}
+.queueGroup :is(button,input,select,summary,.queueObserved){scroll-margin-top:58px}
+.queueGroup .queueRail :is(button,select){scroll-margin-top:6px}
+.queueLine[data-phase=accepted] .queueIndex{background:var(--accent);color:var(--base)}
+.queueLine:is([data-phase=match],[data-phase=inspect]) :is(.queueState,.queueIndex){color:var(--warn)}
+.queueLine:is([data-phase=held],[data-phase=skipped]) .queueIndex{background:var(--soft);color:var(--dim)}
 .queueHeader,.queueFooter,.queueStrip,.queueActions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .queueHeader,.queueFooter,.queueStrip{justify-content:space-between;padding:13px 16px}
 .queueHeader h3{font-size:16px;font-weight:600;letter-spacing:-.3px;margin:0}
-.taskQueue small,.taskQueue p,.queueStrip small{display:block;font-size:12px;color:var(--dim);line-height:1.5}
+.taskQueue small,.taskQueue p,.queueStrip small,.queueHeader small{display:block;font-size:12px;color:var(--dim);line-height:1.5}
 .taskQueue p{margin:0}
 .queueHeader small{margin-top:3px}
 .taskQueue button,.queueStrip button{font-size:12px;padding:7px 10px}
 .turn .queueLine{border-top:1px solid var(--edge);padding:0}
 .turn .queueLine>summary{color:var(--fg)}
-.queueLine>summary{list-style:none;display:flex;gap:10px;align-items:center;padding:12px 16px;cursor:pointer}
+.queueLine>summary{list-style:none;display:flex;gap:10px;align-items:center;padding:9px 16px;cursor:pointer}
 .queueLine>summary:hover{background:var(--shade)}
 .queueIndex{display:grid;place-items:center;background:var(--shade);color:var(--accent);font-size:12px;font-variant-numeric:tabular-nums;border-radius:7px;min-width:26px;height:26px}
 .queueTitle{flex:1;min-width:0}
@@ -23,6 +37,10 @@
 .queueSettings{padding:0 16px 14px;display:grid;gap:10px}
 .queueGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.77fr);gap:10px}
 .queueSettings label{min-width:0;display:grid;gap:5px;color:var(--dim);font-size:12px}
+.queueSettings .queueTransfer{display:flex;align-items:center;gap:8px;border-radius:8px;padding:10px 12px;background:var(--soft);color:var(--fg);cursor:pointer}
+.queueSettings .queueTransfer input{width:16px;height:16px;flex:none;margin:0;accent-color:var(--accent)}
+.queueSettings .queueTransfer:has(input:checked){background:var(--shade);color:var(--accent)}
+.queueSettings .queueTransfer:has(input:disabled){cursor:default;color:var(--dim)}
 .queueSettings :is(select,input,textarea){min-width:0;width:100%;padding:8px 9px;font:13px/1.45 'Segoe UI',sans-serif;color:var(--fg);background:var(--base);border:1px solid var(--edge);border-radius:8px}
 .queueSettings textarea{min-height:64px;resize:vertical}
 .queueActions{justify-content:flex-end}
@@ -46,6 +64,9 @@
  .queueHeader,.queueFooter{padding-block:8px}
 }
 @media(max-width:560px){
+ .queueRail{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:5px 9px;gap:4px 8px}
+ .queueRail span{grid-column:1/-1}
+ .queueGroup :is(button,input,select,summary,.queueObserved){scroll-margin-top:93px}
  .queueHeader,.queueFooter,.queueLine>summary{padding:10px}
  .queueSettings{padding:0 10px 12px}
  .queueGrid{grid-template-columns:minmax(0,1fr)}

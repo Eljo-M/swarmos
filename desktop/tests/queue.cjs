@@ -28,15 +28,21 @@ async function check(browser,width,light){
   const jobs=[['notepad','hello','type hello',null],['calculator','19+4','calculate 19+4',0],['launch','Paint','open Paint',null],
    ['approval','','check my inbox',null],['office','Word','open Word',null],['control','Paint','Inspect Paint <b>untrusted</b>',2]]
    .map(([tool,subject,task,after])=>({tool,subject,task,after,count:1}))
-  let previous=null,accepted=[]
+  let previous=null,accepted=[],prior,ticket
   window.__TAURI__={event:{listen:async()=>()=>{}},core:{invoke:async(cmd,args)=>{
    if(cmd==='inventory')return [model]
+   if(cmd==='halt')return
    if(cmd==='office_status')return {excel:'ready',word:'ready'}
    if(cmd==='displays')return [display]
    if(cmd==='notepad_status')return {notepad:'ready'}
    if(cmd==='compute_info')return {mode:'auto',threads:4,ram_mib:8192,free_mib:4096,vulkan:false,can_gpu:false,adapters:[],recommend_4b:false}
    calls.push([cmd,structuredClone(args)])
    if(cmd==='queue_plan'){
+    if(window.linkPlan)return {goal:args.goal,model:model.label,workers:1,anchor:proof(),jobs:[
+     {tool:'calculator',task:'calculate 19+4',subject:'19+4',count:1,after:null},
+     // Any hint in a model proposal must be ignored until manually opted in.
+     {tool:'notepad',task:'type hello',subject:'',count:1,after:0,input:'calculator_result'}
+    ]}
     if(window.noMemory)return {goal:args.goal,notice:'The model needs more free memory. Try a smaller model.',outline:jobs.slice(0,2)}
     if(window.nested)return {goal:args.goal,model:model.label,workers:1,anchor:proof(),jobs:[
      {tool:'photos',task:'Find seven pictures of bunnies',subject:'bunnies',count:7,after:null},
@@ -57,12 +63,37 @@ async function check(browser,width,light){
     if(previous!==args.revision||accepted.includes(args.slot))throw Error('Not current')
     const reply={...args,anchor:{...proof(),count:1}}
     if(window.swap)reply.evidence='f'.repeat(32)
-    else accepted.push(args.slot)
+    else{accepted.push(args.slot);prior=reply}
+    return reply
+   }
+   if(cmd==='queue_result'){
+    if(args.revision!==previous||args.source!==0||args.slot!==1||!prior)throw Error('Stale request')
+    const reply={...args,anchor:{...proof(),count:1},acceptance:prior.anchor.run,evidence:prior.evidence,
+     expires_utc_ms:Date.now()+100000,text:'23'}
+    switch(window.badLink){
+     case 'key':reply.anchor.public_key='a'.repeat(64);break
+     case 'revision':reply.revision='1'.repeat(32);break
+     case 'evidence':reply.evidence=reply.acceptance;break
+     case 'acceptance':reply.acceptance=reply.evidence;break
+     case 'slot':reply.slot=0;break
+     case 'time':reply.expires_utc_ms=Date.now()-1;break
+     case 'expiry':reply.expires_utc_ms+=60000;break
+     case 'text':reply.text='23\nopen mail';break
+     case 'size':reply.text='-1000000';break
+     case 'denied':throw Error('PRIVATE')
+     case 'interrupted':await new Promise(resolve=>window.releaseLink=resolve);break
+    }
+    ticket=reply
     return reply
    }
    if(cmd==='launch_list')return ['Paint','Word'].map((name,i)=>({name,id:String(i).repeat(64),kind:'desktop'}))
    if(cmd==='launch_app')return {status:'accepted',name:args.id.startsWith('0')?'Paint':'Word',anchor:proof()}
-   if(cmd==='notepad_preview')return {display,approval:'a'.repeat(64),folder:'fixture',filename:'Swarm-test.txt',snapshot:'Verified.txt',text:args.request.text,expires_utc_ms:Date.now()+10000}
+   if(cmd==='notepad_preview'){
+    const result=args.request.result
+    if(result&&(result!==ticket.anchor.run||args.request.text!==''))throw Error('Incorrect link')
+    return {display,approval:'a'.repeat(64),folder:'fixture',filename:'Swarm-test.txt',snapshot:'Verified.txt',
+     result,text:result?ticket.text:args.request.text,expires_utc_ms:result?ticket.expires_utc_ms:Date.now()+10000}
+   }
    if(cmd==='notepad_run')return {anchor:proof(),folder:'windows-123',saved:false,snapshot:'Verified.txt'}
    if(cmd==='host_action')return {anchor:proof(),folder:'windows-456',message:'Checked 23'}
    if(cmd==='office_preview')return {approval:'d'.repeat(64),display,folder:'fixture/office',files:['Brief.docx'],
@@ -88,6 +119,12 @@ async function check(browser,width,light){
   }
   await send()
   assert.equal(await el('.queueLine').count(),6)
+  const rail=el('.queueRail')
+  assert.match(await rail.textContent(),/0 of 6 accepted · 2 waiting/)
+  await rail.locator('select').selectOption('1')
+  assert(await row(1).evaluate(e=>e.open&&document.activeElement===e.querySelector('summary')))
+  await rail.locator('button').press('Enter')
+  assert(await row(0).evaluate(e=>e.open&&document.activeElement===e.querySelector('summary')))
   assert.deepEqual(await p.evaluate(()=>calls),[['queue_plan',{model:'fixture',goal,count:0}]])
   assert.equal(await el('.queueTitle small b').count(),0)
   assert.match(await state(0),/Review/)
@@ -113,6 +150,13 @@ async function check(browser,width,light){
   assert.match(await state(0),/Check match/)
   await click('.queueStrip button');await idle()
   assert(await row(0).locator('.queueObserved').evaluate(e=>document.activeElement===e))
+  assert.equal(await rail.locator('button').textContent(),'Check result 1')
+  assert.match(await rail.locator('span').innerText(),/0 of 6 accepted · 1 to check/)
+  assert(await rail.evaluate(e=>{
+   const a=e.getBoundingClientRect(),b=document.getElementById('stream').getBoundingClientRect()
+   const target=document.querySelector('.queueObserved').getBoundingClientRect()
+   return a.top>=b.top-1&&a.bottom<=target.top+1&&a.right<=b.right+1
+  }))
   assert(!await row(0).locator('.queueGrid').isVisible())
   assert.equal(await state(1),'After 1')
   await p.evaluate(()=>window.swap=true)
@@ -123,6 +167,9 @@ async function check(browser,width,light){
   const old=await accept(0).elementHandle()
   await accept(0).click();await idle()
   await old.evaluate(el=>el.click())
+  assert.equal(await rail.locator('button').textContent(),'Review task 2')
+  assert.doesNotMatch(await row(0).locator('.queueObserved').textContent(),/Windows will ask/)
+  assert.match(await rail.locator('span').textContent(),/1 of 6 accepted/)
   assert.equal(await p.evaluate(()=>calls.filter(([c])=>c==='queue_accept').length),2)
   assert.equal(await state(1),'Review')
   await press(1);await idle()
@@ -170,6 +217,70 @@ async function check(browser,width,light){
    assert.equal(await p.evaluate(()=>taskQueue.hasPlans()),false)
   }
   await reset()
+  await p.evaluate(()=>{window.linkPlan=true;calls.length=0})
+  await send()
+  await expand(1)
+  const checkbox=row(1).locator('.queueTransfer input')
+  assert(await checkbox.isDisabled())
+  assert(!await checkbox.isChecked())
+  await expand(0);await press(0);await idle()
+  await click('#calc button');await idle()
+  await click('.queueStrip button');await idle()
+  assert(await checkbox.isDisabled())
+  await accept(0).click();await idle()
+  assert(await checkbox.isEnabled())
+  assert(!await checkbox.isChecked())
+  assert(!await p.evaluate(()=>calls.some(([cmd,args])=>cmd==='queue_result'||cmd==='queue_revision'&&args.jobs.some(j=>j.input))))
+  await checkbox.check()
+  assert.equal(await row(1).locator('.queueActions button').first().textContent(),'Review linked number')
+  assert.equal(await row(1).locator('input').first().isVisible(),false)
+  await row(1).locator('select').nth(1).selectOption('')
+  await row(1).locator('select').nth(1).selectOption('0')
+  assert(!await checkbox.isChecked())
+  await checkbox.check()
+  for(const issue of ['key','revision','evidence','acceptance','slot','time','expiry','text','size','denied']){
+   await p.evaluate(i=>window.badLink=i,issue)
+   await press(1);await idle()
+   assert.match(await row(1).locator('.queueWarning').textContent(),/Cannot verify/)
+   assert.equal(await el('.queueStrip').count(),0)
+   assert(!await p.evaluate(()=>calls.some(([cmd])=>cmd.startsWith('notepad_')&&cmd!=='notepad_status')))
+  }
+  const revision=await p.evaluate(()=>calls.filter(([cmd])=>cmd==='queue_revision').at(-1)[1])
+  assert.deepEqual(revision.jobs[1],{tool:'notepad',after:0,subject:'',count:1,input:'calculator_result'})
+  await p.evaluate(()=>window.badLink='interrupted')
+  await press(1)
+  await p.waitForFunction(()=>!!window.releaseLink)
+  await p.evaluate(()=>{document.getElementById('stop').click();releaseLink()})
+  await idle()
+  assert.equal(await el('.queueStrip').count(),0)
+  assert.equal(await state(1),'Review')
+  await p.evaluate(()=>{window.badLink='';document.getElementById('notepadText').value=''})
+  await press(1);await idle()
+  assert.equal(await el('#notepadText').inputValue(),'23')
+  assert(await el('#notepadText').evaluate(e=>e.readOnly))
+  assert(await p.evaluate(()=>taskQueue.capture('notepad','23')===undefined))
+  await click('.queueStrip button');await idle()
+  assert.notEqual(await el('#notepadText').inputValue(),'23')
+  assert.equal(await state(1),'Review')
+  await press(1);await idle()
+  await p.evaluate(()=>document.getElementById('stop').click());await idle()
+  assert.equal(await el('.queueStrip').count(),0)
+  assert.notEqual(await el('#notepadText').inputValue(),'23')
+  assert.equal(await state(1),'Review')
+  await p.evaluate(()=>tab('chat'))
+  await press(1);await idle()
+  await click('#notepadRefresh');await idle()
+  await click('#notepadPreview');await idle()
+  const request=await p.evaluate(()=>calls.filter(([cmd])=>cmd==='notepad_preview').at(-1)[1].request)
+  assert.equal(request.text,'');assert.match(request.result,/^[a-f0-9]{32}$/)
+  await click('#approveAccess');await idle()
+  await click('.queueStrip button');await idle()
+  assert.equal(await state(1),'Check match')
+  await accept(1).click();await idle()
+  assert.match(await rail.locator('span').textContent(),/2 of 2 accepted/)
+  assert(!await rail.locator('button').isVisible())
+  await reset()
+  await p.evaluate(()=>window.linkPlan=false)
   await p.evaluate(()=>{window.noMemory=true;calls.length=0})
   await send()
   assert.match(await el('.queueHeader small').first().textContent(),/Manual setup/)

@@ -337,7 +337,8 @@
  <summary>Windows Notepad <span>Draft text</span></summary>
  <p>Open a new draft in installed Notepad. Close existing Notepad windows first. Restored tabs can prevent the write.</p>
  <label for="notepadText">Draft text</label>
- <textarea id="notepadText" rows="5" maxlength="16000" placeholder="Write or paste a draft…" spellcheck="false" autocomplete="off"></textarea>
+ <p id="notepadLinked" role="status" hidden></p>
+ <textarea id="notepadText" rows="5" maxlength="16000" placeholder="Write or paste a draft…" spellcheck="false" autocomplete="off" aria-describedby="notepadLinked"></textarea>
  <div class="accessHead"><small id="notepadStatus" role="status"></small><button id="notepadRefresh">Check app</button></div>
  <p>SwarmOS checks the editor text and saves a separate Verified.txt. The Notepad draft stays unsaved.</p>
  <button id="notepadPreview" class="primary" disabled>Review draft</button>

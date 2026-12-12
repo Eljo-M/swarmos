@@ -135,6 +135,34 @@ for(const input of ['Open Notepad and type “hello and open Paint”',"Open Not
 assert.deepEqual(parse('Open Notepad and type:\nhello\nthen open Paint'),{kind:'notepad',text:'hello\nthen open Paint'})
 assert.deepEqual(parse('Open Notepad and type “Do not open Paint and close Word”'),{kind:'notepad',text:'Do not open Paint and close Word'})
 assert.deepEqual(parse('Type hello in Notepad'),{kind:'notepad',text:'hello'})
+// Multiple operations need an editable plan even without a named Windows app.
+for(const input of ['Search my files for invoices and create a checklist',
+ 'Collect studies on biodiversity, then prepare a short report',
+ 'Find five photos of kingfishers and compare the results',
+ 'Locate my files named notes and find 2 pictures of pelicans',
+ 'Find duplicate files in my folder, then make a checklist',
+ 'Find 8 papers on oyster reefs, then create a cited slide deck',
+ 'Deep research on solar panels and draft a note',
+ 'Prepare a brief and search the folder for receipts',
+ 'Open Paint and draw a tree', 'Open Paint, then export a screenshot',
+ 'Open Paint then sketch a cloud', 'Find 2 photos of spruce then crop them',
+ 'Use Calculator to compute 5 × 9, then put that number in Notepad',
+ 'Please calculate 1 + 2 in Calculator then type the result in Notepad',
+ 'Open Calculator and calculate 9 - 4, then open Notepad and type it',
+ 'Calculate 998+1 in Calculator and paste its value into Notepad']){
+ assert.deepEqual(parse(input),{kind:'queue'},input)
+}
+for(const value of ['the result','it','the previous answer','the output','the summary','these findings']){
+ assert.equal(parse('Type '+value+' in Notepad').kind,'limit')
+ assert.deepEqual(parse('Type “'+value+'” in Notepad'),{kind:'notepad',text:value})
+}
+for(const input of ['Do not search my files and create a checklist',
+ 'How do I find studies and draft a report?', 'Translate "Find images and create a brief"',
+ 'Find photos of lakes and rivers','Find papers on cats and dogs','Create a report and a checklist',
+ 'Find files under C:\\Personal and draft a report',
+ 'Find personal files and then email user@example.invalid','Find photos of mountains and send them to Dad']){
+ assert.notEqual(parse(input)?.kind,'queue',input)
+}
 assert.deepEqual(parse('Write “hello and open Paint” in Notepad.'),{kind:'notepad',text:'hello and open Paint'})
 assert.deepEqual(parse('Use Calculator and calculate 43 + 12'),{kind:'calculator',expr:'43 + 12'})
 for(const input of ['Explain how to open Paint and Notepad','Open C:\\Private then open Paint',

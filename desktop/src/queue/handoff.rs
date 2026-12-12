@@ -5,6 +5,7 @@ use super::*;
 use crate::{dispatch::read_output, Task};
 use std::collections::BTreeMap;
 mod evidence;
+pub(crate) mod transfer;
 use evidence::Observation;
 #[cfg(test)]
 mod tests;
@@ -30,6 +31,15 @@ fn running(stop: &AtomicBool) -> Result<()> {
     Ok(())
 }
 
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Serialize)]
+enum Input {
+    #[serde(rename = "calculator_result")]
+    Calculator,
+}
+fn link<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<Input>, D::Error> {
+    Input::deserialize(d).map(Some)
+}
+
 #[derive(Deserialize, Clone, PartialEq, Eq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Row {
@@ -37,6 +47,12 @@ pub struct Row {
     subject: String,
     count: usize,
     after: Option<usize>,
+    #[serde(
+        default,
+        deserialize_with = "link",
+        skip_serializing_if = "Option::is_none"
+    )]
+    input: Option<Input>,
 }
 impl Row {
     fn valid(&self, slot: usize) -> bool {
@@ -73,12 +89,16 @@ struct Revision {
 }
 #[derive(Default)]
 pub(crate) struct Journal {
+    pending: Option<transfer::Ticket>,
     origins: BTreeMap<String, (Anchor, String)>,
     revisions: BTreeMap<String, Revision>,
     results: BTreeMap<String, Observation>,
     counter: u64,
 }
 impl Journal {
+    pub(crate) fn revoke_result(&mut self) {
+        self.pending = None;
+    }
     pub(crate) fn planned(&mut self, p: &Plan) {
         if self.origins.len() >= LIMIT {
             return;
@@ -209,7 +229,13 @@ fn revise(
     stop: &AtomicBool,
 ) -> Result<Revised> {
     running(stop)?;
-    check((2..=6).contains(&jobs.len()) && jobs.iter().enumerate().all(|(i, r)| r.valid(i)))?;
+    check(
+        (2..=6).contains(&jobs.len())
+            && jobs
+                .iter()
+                .enumerate()
+                .all(|(i, r)| r.valid(i) && (r.input.is_none() || transfer::eligible(&jobs, i))),
+    )?;
     let initial = origin(j, base, &source)?;
     let mut accepted = BTreeMap::new();
     let mut before = initial;
@@ -259,6 +285,7 @@ fn revise(
     if let Some(old) = previous {
         j.revisions.remove(&old);
     }
+    j.pending = None;
     j.revisions.insert(
         anchor.run.clone(),
         Revision {
@@ -301,10 +328,14 @@ fn accept(
     let job = current.jobs.get(slot).ok_or(BAD)?;
     let actual = j.results.get(&evidence).ok_or(SCOPE)?;
     if current.accepted.contains_key(&slot)
-        || job.subject.trim().is_empty()
+        || (job.subject.trim().is_empty() && job.input.is_none())
         || actual.seq <= current.seq
         || actual.anchor.public_key != current.anchor.public_key
         || !actual.matches(job)
+        || actual
+            .ticket
+            .as_ref()
+            .is_some_and(|v| v.revision != revision || v.slot != slot)
     {
         return Err(SCOPE.into());
     }
@@ -327,16 +358,27 @@ fn accept(
             dep = current.jobs[i].after;
         }
         actual.verify(base, t, stop)?;
+        if let Some(ticket) = &actual.ticket {
+            ticket.confirm(base, t, stop, false)?;
+        }
         running(stop)
     };
     verify_all()?;
+    let subject = if let Some(ticket) = &actual.ticket {
+        format!("Calculator result from task {}", ticket.source + 1)
+    } else {
+        job.subject.clone()
+    };
     let prompt=format!("Accept this result for task {}?\n\nTask   {} · {}\nResult   {}\nReceipt   {}\n\nThis records your judgment and may unlock later reviews. It does not transfer content, run another task or grant access. The receipt verifies the operation only.",
-        slot+1,job.tool,job.subject,actual.summary,actual.anchor.final_hash);
+        slot+1,job.tool,subject,actual.summary,actual.anchor.final_hash);
     consent(&prompt)?;
     verify_all()?;
-    let record = json!({"v":1,"revision":current.anchor.final_hash,"slot":slot,
+    let mut record = json!({"v":1,"revision":current.anchor.final_hash,"slot":slot,
         "job":hash(bytes(&("queue.job.v1",slot,job))?),"requires":prior.map(|p|&p.anchor.final_hash),
         "evidence":actual.anchor.final_hash,"observed_scope":actual.scope,"summary":hash(&actual.summary)});
+    if let Some(ticket) = &actual.ticket {
+        record["result"] = json!(ticket.anchor.final_hash);
+    }
     let anchor = stamp(
         base,
         "queue.accept",
