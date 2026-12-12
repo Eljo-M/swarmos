@@ -35,7 +35,7 @@ export function decode(body) {
   return {kind,token,nonce,note}
 }
 
-function readComment(c,now) {
+export function readComment(c,now) {
   if(!c || !validID(c.id) || !validID(c.user?.id) ||
     typeof c.user.login!=='string' || c.user.type!==undefined && c.user.type!=='User' ||
     c.created_at!==c.updated_at || !Number.isFinite(utc(c.created_at)) || utc(c.created_at)>now)return null
