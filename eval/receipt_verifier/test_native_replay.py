@@ -55,6 +55,15 @@ class NativeReplay(unittest.TestCase):
         with self.assertRaises(bundle.Rejected):
             native_replay.verify_replay(self.file, None, ROLES, self.chains, self.heads, self.outputs, 4)
 
+    def test_editor_report_matches_numbered_export(self):
+        for seat, other in [(1, 2), (2, 3), (3, 1)]:
+            raw = (self.project / f"{seat:02d}-{ROLES[seat-1]}.txt").read_bytes()
+            for digest in (self.chains[f"agent{other}"][-1]["post_state_hash"], sha256(raw).hexdigest()):
+                changed = deepcopy(self.chains)
+                changed[f"agent{seat}"][-1]["post_state_hash"] = digest
+                with self.subTest(seat=seat, digest=digest), self.assertRaisesRegex(bundle.Rejected, "editor report"):
+                    self.check(self.original, chains=changed)
+
     def test_schema_and_geometry(self):
         for field in (None, "display", "events"):
             log = deepcopy(self.original)

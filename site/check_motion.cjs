@@ -83,6 +83,17 @@ async function open(browser, viewport, reduced, errors) {
   await page.goto(target.href);
   await page.waitForTimeout(100);
   await page.clock.runFor(320);
+  const shape=page.getByRole('button',{name:'Try loop',exact:true});
+  assert.equal(await shape.count(),1,'The assembled knot must be the first view');
+  const first=await frame(page);
+  await page.evaluate(()=>render());
+  assert.equal(await frame(page),first,'The first view was unstable on a stopped clock');
+  await shape.press('Space');
+  const alternate=await frame(page);
+  await page.getByRole('button',{name:'Try knot',exact:true}).press('Enter');
+  assert.notEqual(await frame(page),alternate,'Shape switch did not change the initial view');
+  if (reduced) assert.equal(await frame(page),first,'Reduced-motion knot did not round trip');
+  await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
   // Let layout observers settle, then compare both views from the reset orientation.
   await page.locator("#resetSpin").evaluate(button=>button.click());
   assert.equal(await page.locator('#motion').getAttribute('aria-label'),
@@ -135,6 +146,10 @@ async function exercise(browser, width, height, reduced) {
       assert.equal(start,idle[0],'Unmatched initial conditions');
       assert.notEqual(mid,start,'Scroll did not change the canvas');
       assert.notEqual(mid,idle[1],'Only autoplay changed the canvas');
+      const strands=await seek(p,.99);
+      assert.notEqual(strands,mid,'Shell did not unwind into strands');
+      assert.notEqual(strands,idle[1],'Unwinding matched idle animation');
+      await seek(p,.46);
       const motion = p.locator('#motion');
       await motion.press('Space');
       assert.equal(await motion.getAttribute('aria-label'),'Play animation');
