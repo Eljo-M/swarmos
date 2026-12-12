@@ -1,5 +1,11 @@
 # Offline v1 receipt verifier
 
+## Two-server mutation check
+
+Run `python -B eval/receipt_verifier/mcp21.py eval/desktop_examples/mcp21` from a checkout containing the synthetic desktop capture. The capture can also be supplied as a separate directory from revision `fc53a08972467a67a90514a0f626d980308f04cc`. No servers, credentials or model are required.
+
+The checker verifies the ten signed observations before testing every signature bit independently. It swaps differing fields between same-named tools, crosses task slots, changes each exported byte and substitutes response fields. These comparisons exercise the recorded commitments offline. The result reports server timing separately. The client signatures establish the order of recorded preparations and responses. The unsigned handler intervals provide evidence of overlap on the test host.
+
 ## Desktop team-v2 projects
 
 The default team-v1 reader and the original fixed-role conversation remain available. Select team-v2 explicitly for signed assignments, a bounded answer retry, checked contributions and ordered Windows project events. There is no automatic fallback after a profile mismatch.
