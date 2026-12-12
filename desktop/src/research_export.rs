@@ -93,19 +93,21 @@ pub(crate) struct Pending {
     approval: String,
     created: Instant,
 }
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 struct FileInfo {
     name: &'static str,
     hash: String,
     bytes: usize,
 }
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct Done {
     source_run: String,
     plan_hash: String,
     anchor: Anchor,
     folder: String,
     files: Vec<FileInfo>,
+    #[serde(skip)]
+    rendered: Brief,
 }
 #[derive(Clone, Serialize)]
 struct Step {
@@ -417,6 +419,7 @@ fn execute(
     }
     Ok(Done {
         source_run: plan.source_anchor.run,
+        rendered: plan.brief,
         plan_hash: approval,
         anchor,
         folder,
@@ -448,7 +451,71 @@ pub async fn research_export(
         t.chat
             .exports
             .insert(result.folder.clone(), base.join(&result.folder));
+        t.powerpoint = Some(result.clone());
         Ok(result)
     })
     .await
+}
+
+/// Rebuild from the in-memory, reviewed evidence. PowerPoint never accepts a
+/// file chosen by a model, an arbitrary path, or an edited/replaced package.
+pub(crate) fn powerpoint_source(
+    base: &Path,
+    done: &Done,
+    run: &str,
+) -> Result<(Anchor, String, usize)> {
+    if run.len() != 32
+        || !run.bytes().all(|b| b.is_ascii_hexdigit())
+        || run != done.anchor.run
+        || done.folder != format!("research-{run}")
+        || done.files.len() != NAMES.len()
+        || done.anchor.count != 11
+    {
+        return Err(CHANGED.into());
+    }
+    let dir = base.join(&done.folder);
+    let files = bytes(&done.files)?;
+    if read_output(&dir.join("anchor.json"), 4096)? != bytes(&done.anchor)?
+        || hash(read_output(&dir.join("plan.json"), LIMIT)?) != done.plan_hash
+        || read_output(&dir.join("files.json"), LIMIT)? != files
+    {
+        return Err(CHANGED.into());
+    }
+    let steps = verify(
+        &read_output(&dir.join("receipts.jsonl"), 65536)?,
+        &done.anchor,
+    )?;
+    let policy = hash(POLICY);
+    if steps.iter().any(|r| {
+        r.policy_proof != policy || r.plan_hash != done.plan_hash || r.rollback_pointer != "none"
+    }) || !steps.last().is_some_and(|r| {
+        r.tool_invocations == ["research.finish"]
+            && r.status == "verified"
+            && r.post_state_hash == hash(files)
+    }) {
+        return Err(CHANGED.into());
+    }
+    let deck = office::deck(&done.rendered)?;
+    for (file, name) in done.files.iter().zip(NAMES) {
+        let raw = read_output(&dir.join(name), LIMIT)?;
+        if file.name != name
+            || file.bytes != raw.len()
+            || file.hash != hash(&raw)
+            || name == NAMES[1] && raw != deck
+        {
+            return Err(CHANGED.into());
+        }
+    }
+    let archive = zip::ZipArchive::new(std::io::Cursor::new(&deck)).map_err(|_| FAILED)?;
+    let slides = archive
+        .file_names()
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .map_err(|_| FAILED)?
+        .iter()
+        .filter(|n| n.starts_with("ppt/slides/slide") && n.ends_with(".xml"))
+        .count();
+    if !(1..=20).contains(&slides) {
+        return Err(FAILED.into());
+    }
+    Ok((done.anchor.clone(), hash(&deck), slides))
 }

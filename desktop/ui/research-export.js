@@ -10,6 +10,40 @@
  const short=(s,n)=>typeof s==='string'&&!!s.trim()&&Array.from(s).length<=n
  const note=s=>make('p',s,'rxNote')
  const same=(a,b)=>Array.isArray(a)&&a.length===b.length&&a.every((id,i)=>id===b[i])
+ // Only the latest local export can be rendered. Keep an opaque run id,
+ // never the deck, DOM or collection, outside the conversation.
+ let latestDeck=null
+ const validTotal=n=>Number.isInteger(n)&&n>=1&&n<=20
+ function validSlides(result,source){
+  const a=result?.anchor,list=result?.files
+  return a?.v===1&&typeof a.run==='string'&&/^[a-f0-9]{32}$/.test(a.run)&&
+   a.run!==source.anchor.run&&a.run!==source.source_run&&receiptFields(a)&&
+   a.public_key===source.anchor.public_key&&result.source_run===source.anchor.run&&
+   result.source_hash===source.files.find(f=>f.name==='Briefing.pptx').hash&&
+   result.folder==='slides-'+a.run&&result.width===1600&&result.height===900&&
+   Array.isArray(list)&&validTotal(list.length)&&a.count===list.length+4&&
+   list.every((file,i)=>file?.name==='Slide-'+String(i+1).padStart(2,'0')+'.png'&&
+    sha(file.hash)&&Number.isSafeInteger(file.bytes)&&file.bytes>0&&file.bytes<=8388608)&&
+   new Set(list.map(f=>f.hash)).size===list.length
+ }
+ function slidesOutput({report,receipt},dialog){
+  const section=make('section','','rxSlides')
+  const files=make('details'),bar=line('','rxBar')
+  files.append(make('summary','Checked PNG files · '+report.files.length))
+  for(const file of report.files){
+   files.append(note(file.name+' · '+file.bytes.toLocaleString()+' bytes'),make('code','SHA-256 · '+file.hash))
+  }
+  addButton(bar,'Open images ↗',()=>reveal(report.folder))
+  addButton(bar,'Slides receipt',()=>{dialog.close();openReceipt(receipt)})
+  section.append(make('b','Rendered with PowerPoint'),note('1600 × 900 per image. Inspect the images to check slide layout.'),files,bar)
+  return section
+ }
+ function slidesOffer(item,dialog,render){
+  const box=make('section','','rxSlides')
+  box.append(make('b','Slide images'),note('Close desktop PowerPoint first. After Windows confirmation, a new hidden session reads Briefing.pptx and saves 1600 × 900 PNGs in a separate folder. PowerPoint may show prompts or use its own services.'))
+  addButton(box,'Render slides with PowerPoint',()=>render(item,box))
+  return box
+ }
  function validPlan(p,r,ids){
   return p?.run===r.run&&same(p.ids,ids)&&p.topic===r.query&&sha(p.hash)&&
    p.date===new Date(r.retrieved_utc_ms).toISOString().slice(0,10)&&
@@ -40,7 +74,8 @@
   }
   return detail
  }
- function output(result,receipt,dialog){
+ function output(item,dialog,render){
+  const {result,receipt,slides}=item
   const box=make('section','','rxResult')
   box.append(make('h3','Files saved'),note('All three files passed readback. The signed record covers the export. It does not establish that publication claims are true.'))
   for(const name of files){
@@ -53,6 +88,8 @@
   addButton(actions,'Open folder ↗',()=>reveal(result.folder),'primary')
   addButton(actions,'Export receipt',()=>{dialog.close();openReceipt(receipt)})
   box.append(actions)
+  if(slides)box.append(slidesOutput(slides,dialog))
+  else if(latestDeck===result.anchor.run)box.append(slidesOffer(item,dialog,render))
   return box
  }
  window.attachResearchActions=(area,r,getSavedIds)=>{
@@ -114,7 +151,8 @@
     if(history.length){
      const archive=make('details','','rxHistory')
      archive.append(make('summary','Previous exports · '+history.length))
-     for(const h of history)archive.append(output(h.result,h.receipt,dialog))
+     archive.firstChild.onclick=e=>{if(writing)e.preventDefault()}
+     for(const h of history)archive.append(output(h,dialog,renderSlides))
      body.append(archive)
     }
     focus(select)
@@ -194,14 +232,74 @@
     writing=false;close.disabled=false
     if(!result)return active()?choices(message.textContent):dialog.close()
     const receipt=evidence('Research export · '+plain(r.query),result.anchor)
-    history.unshift({result,receipt})
+    const item={result,receipt}
+    history.unshift(item)
+    latestDeck=result.anchor.run
     open.textContent='Exports · '+history.length
     if(!active()||!dialog.open)return dialog.close()
-    const card=output(result,receipt,dialog)
+    const card=output(item,dialog,renderSlides)
     message.textContent=''
     body.replaceChildren(card)
     addButton(card.querySelector('.rxBar'),'New export',()=>choices())
     focus(card.querySelector('button'))
+   }
+   async function renderSlides(item,box){
+    const source=item.result,run=source.anchor.run
+    const eligible=()=>active()&&dialog.open&&box.isConnected&&run===latestDeck&&!item.slides
+    if(!eligible()||pending||writing||busy||scanning)return
+    writing=true
+    const controls=Array.from(dialog.querySelectorAll('button:not(:disabled),select:not(:disabled)'))
+    for(const control of controls)control.disabled=true
+    const stop=stopGeneration
+    message.textContent=''
+    const progress=line('','rxProgress'),status=line('Waiting for Windows approval…')
+    status.setAttribute('role','status')
+    progress.append(status)
+    const cancel=addButton(progress,'Stop',()=>{
+     if(stop!==stopGeneration||!writing)return
+     $('stop').click();cancel.disabled=true;status.textContent='Stop requested…'
+    })
+    box.replaceChildren(progress)
+    let unlisten,report,total=0,seen=0,closed=false,ended=false,warning=''
+    await action('Rendering slides',async()=>{
+     cancel.focus()
+     try{
+      unlisten=await window.__TAURI__.event.listen('powerpoint-step',({payload:e})=>{
+       if(ended||closed||stop!==stopGeneration||!eligible()||e?.source_run!==run||
+          !validTotal(e.total)||!Number.isInteger(e.slide)||(total&&total!==e.total))return
+       if(e.stage==='opened'&&e.slide===0&&!total){
+        total=e.total;status.textContent='PowerPoint opened · '+total+' slides'
+       }else if(e.stage==='rendered'&&e.slide>seen&&e.slide<=e.total){
+        total=e.total;seen=e.slide;status.textContent='Rendered slide '+seen+' of '+total
+       }else if(e.stage==='closed'&&e.slide===0){
+        total=e.total;closed=true;status.textContent='PowerPoint closed · Checking images…'
+       }
+      })
+      if(stop!==stopGeneration||!eligible())return
+      const response=await invoke('powerpoint_export',{run})
+      if(stop!==stopGeneration||!eligible()||!validSlides(response,source)||
+         (total&&response.files.length!==total))return
+      report=response
+     }catch(e){
+      if(typeof e==='string'&&e.startsWith('PowerPoint must be closed'))warning='Close desktop PowerPoint before trying again.'
+     }finally{ended=true;unlisten?.()}
+    })
+    writing=false
+    for(const control of controls)control.disabled=false
+    if(!eligible())return dialog.close()
+    if(report){
+     latestDeck=null
+     item.slides={report,receipt:evidence('PowerPoint images · '+plain(r.query),report.anchor)}
+    }
+    const next=report?slidesOutput(item.slides,dialog):slidesOffer(item,dialog,renderSlides)
+    if(!report){
+     const issue=note(stop!==stopGeneration?'Rendering stopped. Check PowerPoint and any partial images.':
+      warning||'Rendering unconfirmed. Check PowerPoint and any partial images before trying again.')
+     issue.setAttribute('role','status')
+     next.prepend(issue)
+    }
+    box.replaceWith(next)
+    next.querySelector('button').focus()
    }
    dialog.oncancel=e=>{if(writing)e.preventDefault()}
    dialog.onclose=()=>{

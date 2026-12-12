@@ -1,4 +1,4 @@
-# Excel and Word on this PC
+# Microsoft Office on this PC
 
 **Use this PC** can ask installed desktop Office 16 to create a new workbook and a new document. Background mode requests hidden applications. Live mode requests visible windows on the approved display. Each selected app runs on its own COM thread. The Windows session lease covers the entire batch, including hidden runs. Each run works in a fresh folder. This path never opens the user's input files with Office, reuses an open document, sets foreground focus, sends global keys or clicks, or sends mail.
 
@@ -18,6 +18,14 @@ The native view contains up to 100 sorted, case-sensitive references and the sig
 1. Parse both sides and the original delta as signed cents with exactly two decimal places. Reject invalid rows, incorrect differences, unsafe leading characters and formatting escapes. Recheck all five columns independently in the native companion.
 2. Set [text formatting](https://learn.microsoft.com/en-us/office/vba/api/excel.range.numberformat) for IDs and statuses before assignment. The bridge uses [Value2](https://learn.microsoft.com/en-us/office/vba/api/excel.range.value2) with numeric values or empty cells for amounts. It assigns no formulas. Reject precision loss, unexpected hyperlinks and any [HasFormula](https://learn.microsoft.com/en-us/office/vba/api/excel.range.hasformula) result other than false.
 3. Validate the saved package before reopening it read-only. Reject formulas, external relationships, embedded content, fields, macros and unsupported links. Explicitly disallow macro sheets because Excel's [AutomationSecurity](https://learn.microsoft.com/en-us/office/vba/api/excel.application.automationsecurity) alone cannot block all legacy macro types. Verify typed cells or document text again, then hash the actual output. Files are untrusted until verification completes.
+
+## PowerPoint slide rendering
+
+After a local research export, **Render slides with PowerPoint** requests separate approval to render the latest verified Briefing.pptx. Keep desktop PowerPoint closed. The original evidence package remains available independently. The bridge accepts only the current research run identifier. It checks the signed export and reconstructs the presentation from the reviewed in-memory evidence. Even a valid document from a different run is ineligible.
+
+The companion checks the Office registration and signer, holds the source read-only and inspects its package before activation. Only the expected internal relationships, presentation parts and the generated Coverage chart workbook are in scope. The only permitted formula references are bounded ranges for the internal chart. PowerPoint [opens the file](https://learn.microsoft.com/en-us/office/vba/api/powerpoint.presentations.open2007) read-only with no visible document window, no repair and [macro execution disabled](https://learn.microsoft.com/en-us/office/vba/api/powerpoint.application.automationsecurity). Each [slide export](https://learn.microsoft.com/en-us/office/vba/api/powerpoint.slide.export) requests a separate 1600 × 900 PNG. The companion checks ownership and document identity throughout. It closes only its own hidden, unchanged session and checks process exit.
+
+The desktop validates file order, image dimensions, decoding, nonuniform pixels and distinct hashes. It rechecks the complete input and output before signing a successful finish. Inspect the images to verify text fit and chart placement. Matching hashes do not establish rendering quality or research accuracy. The hidden operation has no cursor effects, active slide show or image capture from the user's display. PowerPoint itself can show first-run or licensing prompts and use its configured services. Stop does not dismiss dialogs or force-quit an uncertain instance. Check open applications and incomplete output before another attempt.
 
 ## Headless regression
 

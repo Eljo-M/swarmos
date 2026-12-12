@@ -7,6 +7,7 @@ pub(crate) mod focus;
 pub(crate) mod job;
 pub(crate) mod notepad;
 pub(crate) mod office;
+pub(crate) mod powerpoint;
 pub mod replay;
 mod revisions;
 pub(crate) mod worker;

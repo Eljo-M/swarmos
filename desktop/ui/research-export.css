@@ -50,3 +50,10 @@
 }
 .rxApproval{font-size:12px;color:var(--dim);margin-block:10px}
 .rxApproval code{display:block;padding-block:8px;overflow-wrap:anywhere;user-select:text}
+.rxSlides{border-top:1px solid var(--edge);margin-top:17px;padding-top:16px}
+.rxSlides>b{font-size:14px;font-weight:600}
+.rxSlides>button{max-width:100%;margin-top:10px;color:var(--accent)}
+.rxSlides>p[role=status]{color:var(--warn);margin-bottom:9px}
+.rxSlides code{font-size:12px;overflow-wrap:anywhere}
+.rxSlides .rxProgress{border:0;margin:0}
+.rxSlides .rxProgress>div{font-variant-numeric:tabular-nums}

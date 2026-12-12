@@ -18,14 +18,14 @@ using System.Xml;
 using Microsoft.Win32;
 
 static partial class Host {
-    static class Office {
+    static partial class Office {
         sealed class Failure : Exception {
             public readonly int Code;
             public Failure(int code){Code=code;}
         }
         static readonly UTF8Encoding Utf8=new UTF8Encoding(false,true);
-        static readonly string[] Names={"EXCEL","WINWORD"};
-        static readonly string[] Classes={"{00024500-0000-0000-C000-000000000046}","{000209FF-0000-0000-C000-000000000046}"};
+        static readonly string[] Names={"EXCEL","WINWORD","POWERPNT"};
+        static readonly string[] Classes={"{00024500-0000-0000-C000-000000000046}","{000209FF-0000-0000-C000-000000000046}","{91493441-5A91-11CF-8700-00AA0060263B}"};
         static readonly string[] Files={"Table.xlsx","Brief.docx"};
         static readonly object Gate=new object();
         static volatile int stopped;

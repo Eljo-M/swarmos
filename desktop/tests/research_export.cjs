@@ -25,8 +25,12 @@ async function check(browser,width,light){
   const run='1'.repeat(32),saved='2'.repeat(32),sha='a'.repeat(64),hash='b'.repeat(64)
   const anchor={run,v:1,nonce:sha,public_key:light?'04'+sha+sha:sha,final_hash:sha,count:5}
   const topic='Distributed systems'
-  let step
+  let step,slides
   window.__TAURI__={event:{listen:async(type,fn)=>{
+   if(type==='powerpoint-step'){
+    subscriptions++;slides=fn
+    return ()=>{subscriptions--;slides=null}
+   }
    if(type!=='research-export-step')return ()=>{}
    subscriptions++;step=fn
    return ()=>{subscriptions--;step=null}
@@ -60,6 +64,39 @@ async function check(browser,width,light){
     return r
    }
    if(cmd==='halt'||cmd==='reveal')return
+   if(cmd==='powerpoint_export'){
+    const source=args.run,id='3'.repeat(32)
+    const emit=(stage,slide=0,total=2,source_run=source)=>slides({payload:{source_run,stage,slide,total}})
+    emit('opened',0,99)
+    emit('opened',0,3,run)
+    emit('opened')
+    emit('rendered',1)
+    emit('rendered',2,3)
+    emit('rendered',-1)
+    emit('closed',0,2,run)
+    emit('opened')
+    if(window.waitSlides)await new Promise(resolve=>window.slidesReady=resolve)
+    emit('rendered',2);emit('closed')
+    const r={source_run:source,source_hash:sha,folder:'slides-'+id,width:1600,height:900,
+     anchor:{...anchor,run:id,count:6},files:[{name:'Slide-01.png',hash:sha,bytes:6700},{name:'Slide-02.png',hash,bytes:7500}]}
+    switch(window.slideFault){
+     case 'key':r.anchor.public_key='c'.repeat(64);break
+     case 'nonce':r.anchor.nonce='invalid';break
+     case 'same':r.anchor.run=source;r.folder='slides-'+source;break
+     case 'count':r.anchor.count=5;break
+     case 'folder':r.folder='slides-'+run;break
+     case 'source':r.source_run=run;break
+     case 'deck':r.source_hash=hash;break
+     case 'dimensions':r.height=1200;break
+     case 'missing':r.files.pop();r.anchor.count=5;break
+     case 'duplicate':r.files[0].hash=hash;break
+     case 'oversize':r.files[0].bytes=8388609;break
+     case 'name':r.files[0].name='../Hidden.png';break
+     case 'denied':throw Error('SECRET · cancelled')
+     case 'open':throw 'PowerPoint must be closed before starting. No existing session is authorized.'
+    }
+    return r
+   }
    if(cmd==='research_export'){
     const emit=(slot,stage,source_run=run)=>step({payload:{slot,stage,source_run}})
     emit(0,'render');emit(0,'verified',saved);emit(2,'render');emit(2,'verified');emit(2,'render')
@@ -182,6 +219,51 @@ async function check(browser,width,light){
   assert(await button('Open folder ↗').isVisible())
   assert(await modal.evaluate(e=>e.scrollWidth<=e.clientWidth+1))
   assert(await p.evaluate(()=>subscriptions===0&&calls.every(([cmd])=>['research_collect','research_preview','research_export','halt','reveal'].includes(cmd))))
+  const render=button('Render slides with PowerPoint')
+  assert(await render.isVisible())
+  assert.match(await el('.rxSlides').innerText(),/Close desktop PowerPoint first/)
+  await p.evaluate(async()=>{
+   for(const fault of ['key','nonce','same','count','folder','source','deck','dimensions','missing','duplicate','oversize','name','denied','open']){
+    window.slideFault=fault
+    document.querySelector('.rxSlides button').click()
+    while(busy)await new Promise(resolve=>setTimeout(resolve,5))
+    const box=document.querySelector('.rxSlides')
+    if(!box.querySelector('[role=status]')||/SECRET/.test(box.textContent)||subscriptions||
+      document.querySelectorAll('#chatProof details').length!==2||box.querySelector('details'))throw Error('Invalid render accepted '+fault)
+   }
+   window.slideFault='';window.waitSlides=true
+  })
+  assert.match(await el('.rxSlides [role=status]').innerText(),/Close desktop PowerPoint/)
+  await render.press('Enter')
+  await p.waitForFunction(()=>window.slidesReady)
+  assert.equal(await el('.rxSlides [role=status]').textContent(),'Rendered slide 1 of 2')
+  assert(await button('Review export').isDisabled())
+  await p.keyboard.press('Escape')
+  await p.evaluate(()=>{window.waitSlides=false;slidesReady()})
+  await p.waitForFunction(()=>!busy)
+  assert(await modal.isVisible())
+  assert.match(await el('.rxSlides [role=status]').textContent(),/stopped/i)
+  assert.equal(await p.evaluate(()=>calls.at(-1)[0]),'halt')
+  assert.equal(await el('#chatProof details').count(),2)
+  const callsBefore=await p.evaluate(()=>calls.length)
+  await p.evaluate(()=>{const b=document.querySelector('.rxSlides button');b.click();b.click()})
+  await button('Open images ↗').waitFor()
+  assert.deepEqual(await p.evaluate(n=>calls.slice(n),callsBefore),[['powerpoint_export',{run:'2'.repeat(32)}]])
+  assert.equal(await render.count(),0)
+  assert.equal(await el('#chatProof details').count(),3)
+  await el('.rxSlides summary').press('Enter')
+  assert.match(await el('.rxSlides').innerText(),/Slide-02.png/)
+  assert(await modal.evaluate(e=>e.scrollWidth<=e.clientWidth+1))
+  await button('Open images ↗').click()
+  assert.deepEqual(await p.evaluate(()=>calls.at(-1)),['reveal',{kind:'slides-'+'3'.repeat(32)}])
+  await button('Slides receipt').click()
+  assert.match(await el('#chatProof details[open]').filter({hasText:'PowerPoint images'}).textContent(),/3333333/)
+  await p.evaluate(()=>tab('chat'))
+  await el('.rsExport').click()
+  await el('.rxHistory>summary').click()
+  assert(await button('Open images ↗').isVisible())
+  assert.equal(await render.count(),0)
+  assert.equal(await p.evaluate(()=>subscriptions),0)
   assert.deepEqual(errors,[])
   console.log('PASS local research preview, selection, approval, stop, rejected outputs, receipts',width,light?'light':'dark')
  }finally{await p.close()}

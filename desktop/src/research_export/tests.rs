@@ -112,6 +112,28 @@ fn compose_three_documents_and_check_all_eleven_records() {
     render_bundle(&dir.0, 5).unwrap();
 }
 #[test]
+fn powerpoint_rejects_stale_pins_source_edits_and_other_runs() {
+    let dir = Workspace::new();
+    let result = render_bundle(&dir.0, 3).unwrap();
+    let run = result.anchor.run.as_str();
+    let (_, hash, count) = powerpoint_source(&dir.0, &result, run).unwrap();
+    assert_eq!(hash, result.files[1].hash);
+    assert!((3..=20).contains(&count));
+    assert!(powerpoint_source(&dir.0, &result, &token()).is_err());
+    let mut different = result.clone();
+    different.rendered.topic = "Unrelated source".into();
+    assert!(powerpoint_source(&dir.0, &different, run).is_err());
+    assert!(serde_json::to_value(&result).unwrap().get("rendered").is_none());
+    for name in NAMES.into_iter().chain(["files.json", "anchor.json", "receipts.jsonl", "plan.json"]) {
+        let path = dir.0.join(&result.folder).join(name);
+        let old = fs::read(&path).unwrap();
+        fs::write(&path, b"changed").unwrap();
+        assert!(powerpoint_source(&dir.0, &result, run).is_err());
+        fs::write(&path, old).unwrap();
+    }
+    powerpoint_source(&dir.0, &result, run).unwrap();
+}
+#[test]
 fn only_approved_identifiers_and_matching_source_evidence_are_usable() {
     let dir = Workspace::new();
     let mut c = sample(&dir.0, 4);

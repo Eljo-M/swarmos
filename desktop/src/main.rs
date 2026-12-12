@@ -71,6 +71,7 @@ struct Task {
     local_search: local_search::State,
     research: research::Cache,
     research_pending: Option<research_export::Pending>,
+    powerpoint: Option<research_export::Done>,
     source_revisions: std::collections::HashSet<u64>,
     gallery_links: std::collections::HashMap<(String, usize), String>,
     gallery_replays: std::collections::HashMap<String, gallery::ReplayPin>,
@@ -100,7 +101,7 @@ impl Task {
         self.chat
             .exports
             .retain(|k, _| {
-                !["work-", "training-", "lab-", "reconcile-"]
+                !["work-", "training-", "lab-", "reconcile-", "slides-"]
                     .iter()
                     .any(|prefix| k.starts_with(prefix))
             });
@@ -114,6 +115,7 @@ impl Task {
         self.training = Default::default();
         self.local_search = Default::default();
         self.research = Default::default();
+        self.powerpoint = None;
         self.research_pending = None;
         self.source_revisions.clear();
         self.gallery_links.clear();
@@ -345,6 +347,7 @@ async fn reveal(app: tauri::AppHandle, state: State<'_, Session>, kind: String) 
                 || key.starts_with("browser-")
                 || key.starts_with("lab-")
                 || key.starts_with("reconcile-")
+                || key.starts_with("slides-")
                 || key.starts_with("research-")
                 || key.starts_with("code-")
                 || key.starts_with("training-")
@@ -966,6 +969,7 @@ fn main() {
             reconcile::reconcile_export,
             research_export::research_preview,
             research_export::research_export,
+            windows::powerpoint::powerpoint_export,
             web_reader::web_read,
             permissions::online_saved,
             permissions::online_connect,

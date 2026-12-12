@@ -1123,6 +1123,7 @@ static partial class Host {
             if(!SetProcessDpiAwarenessContext(context)&&!AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(),context))return 11;
             if(args[0]=="displays")return explicitDisplay?2:DisplayTarget.Inventory();
             if(args[0]=="office-status")return explicitDisplay?2:Office.Status();
+            if(args[0]=="powerpoint")return explicitDisplay?2:Office.PowerPoint();
             if(args[0]=="notepad-status")return explicitDisplay?2:Notepad.Status();
             if(args[0].StartsWith("access-",StringComparison.Ordinal))
                 return explicitDisplay?Access.Run(args[0]):2;
