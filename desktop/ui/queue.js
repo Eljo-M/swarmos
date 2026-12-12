@@ -20,12 +20,13 @@
  const validRecord=a=>a?.v===1&&Number.isSafeInteger(a.count)&&a.count>0&&typeof a.run==='string'&&/^[0-9a-f]{32}$/.test(a.run)&&
   receiptFields(a)
  const amount=(n,max)=>Number.isInteger(n)&&n>0&&n<=max
+ const capacity=tool=>tool==='research'?60:tool==='photos'?12:1
  function proposal(p,{goal,model,count}){
   if(!p||p.model!==model.label||p.goal!==goal||!validRecord(p.anchor)||p.anchor.count!==3||!Array.isArray(p.jobs)||
     p.jobs.length<2||p.jobs.length>6||!amount(p.workers,Math.min(count||4,p.jobs.length)))return false
   return p.jobs.every(({tool,subject,task,after,count},i)=>
    typeof tool==='string'&&Object.hasOwn(routes,tool)&&textOK(task,240)&&task.trim()&&goal.includes(task)&&
-   textOK(subject,routes[tool][2])&&(!subject||task.includes(subject))&&amount(count,tool==='photos'?12:1)&&
+   textOK(subject,routes[tool][2])&&(!subject||task.includes(subject))&&amount(count,capacity(tool))&&
    (after===null||Number.isInteger(after)&&after>=0&&after<i))
  }
  const canonical=s=>s.replace(/\s+/g,'').replace(/×/g,'*').replace(/−/g,'-')
@@ -76,6 +77,7 @@
   if(['launch','control'].includes(tool)&&(!/^[\p{L}\p{N} +._-]+$/u.test(value)||/\.exe$|\.\./i.test(value)))
    return 'Use an app name without a path or command.'
   if(tool==='office'&&!/^(word|excel)$/i.test(value))return 'Choose Word or Excel.'
+  if(tool==='research'&&!amount(count,60))return 'Choose 1–60 indexed abstracts.'
   if(tool==='calculator'&&!/^(?:0|[1-9]\d{0,5}) *[+*×−\-] *(?:0|[1-9]\d{0,5})$/.test(value))return 'Use two whole numbers with up to six digits each.'
   if(tool==='photos'){
    if(!amount(count,12))return 'Choose 1–12 pictures.'
@@ -254,24 +256,33 @@
     retire(){if(!r.record&&localReview){localReview=false;feedback.textContent='Review closed. Check for previous effects before retrying.';sync()}},
     snapshot:()=>r.skip?{tool:'unsupported',subject:'',count:1,after:null}:linked()?
      {tool:'notepad',subject:'',count:1,after:slot(),input:'calculator_result'}:
-     {tool:type.value,subject:value(),count:type.value==='photos'?qty.valueAsNumber:1,after:slot()}}
+     {tool:type.value,subject:value(),count:capacity(type.value)>1?qty.valueAsNumber:1,after:slot()}}
    entries.push(r)
-   let generation=0,localReview=false,reviewStamp=null
+   let generation=0,localReview=false,reviewStamp=null,researchReview=null
    const value=()=>type.value==='notepad'?subject.value:subject.value.trim()
    function refresh(lock){
+    if(!r.record&&researchReview&&!researchReview()){
+     discard()
+     feedback.textContent='The plan changed. Review this search again before collecting sources.'
+    }
     if(localReview&&!r.record&&reviewStamp!==stopGeneration){
      localReview=false
      feedback.textContent='Review interrupted. Check for partial results before trying again.'
     }
     const key=type.value,[name,term,max,description]=routes[key]
-    title.textContent=name
+    const target=qty.valueAsNumber
+    const requested=key==='research'&&amount(target,60)?' · '+target+' abstract'+(target===1?'':'s'):''
+    title.textContent=name+requested
+    qty.max=capacity(key)
+    size.firstChild.textContent=key==='research'?'Abstract target':'Pictures'
     if(!calculator()||!allows())link.checked=false
     transfer.hidden=!calculator()||!!r.record
     link.disabled=lock||r.skip||!allows()||!!r.record
     sourceName.textContent=calculator()?'Use the checked number from Calculator task '+(slot()+1)+(allows()?'':' after you accept it'):''
     const binding=linked()?'Calculator result from task '+(slot()+1):''
     if(question)question.textContent=(binding?'Original request · ':'')+initial.task
-    detail.textContent=binding||(type.value===initial?.tool&&value()===(initial.subject||exact)?initial.task:value()||initial?.task||'Select an action')
+    detail.textContent=binding||(type.value===initial?.tool&&value()===(initial.subject||exact)&&
+     (capacity(key)===1||target===initial.count)?initial.task:value()||initial?.task||'Select an action')
     detail.title=initial?.task||detail.textContent
     body.firstChild.textContent=term
     subject.maxLength=max||1
@@ -283,7 +294,7 @@
     const waiting=!allows()
     grid.hidden=hint.hidden=!!r.record
     body.hidden=!!r.record||!term||linked()
-    size.hidden=!!r.record||key!=='photos'
+    size.hidden=!!r.record||capacity(key)===1
     state.textContent=r.label||(r.skip?'Skipped':waiting?'After '+(slot()+1):
       localReview?'Awaiting approval':key==='unsupported'?'Set up':key==='approval'?'Configure':'Review')
     state.classList.toggle('wait',waiting||r.skip)
@@ -305,14 +316,14 @@
     else if(feedback.textContent.startsWith('Waiting for a confirmed result'))feedback.textContent=''
    }
    function discard(){
-    generation++;localReview=false;module.replaceChildren();feedback.textContent=''
+    generation++;localReview=false;researchReview=null;module.replaceChildren();feedback.textContent=''
     if(handoff?.owner===r)release()
    }
    for(const field of [subject,qty,after,type,link])field.oninput=()=>{
     if(busy||r.record)return
     if(field===type||field===after)link.checked=false
     discard();edit()
-    if(field===type){subject.value='';qty.value=1}
+    if(field===type){subject.value='';qty.value=type.value==='research'?30:1}
     sync()
    }
    function back(){
@@ -327,7 +338,12 @@
     if(localReview&&module.childElementCount){module.scrollIntoView({block:'start'});return}
     const key=type.value,transfer=linked(),v=transfer?'Calculator result from task '+(slot()+1):value()
     const number=qty.valueAsNumber,warning=issue(key,v,number)
-    if(warning){feedback.textContent=warning;subject.focus();return}
+    if(warning){
+     feedback.textContent=warning
+     if(capacity(key)>1&&!amount(number,capacity(key)))qty.focus()
+     else subject.focus()
+     return
+    }
     discard();release()
     const sealed=await seal(r,feedback)
     if(!sealed||busy||scanning||!allows())return
@@ -340,7 +356,7 @@
      const accept=(verified==='review'||verified===true)&&typeof scope==='string'&&scope.trim().length>0
      r.pending=accept
      observed.hidden=false
-     const requested=routes[key][0]+' · '+v
+     const requested=routes[key][0]+' · '+v+(key==='research'?' · '+number+' requested':'')
      observed.replaceChildren(make('b',label))
      if(typeof scope!=='string'||scope.split('\n',1)[0]!==requested)observed.append(make('p',requested,'queueOriginal'))
      if(scope)observed.append(make('pre',scope))
@@ -453,7 +469,22 @@
     node.append(status,work);module.append(node)
     addButton(module,'Back to plan',back)
     go()
-    if(key==='research')window.prepareResearch({query:v},child)
+    if(key==='research'){
+     // Review only this task's exact collection. Edits belong in the plan
+     // and must produce a new revision before another research request.
+     const currentTask=()=>generation===version&&activePlans.has(plan)&&card.isConnected&&
+       !r.record&&!r.skip&&allows()&&stop===stopGeneration&&journal?.run===revision&&
+       value()===v&&qty.valueAsNumber===number&&
+       (sealed==='manual'||JSON.stringify(snapshot())===journal?.data)
+     researchReview=child.researchReady=currentTask
+     child.observe=(subject,anchor,record,label,complete,scope,actual)=>{
+      if(!currentTask()||subject!==v||actual?.requested!==number||anchor?.count!==5||
+         !Number.isInteger(actual.abstracts)||actual.abstracts<0||actual.abstracts>number||
+         complete!==(actual.abstracts===number))return false
+      return observe(anchor,record,label,complete,scope)
+     }
+     window.prepareResearch({query:v,count:number},child)
+    }
     else if(key==='local')window.prepareLocalSearch({query:v},child)
     else if(key==='launch')await action('Looking up apps',()=>window.runLauncher({query:v},child))
     else if(key==='photos'){
@@ -482,7 +513,7 @@
     else if(value?.goal===goal&&!value.anchor&&textOK(value.notice,140)&&Array.isArray(value.outline)&&
       value.outline.length>=2&&value.outline.length<=6&&value.outline.every((item,i)=>
        item&&Object.hasOwn(routes,item.tool)&&textOK(item.task,240)&&item.task.trim()&&goal.includes(item.task)&&
-       textOK(item.subject,routes[item.tool][2])&&item.task.includes(item.subject)&&amount(item.count,item.tool==='photos'?12:1)&&
+       textOK(item.subject,routes[item.tool][2])&&item.task.includes(item.subject)&&amount(item.count,capacity(item.tool))&&
        (item.after===null||i>0&&item.after===i-1))){
       outline=value.outline
       reason=value.notice+' Check the steps taken from your message. No app has run.'

@@ -21,7 +21,12 @@ fn canonical(tool: &str, subject: &str, count: usize) -> String {
         "calculator" => subject.replace(' ', "").replace('×', "*").replace('−', "-"),
         _ => subject.to_owned(),
     };
-    hash(format!("queue.result.v1/{tool}/{count}/{text}"))
+    let domain = if tool == "research" {
+        "queue.result.v2"
+    } else {
+        "queue.result.v1"
+    };
+    hash(format!("{domain}/{tool}/{count}/{text}"))
 }
 
 impl Journal {
@@ -179,7 +184,11 @@ impl Journal {
         )
     }
     pub(crate) fn research(&mut self, query: &str, count: usize, a: &Anchor) {
-        self.observed(a,"research",query,1,format!("{count} indexed abstracts were collected. Full articles and factual claims were not verified."))
+        // Only complete collections are submitted here. Check the original
+        // request and actual counts again against the signed cache at acceptance.
+        if crate::research::validate(query, count).is_ok() {
+            self.observed(a,"research",query,count,format!("{count} of {count} requested indexed abstracts were collected. Full articles and factual claims were not verified."))
+        }
     }
     pub(crate) fn local(&mut self, query: &str, count: usize, a: &Anchor) {
         if count > 0 {
@@ -228,7 +237,18 @@ impl Observation {
             }
             "research" => {
                 let entry = t.research.get(&a.run)?;
-                check(entry.complete && bytes(&entry.anchor)? == bytes(a)?)?;
+                check(
+                    entry.complete
+                        && entry.abstracts == entry.requested
+                        && entry
+                            .sources
+                            .iter()
+                            .filter(|s| s.kind == "abstract")
+                            .count()
+                            == entry.requested
+                        && self.scope == canonical("research", &entry.query, entry.requested)
+                        && bytes(&entry.anchor)? == bytes(a)?,
+                )?;
             }
             "photos" => {
                 t.gallery_replays

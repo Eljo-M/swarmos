@@ -47,7 +47,7 @@
   view.setAttribute('aria-label','Research collection')
   const head=line('','rsBar'),topic=make('h3',plain(r.query))
   head.append(topic)
-  addButton(head,'Refine search',edit)
+  if(edit)addButton(head,'Refine search',edit)
   addButton(head,'Retrieval receipt',()=>openReceipt(proof))
   const counts=line('','rsStats')
   for(const [n,label] of [[r.sources.length,'Unique DOIs'],[r.abstracts,'With excerpts'],[r.metadata_only,'Metadata only']]){
@@ -189,7 +189,8 @@
   head.append(extra)
   window.attachResearchActions?.(extra,r,()=>[...saved].sort((a,b)=>a-b))
   observe?.(r.query,r.anchor,proof,r.abstracts+' / '+r.requested+' abstracts',r.complete,
-   r.query+'\nCrossref and OpenAlex · '+r.sources.length+' distinct DOI records · '+r.metadata_only+' metadata only')
+   r.query+'\nCrossref and OpenAlex · '+r.sources.length+' distinct DOI records · '+r.metadata_only+' metadata only',
+   {requested:r.requested,abstracts:r.abstracts})
   return view
  }
  window.prepareResearch=({query='',count=30},panel)=>{
@@ -201,6 +202,8 @@
   const topic=make('input'),qty=make('input')
   topic.value=typeof query==='string'?plain(query):'';topic.autocomplete='off';topic.spellcheck=false
   qty.type='number';qty.min='1';qty.max='60';qty.value=String(count);qty.step='1'
+  const bound=typeof panel.researchReady==='function'
+  if(bound)topic.readOnly=qty.readOnly=true
   for(const [label,input] of [['Public topic',topic],['Abstract target',qty]]){
    const wrap=make('label',label);wrap.append(input);fields.append(wrap)
   }
@@ -212,6 +215,7 @@
   history.setAttribute('aria-label','Collection in this chat turn')
   history.onchange=()=>show(history.value)
   composer.append(title,fields,note('Windows asks before sending this topic to Crossref and OpenAlex. Use public topics only. Up to 60 distinct DOI records. No full papers, model calls or automatic visits.'),feedback,controls,progress)
+  if(bound)fields.after(note('To change the topic or target, return to the plan and review the updated task.'))
   group.append(composer,history,view)
   node.append(group)
   let pending=false
@@ -247,6 +251,10 @@
   async function collect(){
    if(pending||busy||scanning||!group.isConnected||composer.hidden)return
    const q=topic.value.trim(),n=qty.valueAsNumber
+   if(bound&&(q!==query||n!==count||!panel.researchReady())){
+    feedback.textContent='This task changed. Return to the plan and review it again.'
+    return
+   }
    if(Array.from(q).length<2||Array.from(q).length>120||q.split(/\s+/).length>16||
      !/^[\p{L}\p{N}][\p{L}\p{N} '’\-]+$/u.test(q)||/\d{6}|  |\b(?:AND|OR|NOT)\b/.test(q)||!/\p{L}/u.test(q)||
      q.split(' ').some(w=>Array.from(w).length>40)||
@@ -274,10 +282,10 @@
       if(e.stage!=='fetch')state.dataset.done='yes'
       status.textContent='Research · Collecting index records…'
      })
-     if(stop!==stopGeneration)throw Error()
+     if(stop!==stopGeneration||bound&&!panel.researchReady())throw Error()
      const r=await invoke('research_collect',{query:q,count:n})
      if(stop!==stopGeneration||!valid(r,q,n,run))throw Error()
-     entry={query:q,requested:n,complete:r.complete,content:library(r,edit,panel.observe)}
+     entry={query:q,requested:n,complete:r.complete,content:library(r,bound?null:edit,panel.observe)}
     }catch{
      feedback.textContent=stop!==stopGeneration?'Collection stopped. Requests already sent may have reached the indexes.':
       'No confirmed collection. Check the public topic and Windows approval before trying again.'

@@ -55,6 +55,16 @@ pub struct Row {
     input: Option<Input>,
 }
 impl Row {
+    fn commitment(&self, slot: usize) -> Result<String> {
+        // Previous research rows used count=1 for every request. Never
+        // reinterpret that placeholder as a verified one-abstract search.
+        let domain = if self.tool == "research" {
+            "queue.job.v2"
+        } else {
+            "queue.job.v1"
+        };
+        bytes(&(domain, slot, self)).map(hash)
+    }
     fn valid(&self, slot: usize) -> bool {
         let limit = match self.tool.as_str() {
             "launch" | "control" => 52,
@@ -71,7 +81,7 @@ impl Row {
         self.subject.chars().count()<=limit
             && !self.subject.chars().any(|c|c.is_control()||matches!(c,'\u{00ad}'|'\u{061c}'|'\u{200b}'..='\u{200f}'|'\u{2028}'..='\u{202e}'|'\u{2060}'..='\u{206f}'|'\u{feff}'))
             && self.after.is_none_or(|prior|prior<slot)
-            && (1..=if self.tool=="photos"{12}else{1}).contains(&self.count)
+            && (1..=match self.tool.as_str() {"photos"=>12, "research"=>60, _=>1}).contains(&self.count)
     }
 }
 #[derive(Clone)]
@@ -257,7 +267,7 @@ fn revise(
     let pins = jobs
         .iter()
         .enumerate()
-        .map(|(i, r)| bytes(&("queue.job.v1", i, r)).map(hash))
+        .map(|(i, r)| r.commitment(i))
         .collect::<Result<Vec<_>>>()?;
     let inherited = accepted
         .iter()
@@ -374,7 +384,7 @@ fn accept(
     consent(&prompt)?;
     verify_all()?;
     let mut record = json!({"v":1,"revision":current.anchor.final_hash,"slot":slot,
-        "job":hash(bytes(&("queue.job.v1",slot,job))?),"requires":prior.map(|p|&p.anchor.final_hash),
+        "job":job.commitment(slot)?,"requires":prior.map(|p|&p.anchor.final_hash),
         "evidence":actual.anchor.final_hash,"observed_scope":actual.scope,"summary":hash(&actual.summary)});
     if let Some(ticket) = &actual.ticket {
         record["result"] = json!(ticket.anchor.final_hash);

@@ -84,6 +84,175 @@ fn media_count(words: &[&str]) -> Option<usize> {
         })
     })
 }
+const PUBLICATIONS: &[&str] = &[
+    "paper",
+    "papers",
+    "study",
+    "studies",
+    "abstract",
+    "abstracts",
+    "publication",
+    "publications",
+    "article",
+    "articles",
+];
+// Only an exact quantity in front of a publication noun is a budget.
+// Neither the model's chosen count nor a number inside a topic is one.
+fn research_number(quantity: &[&str]) -> Option<usize> {
+    const SMALL: [&str; 20] = [
+        "zero",
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+        "six",
+        "seven",
+        "eight",
+        "nine",
+        "ten",
+        "eleven",
+        "twelve",
+        "thirteen",
+        "fourteen",
+        "fifteen",
+        "sixteen",
+        "seventeen",
+        "eighteen",
+        "nineteen",
+    ];
+    let tens = |word: &str| {
+        ["twenty", "thirty", "forty", "fifty", "sixty"]
+            .iter()
+            .position(|v| *v == word)
+            .map(|i| (i + 2) * 10)
+    };
+    let n = match quantity {
+        [d] if d.bytes().all(|b| b.is_ascii_digit()) && !d.starts_with('0') => d.parse().ok()?,
+        ["a" | "an"] => 1,
+        [word] if word.contains('-') => {
+            let (t, unit) = word.split_once('-')?;
+            return research_number(&[t, unit]);
+        }
+        [word] => SMALL
+            .iter()
+            .position(|n| n == word)
+            .or_else(|| tens(word))?,
+        [t, unit] => {
+            let u = SMALL.iter().position(|n| n == unit)?;
+            if !(1..=9).contains(&u) {
+                return None;
+            }
+            tens(t)? + u
+        }
+        _ => return None,
+    };
+    (1..=60).contains(&n).then_some(n)
+}
+
+fn research_scope<'a>(instruction: &'a str, folded: &str) -> Option<(usize, &'a str)> {
+    let source = instruction.trim_end_matches(['.', '!', '?']);
+    let text = &folded[..source.len()];
+    let plain = text
+        .strip_prefix("deep research ")
+        .or_else(|| text.strip_prefix("research "));
+    if let Some(topic) = plain.and_then(|s| {
+        ["on ", "into ", "about ", "for "]
+            .iter()
+            .find_map(|p| s.strip_prefix(p))
+    }) {
+        return Some((30, &source[source.len() - topic.trim_start().len()..]));
+    }
+    let phrase = plain
+        .or_else(|| {
+            [
+                "search for ",
+                "look up ",
+                "show me ",
+                "find ",
+                "collect ",
+                "review ",
+                "compare ",
+                "fetch ",
+                "retrieve ",
+                "get ",
+                "show ",
+                "search ",
+                "check ",
+            ]
+            .iter()
+            .find_map(|v| text.strip_prefix(v))
+        })?
+        .trim_start();
+    let (prefix, tail) = [
+        " on ",
+        " about ",
+        " for ",
+        " related to ",
+        " into ",
+        " regarding ",
+    ]
+    .iter()
+    .filter_map(|s| phrase.find(s).map(|i| (i, s.len())))
+    .min()
+    .map(|(i, n)| (&phrase[..i], phrase[i + n..].trim_start()))
+    .unwrap_or((phrase, ""));
+    let mut head: Vec<_> = prefix.split_whitespace().collect();
+    let noun = head.pop()?;
+    let (count, topic) = if PUBLICATIONS.contains(&noun) {
+        while head.last().is_some_and(|v| {
+            matches!(
+                *v,
+                "recent"
+                    | "distinct"
+                    | "new"
+                    | "academic"
+                    | "research"
+                    | "scientific"
+                    | "scholarly"
+                    | "journal"
+                    | "indexed"
+                    | "peer-reviewed"
+            )
+        }) {
+            head.pop();
+        }
+        let singular = matches!(
+            noun,
+            "article" | "paper" | "study" | "publication" | "abstract"
+        );
+        let count = if head.is_empty() {
+            if singular {
+                1
+            } else {
+                30
+            }
+        } else {
+            research_number(&head)?
+        };
+        if singular && count != 1 {
+            return None;
+        }
+        (count, tail)
+    } else if matches!(prefix, "openalex" | "crossref") {
+        (30, tail)
+    } else if let Some(plain) = plain {
+        if plain.split_whitespace().any(|w| PUBLICATIONS.contains(&w)) {
+            return None;
+        }
+        (30, plain.trim_start())
+    } else {
+        return None;
+    };
+    if topic
+        .split_whitespace()
+        .any(|w| matches!(w, "and" | "or" | "plus" | "another" | "also"))
+        && topic.split_whitespace().any(|w| PUBLICATIONS.contains(&w))
+    {
+        return None;
+    }
+    Some((count, &source[source.len() - topic.len()..]))
+}
 fn public(term: &str) -> bool {
     !term.is_empty()
         && term
@@ -281,7 +450,7 @@ pub(super) fn bind(
     ]);
     let seek = starts(&[
         "find", "look", "show", "get", "pull", "fetch", "retrieve", "collect", "search", "compare",
-        "review", "research", "deep",
+        "review", "research", "deep", "check",
     ]);
     let media = has(&[
         "photos",
@@ -294,8 +463,8 @@ pub(super) fn bind(
         "pics",
         "fotos",
     ]);
-    let papers = has(&["papers", "studies", "publications", "openalex", "crossref"])
-        || starts(&["research", "deep"]);
+    let papers =
+        has(PUBLICATIONS) || has(&["openalex", "crossref"]) || starts(&["research", "deep"]);
     let written = starts(&[
         "draft", "write", "create", "prepare", "make", "produce", "build",
     ]);
@@ -457,24 +626,21 @@ pub(super) fn bind(
             return unresolved();
         }
         tool = if media { "photos" } else { "research" };
-        if p.subject.trim().is_empty() {
-            // Recover an omitted subject only at an explicit topic boundary.
-            let markers: &[&str] = if media {
-                &[" of ", " showing ", " depicting "]
-            } else {
-                &[" on ", " about ", " into ", " related to "]
+        if tool == "research" {
+            let Some((budget, topic)) = research_scope(instruction, &t) else {
+                return unresolved();
             };
+            count = budget;
+            subject = topic.to_owned();
+        } else if p.subject.trim().is_empty() {
+            // Recover an omitted subject only at an explicit topic boundary.
+            let markers: &[&str] = &[" of ", " showing ", " depicting "];
             if let Some((i, n)) = markers
                 .iter()
                 .filter_map(|m| t.find(m).map(|i| (i, m.len())))
                 .min()
             {
                 subject = instruction[i + n..]
-                    .trim()
-                    .trim_end_matches(['.', '?', '!'])
-                    .to_owned();
-            } else if t.starts_with("research ") && !has(&["papers", "studies", "publications"]) {
-                subject = instruction[9..]
                     .trim()
                     .trim_end_matches(['.', '?', '!'])
                     .to_owned();
@@ -562,6 +728,7 @@ pub(super) fn bind(
         }
         "photos" | "research" => {
             if !public(&subject)
+                || (tool == "research" && crate::research::validate(&subject, count).is_err())
                 || subject.chars().count() > if tool == "photos" { 88 } else { 120 }
                 || has(&[
                     "clipboard",

@@ -47,6 +47,11 @@ launch file and verified copy are mandatory for a completed transfer. Only
 the signed expiry commitment is checked. Timing and popup consent cannot
 be established from this history.
 
+Current research revisions commit to the requested number of abstracts, from
+one through sixty. Only use --legacy-research for older research revisions
+where count was always the placeholder 1. Legacy receipts cannot prove that
+the requested number and the reviewed number were the same.
+
 The signed proof binds task order, dependencies, result anchors and operator
 acceptance. Distinct sibling acceptances have no signed total order. Receipt
 order cannot prove wall time, actual user presence or an absence of later
@@ -87,16 +92,17 @@ SIMPLE = {
 BAD = "result scope or task order mismatch"
 
 
-def scope(tool, subject, count):
+def scope(tool, subject, count, *, legacy_research=False):
     if tool in ("control", "office", "launch"):
         subject = subject.strip().translate(str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ",
                                                          "abcdefghijklmnopqrstuvwxyz")).removeprefix("microsoft ")
     if tool == "calculator":
         subject = subject.replace(" ", "").replace("×", "*").replace("−", "-")
-    return digest(f"queue.result.v1/{tool}/{count}/{subject}".encode())
+    version = 2 if tool == "research" and not legacy_research else 1
+    return digest(f"queue.result.v{version}/{tool}/{count}/{subject}".encode())
 
 
-def projection(job, index):
+def projection(job, index, *, legacy_research=False):
     """Build a redacted trusted pin row from the actual reviewed UI input."""
     fields(job, "tool subject count after"+(" input" if "input" in job else ""))
     tool, count, after = job["tool"], job["count"], job["after"]
@@ -108,9 +114,10 @@ def projection(job, index):
         require(job["input"] == "calculator_result" and tool == "notepad"
                 and not job["subject"] and after is not None and count == 1, BAD)
         ordered["input"] = job["input"]
+    domain = "queue.job.v2" if tool == "research" and not legacy_research else "queue.job.v1"
     result = dict(tool=tool, count=count, after=after,
-                  job_hash=digest(encode(["queue.job.v1", index, ordered])),
-                  scope_hash=scope(tool, job["subject"], count))
+                  job_hash=digest(encode([domain, index, ordered])),
+                  scope_hash=scope(tool, job["subject"], count, legacy_research=legacy_research))
     if "input" in job:
         result["input"] = job["input"]
     return result
@@ -119,7 +126,7 @@ def projection(job, index):
 def shape(job, i):
     tool = job["tool"]
     require(tool in LIMITS, BAD)
-    integer(job["count"], 1, 12 if tool == "photos" else 1)
+    integer(job["count"], 1, {"photos":12, "research":60}.get(tool, 1))
     if job["after"] is not None:
         integer(job["after"], 0, i-1)
 
@@ -210,7 +217,7 @@ def signed_proposal(proof, anchor, p):
         require(rows[-1][3] == proposal_commitment(p), "proposal does not match the signed response")
 
 
-def research(rows, plan, policy, subject, run):
+def research(rows, plan, policy, subject, run, count):
     require(len(rows) == 5 and policy == fmt.SOURCE_POLICY and rows[4][:3] ==
             ("research.collection", "observed", plan), BAD)
     for i, provider in enumerate(fmt.PROVIDERS):
@@ -222,8 +229,9 @@ def research(rows, plan, policy, subject, run):
     require(any(s[1] == "observed" for s in rows[2:4]), BAD)
     if subject is not None:
         terms = [r[3] for r in rows[:2]]
+        sizes = range(1, 61) if count is None else (count,)
         require(any(terms == fmt.requests(subject, n) and plan ==
-                    digest(encode(["research/v1", run, subject, n, terms])) for n in range(1, 61)), BAD)
+                    digest(encode(["research/v1", run, subject, n, terms])) for n in sizes), BAD)
 
 
 def photos(rows, plan, policy, subject, count):
@@ -288,7 +296,7 @@ def work_result(rows, external):
             and ("mcp" in tools.values()) == external, BAD)
 
 
-def native(proof, a, job, subject, files_with_host=None, *, link=None):
+def native(proof, a, job, subject, files_with_host=None, *, link=None, legacy_research=False):
     name, count = job["tool"], job["count"]
     require(name in PREFIX and (subject is None or subject.strip()), BAD)
     folder, plan, policy, rows = proof.read(PREFIX[name], a)
@@ -300,7 +308,7 @@ def native(proof, a, job, subject, files_with_host=None, *, link=None):
         check(folder, a, job, subject, rows, files_with_host, policy, plan,
               algorithm=proof.algorithm, link=link)
     if name == "research":
-        return research(rows, plan, policy, subject, a["run"])
+        return research(rows, plan, policy, subject, a["run"], None if legacy_research else count)
     if name == "photos":
         return photos(rows, plan, policy, subject, count)
     continuity(rows)
@@ -383,7 +391,9 @@ def linked_value(event, revision, revision_hash, rows, accepted, results, proof)
     return dict(slot=i, anchor=event["anchor"]["final_hash"], value=value, expires=doc["expires_utc_ms"])
 
 
-def _verify(workspace, pin_path, files_with_host=None, *, algorithm=fmt.work.SOFTWARE, links_with_host=None):
+def _verify(workspace, pin_path, files_with_host=None, *, algorithm=fmt.work.SOFTWARE,
+            links_with_host=None, legacy_research=False):
+    require(type(legacy_research) is bool, "invalid research mode")
     if files_with_host is not None:
         binary(files_with_host, 32)
     if links_with_host is not None:
@@ -423,8 +433,10 @@ def _verify(workspace, pin_path, files_with_host=None, *, algorithm=fmt.work.SOF
             next_rows, inherited, subjects = [], {}, []
             for index, job in enumerate(items):
                 shape(job, index)
+                if legacy_research and job["tool"] == "research":
+                    require(job["count"] == 1, BAD)
                 if "subject" in job:
-                    projected = projection(job, index)
+                    projected = projection(job, index, legacy_research=legacy_research)
                     if "input" in projected:
                         dep = job["after"]
                         require(next_rows[dep]["tool"] == "calculator" and subjects[dep] is not None
@@ -473,7 +485,8 @@ def _verify(workspace, pin_path, files_with_host=None, *, algorithm=fmt.work.SOF
                 link, pending = pending, None
                 linked += 1
             strict = host if link or row["tool"] == "calculator" and subjects[i] is not None else files_with_host
-            value = native(proof, evidence, row, link["value"] if link else subjects[i], strict, link=link)
+            value = native(proof, evidence, row, link["value"] if link else subjects[i], strict,
+                           link=link, legacy_research=legacy_research)
             doc = proof.handoff(event, kind, evidence["final_hash"])
             binary(doc["summary"], 32)
             integer(doc["slot"], 0, len(rows)-1)
@@ -492,13 +505,16 @@ def _verify(workspace, pin_path, files_with_host=None, *, algorithm=fmt.work.SOF
                 current_slots=len(rows), accepted_slots=sorted(accepted), revision=revision,
                 source_files_checked=files_with_host is not None and decisions > 0, operator_presence_checked=False,
                 linked_previews_checked=derived, linked_outputs_checked=linked,
+                legacy_research=legacy_research,
                 wall_time_verified=False, factual_accuracy_checked=False, algorithm=algorithm,
                 hardware_attested=False)
 
 
-def verify(workspace, pin_path, *, files_with_host=None, algorithm=fmt.work.SOFTWARE, links_with_host=None):
+def verify(workspace, pin_path, *, files_with_host=None, algorithm=fmt.work.SOFTWARE,
+           links_with_host=None, legacy_research=False):
     try:
-        return _verify(workspace, pin_path, files_with_host, algorithm=algorithm, links_with_host=links_with_host)
+        return _verify(workspace, pin_path, files_with_host, algorithm=algorithm,
+                       links_with_host=links_with_host, legacy_research=legacy_research)
     except (UnicodeError, ValueError, KeyError, TypeError, OSError, RecursionError, OverflowError, IndexError):
         raise Rejected("incomplete or malformed queue evidence") from None
 
@@ -510,10 +526,11 @@ def main():
     fmt.work.algorithm_arg(parser)
     parser.add_argument("--files-with-host", help="verify all Calculator, Notepad and Commons outputs with a pinned helper hash")
     parser.add_argument("--links-with-host", help="pin the helper for Calculator and linked Notepad results in a mixed plan")
+    parser.add_argument("--legacy-research", action="store_true", help="explicitly accept historical research placeholders")
     args = parser.parse_args()
     try:
         result = verify(args.workspace, args.pin, files_with_host=args.files_with_host, algorithm=args.algorithm,
-                        links_with_host=args.links_with_host)
+                        links_with_host=args.links_with_host, legacy_research=args.legacy_research)
     except Rejected:
         print("Queue rejected. Check the trusted pin and evidence copies.", file=sys.stderr)
         return 1

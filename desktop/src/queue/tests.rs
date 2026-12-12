@@ -199,6 +199,76 @@ fn a_model_cannot_expand_or_invent_picture_scope() {
     assert!(read(&p, &v.to_string(), 0).unwrap().1[0].subject.is_empty());
 }
 #[test]
+fn research_counts_are_literal_and_do_not_cross_the_topic_boundary() {
+    for (task, count, topic) in [
+        ("Collect one article on marine algae", 1, "marine algae"),
+        ("Find 60 papers on 5G", 60, "5G"),
+        (
+            "Review thirteen studies about tropical forests",
+            13,
+            "tropical forests",
+        ),
+        (
+            "Find twenty-one journal articles about climate in 2024",
+            21,
+            "climate in 2024",
+        ),
+        (
+            "Collect fifty nine recent peer-reviewed papers on lakes",
+            59,
+            "lakes",
+        ),
+        ("Find sixty publications on snow", 60, "snow"),
+        ("Look up an abstract on forests", 1, "forests"),
+        (
+            "Search for 8 academic papers on Three Sisters",
+            8,
+            "Three Sisters",
+        ),
+        ("Research tidal power", 30, "tidal power"),
+        (
+            "Deep research on five studies of heat",
+            30,
+            "five studies of heat",
+        ),
+        ("Search Crossref for 2019 emissions", 30, "2019 emissions"),
+    ] {
+        let goal = format!("{task} then open Paint");
+        let p = parts(&goal).unwrap();
+        let mut model = pair("research", "launch");
+        model["jobs"][0]["count"] = json!(60);
+        model["jobs"][0]["subject"] = json!("unrelated");
+        let Review::Outline { outline, .. } = fallback(&goal, &p, INVALID) else {
+            panic!()
+        };
+        for rows in [read(&p, &model.to_string(), 0).unwrap().1, outline] {
+            assert_eq!(rows[0].tool, "research", "{task}");
+            assert_eq!(rows[0].count, count, "{task}");
+            assert_eq!(rows[0].subject, topic, "{task}");
+            assert_eq!(rows[1].count, 1);
+        }
+    }
+    for task in [
+        "Find zero papers on lakes",
+        "Find 61 studies on insects",
+        "Find 3 or 5 papers on fish",
+        "Collect 5-8 articles about marine biology",
+        "Review sixty-two studies on space",
+        "Find 2.5 papers on sand",
+        "Review 3 papers on ozone and 2 studies on air",
+        "Find 3 5 papers about ice",
+        "Get several papers on mountains",
+        "Find -5 papers on mushrooms",
+        "Collect 4 paper about heat",
+        "Find two dozen articles on soil",
+    ] {
+        let j = suggestions(&format!("{task} then open Paint"));
+        assert_eq!(j[0].tool, "unsupported", "{task}");
+        assert_eq!(j[0].subject, "");
+        assert_eq!(j[0].count, 1);
+    }
+}
+#[test]
 fn binds_the_whole_operator_span_for_typed_text_and_arithmetic() {
     let guesses = pair("launch", "calculator").to_string();
     for (first, expected) in [

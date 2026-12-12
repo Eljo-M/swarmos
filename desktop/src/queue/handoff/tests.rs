@@ -67,6 +67,64 @@ fn jobs() -> Vec<Row> {
         row("local", "Next synthetic lookup", Some(0)),
     ]
 }
+#[test]
+fn research_requires_exact_topic_and_budget_and_a_pinned_collection() {
+    let f = Fixture::new();
+    let mut t = Task::default();
+    let mut item = row("research", "Solar cells", None);
+    assert_ne!(
+        item.commitment(0).unwrap(),
+        hash(bytes(&("queue.job.v1", 0, &item)).unwrap())
+    );
+    for n in [0, 1, 12, 30, 60, 61] {
+        item.count = n;
+        assert_eq!(item.valid(0), (1..=60).contains(&n));
+    }
+    let local = row("local", "paper", None);
+    assert_eq!(
+        local.commitment(1).unwrap(),
+        hash(bytes(&("queue.job.v1", 1, &local)).unwrap())
+    );
+    item.count = 8;
+    let review = revise(
+        &f.0,
+        &mut t.handoffs,
+        None,
+        None,
+        vec![item.clone(), local.clone()],
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    let a = f.evidence("research", "research.collection", "observed", b"synthetic");
+    for (topic, n) in [
+        ("Solar cells", 7),
+        ("Solar cells", 30),
+        ("Solar cells", 1),
+        ("Solar", 8),
+    ] {
+        t.handoffs.research(topic, n, &a);
+        assert!(!t.handoffs.results.contains_key(&a.run));
+    }
+    t.handoffs.research(&item.subject, item.count, &a);
+    let observation = &t.handoffs.results[&a.run];
+    assert_eq!(
+        observation.scope,
+        hash("queue.result.v2/research/8/Solar cells")
+    );
+    assert!(observation.matches(&item));
+    assert!(grant(&f, &mut t, &review.anchor.run, 0, &a).is_err()); // no cached collection
+    item.count = 9;
+    let updated = revise(
+        &f.0,
+        &mut t.handoffs,
+        None,
+        Some(review.anchor.run),
+        vec![item, local],
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert!(grant(&f, &mut t, &updated.anchor.run, 0, &a).is_err());
+}
 fn start(f: &Fixture, t: &mut Task) -> String {
     revise(
         &f.0,

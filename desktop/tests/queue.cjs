@@ -38,6 +38,12 @@ async function check(browser,width,light){
    if(cmd==='compute_info')return {mode:'auto',threads:4,ram_mib:8192,free_mib:4096,vulkan:false,can_gpu:false,adapters:[],recommend_4b:false}
    calls.push([cmd,structuredClone(args)])
    if(cmd==='queue_plan'){
+    if(window.paperPlan){
+     const rows=[{tool:'research',task:'Find sixteen studies on reefs',subject:'reefs',count:16,after:null},
+      {tool:'launch',task:'open Paint',subject:'Paint',count:1,after:0}]
+     return window.paperPlan==='unsigned'?{goal:args.goal,notice:'Review manually.',outline:rows}:
+      {goal:args.goal,model:model.label,workers:1,anchor:proof(),jobs:rows}
+    }
     if(window.linkPlan)return {goal:args.goal,model:model.label,workers:1,anchor:proof(),jobs:[
      {tool:'calculator',task:'calculate 19+4',subject:'19+4',count:1,after:null},
      // Any hint in a model proposal must be ignored until manually opted in.
@@ -52,6 +58,20 @@ async function check(browser,width,light){
     const plan={goal:args.goal,model:model.label,workers:args.count||3,jobs:structuredClone(jobs),anchor:proof()}
     if(window.invalid)plan.jobs[2].after=5
     return plan
+   }
+   if(cmd==='research_collect'){
+    const anchor={...proof(),count:5}
+    const requested=window.paperPlan==='wrong'?args.count+1:args.count
+    const abstracts=window.paperPlan==='partial'?requested-1:requested
+    const sources=Array.from({length:abstracts},(_,i)=>({
+     id:i+1,provider:'Crossref',kind:'abstract',title:'Synthetic study '+i,authors:'Test author',year:2024,
+     venue:'Synthetic',doi:'10.1234/test'+i,url:'https://doi.org/10.1234/test'+i,
+     locator:'/message/items/'+i,digest:'a'.repeat(64),excerpt:'Fixture only.'
+    }))
+    return {run:anchor.run,anchor,query:args.query,requested,abstracts,metadata_only:0,sources,
+     complete:abstracts===requested,retrieved_utc_ms:1700000000000,providers:[
+      {name:'Crossref',status:'read',returned:abstracts,hash:'c'.repeat(64)},
+      {name:'OpenAlex',status:'failed',returned:0,hash:''}]}
    }
    if(cmd==='queue_revision'){
     if(args.previous!==previous)throw Error('Stale request')
@@ -314,6 +334,50 @@ async function check(browser,width,light){
    await reset()
   }
   await p.evaluate(()=>{window.nested=false;document.getElementById('recommend').checked=true})
+  for(const variant of ['complete','partial','wrong','unsigned']){
+   await p.evaluate(v=>{window.paperPlan=v;calls.length=0},variant)
+   await el('#prompt').fill('Find sixteen studies on reefs then open Paint')
+   await el('#prompt').press('Enter')
+   await p.waitForFunction(()=>!busy&&document.querySelector('.taskQueue'))
+   await expand(0)
+   const count=row(0).getByLabel('Abstract target')
+   assert.equal(await count.inputValue(),'16')
+   assert.equal(await count.getAttribute('max'),'60')
+   assert.match(await row(0).locator('.queueTitle b').textContent(),/16 abstracts/)
+   await count.fill('61')
+   await press(0);await idle()
+   assert.deepEqual(await p.evaluate(()=>calls.map(c=>c[0])),['queue_plan'])
+   await count.fill('3')
+   await press(0);await idle()
+   assert.equal(await p.evaluate(()=>calls.at(-1)[1].jobs[0].count),3)
+   const reader=el('.rsReader'),target=reader.getByLabel('Abstract target')
+   assert.equal(await target.inputValue(),'3')
+   assert(await target.evaluate(e=>e.readOnly))
+   if(variant==='complete'){
+    await expand(1)
+    await row(1).locator('input').first().fill('Clock')
+    assert.equal(await reader.count(),0)
+    assert.equal(await state(0),'Review')
+    await press(0);await idle()
+    assert.equal(await target.inputValue(),'3')
+    assert.equal(await p.evaluate(()=>calls.filter(c=>c[0]==='queue_revision').length),2)
+   }
+   const collect=reader.getByRole('button',{name:'Review in Windows…'})
+   await target.evaluate(e=>e.value='30')
+   await collect.click();await idle()
+   assert.equal(await p.evaluate(()=>calls.some(c=>c[0]==='research_collect')),false)
+   await target.evaluate(e=>e.value='3')
+   await collect.click();await idle()
+   assert.deepEqual(await p.evaluate(()=>calls.at(-1)),['research_collect',{query:'reefs',count:3}])
+   assert.equal(await accept(0).count(),variant==='partial'||variant==='wrong'?0:1)
+   assert.match(await state(1),/After 1/)
+   if(variant==='complete'){
+    await accept(0).click();await idle()
+    assert.equal(await state(1),'Review')
+   }
+   await reset()
+  }
+  await p.evaluate(()=>window.paperPlan=null)
   await p.evaluate(()=>{window.invalid=true;calls.length=0})
   await send()
   assert.equal(await el('.queueLine').count(),2)
