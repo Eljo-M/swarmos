@@ -18,14 +18,33 @@
   button.setAttribute('aria-pressed','false')
   buttons[mode]=button
  }
- const desc=line('For this session only. Server and cloud models use their own settings.','computeHelp')
+ const desc=line('Applies to the next GGUF launch this session. Servers and cloud models use their own settings.','computeHelp')
+ const profiles=line('','computeProfiles')
+ const quiet=addButton(profiles,'Low impact',()=>profile('cpu',25,1))
+ const balanced=addButton(profiles,'Balanced',()=>profile('auto',60,2))
+ quiet.id='computeQuiet';balanced.id='computeBalanced'
+ quiet.title='CPU only · 25% ceiling · One generation at a time'
+ balanced.title='Auto · 60% CPU ceiling · Up to two generations'
+ const preset=line('','computePreset')
+ profiles.append(preset)
  const budget=line('','computeBudget'),cap=make('input'),value=make('output')
  const label=make('label','CPU limit')
- const hint=line('Applies to the next local model launch, including GPU mode. VRAM is managed separately.','computeHelp')
+ const hint=line('The CPU limit also applies in GPU mode. It does not cap GPU time or VRAM.','computeHelp')
  cap.type='range';cap.min='10';cap.max='90';cap.step='5';cap.id='computeCap'
  label.htmlFor=cap.id;value.setAttribute('for',cap.id);value.id='computePercent'
  hint.id='computeBudgetHint';cap.setAttribute('aria-describedby',hint.id)
  budget.append(label,cap,value,hint)
+ const concurrency=line('','computeSlots'),slots=make('select'),slotLabel=make('label','Generations')
+ slots.id='computeSlots';slotLabel.htmlFor=slots.id
+ slots.append(new Option('One at a time','1'),new Option('Up to two at once','2'))
+ const explanation=line('Extra tasks queue. The swarm size stays the same.','computeHelp')
+ explanation.id='computeSlotsHint';slots.setAttribute('aria-describedby',explanation.id)
+ concurrency.append(slotLabel,slots,explanation)
+ slots.onchange=()=>{
+  const n=Number(slots.value)
+  if(request||!last||slots.disabled||!picker.open||local.hidden||![1,2].includes(n)||last.slots===n)return
+  update(last.mode,undefined,n)
+ }
  const validCap=n=>Number.isSafeInteger(n)&&n>=10&&n<=90&&n%5===0
  function showCap(n){
   cap.value=String(n);value.textContent=n+'%'
@@ -47,13 +66,14 @@
  refresh.id='computeRefresh';refresh.setAttribute('aria-label','Refresh local hardware information')
  head.append(make('b','GGUF runner'),switches)
  toolbar.prepend(details)
- card.append(head,desc,budget,toolbar,status)
+ card.append(head,desc,profiles,budget,concurrency,toolbar,status)
  $('choices').before(card)
  let last=null,request=null
  const size=n=>Number.isSafeInteger(n)&&n>=0
  function verified(info){
   if(!info||!Object.hasOwn(modes,info.mode)||!size(info.threads)||!info.threads||
      info.cpu_percent!==undefined&&!validCap(info.cpu_percent)||
+     info.slots!==undefined&&(![1,2].includes(info.slots)||!validCap(info.cpu_percent))||
      !size(info.ram_mib)||!size(info.free_mib)||info.free_mib>info.ram_mib||
      ['vulkan','can_gpu','recommend_4b'].some(k=>typeof info[k]!=='boolean')||
      !Array.isArray(info.adapters)||info.adapters.some(a=>typeof a?.name!=='string'||
@@ -72,6 +92,16 @@
   budget.hidden=!validCap(last?.cpu_percent)
   cap.disabled=!!request||budget.hidden||last?.mode==='gpu'&&!last.can_gpu
   if(!budget.hidden&&!request)showCap(last.cpu_percent)
+  profiles.hidden=concurrency.hidden=last?.slots===undefined
+  slots.disabled=!!request||concurrency.hidden||last?.mode==='gpu'&&!last.can_gpu
+  quiet.disabled=balanced.disabled=!!request||profiles.hidden
+  if(!concurrency.hidden&&!request){
+   slots.value=String(last.slots)
+   const low=last.mode==='cpu'&&last.cpu_percent===25&&last.slots===1
+   const normal=last.mode==='auto'&&last.cpu_percent===60&&last.slots===2
+   quiet.classList.toggle('applied',low);balanced.classList.toggle('applied',normal)
+   preset.textContent=low?'CPU · 25% · 1 slot':normal?'Auto · 60% · 2 slots':'Custom'
+  }
   details.hidden=!last
   card.setAttribute('aria-busy',String(!!request))
   if(!last)return
@@ -82,9 +112,10 @@
   for(const a of adapters){
    const row=line('')
    row.append(make('b',clean(a.name)||'Unnamed adapter'),
-    line(amount(a.available_mib)+' available · '+amount(a.budget_mib)+' DXGI budget · '+amount(a.dedicated_mib)+' dedicated'))
+    line((a.budget_mib?amount(a.available_mib)+' budget headroom · '+amount(a.budget_mib)+' DXGI budget':'DXGI budget unavailable')+' · '+amount(a.dedicated_mib)+' dedicated'))
    hardware.append(row)
   }
+  if(adapters.length)hardware.append(line('DXGI reports the desktop app’s budget. The runner checks Vulkan memory separately at launch.'))
   buttons.gpu.title=can_gpu?'Require GPU for the built-in runner. The selected file must fit at launch.':
    !vulkan?'The built-in runner needs a supported Vulkan runtime.':'No adapter has enough available dedicated budget.'
  }
@@ -95,16 +126,24 @@
   if(!last.can_gpu)return !last.vulkan?'GPU unavailable · No supported Vulkan runtime.':'GPU unavailable · Insufficient dedicated memory budget.'
   return last.mode==='auto'?'Auto can fall back to CPU if the model does not fit.':'CPU selected for this session.'
  }
- function update(mode,cpuPercent){
+ function profile(mode,cpuPercent,count){
+  if(request||!last||profiles.hidden||local.hidden||!picker.open)return
+  if(mode!==last.mode||cpuPercent!==last.cpu_percent||count!==last.slots)return update(mode,cpuPercent,count)
+ }
+ function update(mode,cpuPercent,count){
   if(request)return request
   const active=document.activeElement
   const read=async()=>verified(await invoke('compute_info',{}))
   status.textContent=mode?'Updating preference…':'Checking local hardware…'
   request=(async()=>{
    try{
-    last=mode?verified(await invoke('compute_set',cpuPercent===undefined?{mode}:{mode,cpuPercent})):await read()
+    const args={mode}
+    if(cpuPercent!==undefined)args.cpuPercent=cpuPercent
+    if(count!==undefined)args.slots=count
+    last=mode?verified(await invoke('compute_set',args)):await read()
     if(mode&&last.mode!==mode)throw Error()
     if(cpuPercent!==undefined&&last.cpu_percent!==cpuPercent)throw Error()
+    if(count!==undefined&&last.slots!==count)throw Error()
     status.textContent=description()
    }catch{
     // A set might have succeeded before the reply was interrupted. Read

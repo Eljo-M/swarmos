@@ -16,11 +16,11 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{
-        atomic::{AtomicBool, AtomicU8, Ordering},
-        mpsc, OnceLock,
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc, Mutex, OnceLock,
     },
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use windows_api::{core::Interface, Win32::Graphics::Dxgi::*};
 use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
@@ -29,8 +29,45 @@ const MIB: u64 = 1024 * 1024;
 const GPU_MIN: u64 = 1536;
 const SMALL: u64 = 491400032;
 const LARGE: u64 = 2740937888;
-static MODE: AtomicU8 = AtomicU8::new(0);
-static CPU_PERCENT: OnceLock<AtomicU8> = OnceLock::new();
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Preferences {
+    mode: &'static str,
+    cpu_percent: u8,
+    slots: u8,
+}
+impl Preferences {
+    fn revised(self, mode: &str, cpu_percent: Option<u8>, slots: Option<u8>) -> Result<Self> {
+        let mode = match mode {
+            "auto" => "auto",
+            "cpu" => "cpu",
+            "gpu" => "gpu",
+            _ => return Err("Unknown runtime preference.".into()),
+        };
+        let slots = slots.unwrap_or(self.slots);
+        if !matches!(slots, 1 | 2) {
+            return Err("Choose one or two simultaneous local generations.".into());
+        }
+        Ok(Self {
+            mode,
+            cpu_percent: percentage(cpu_percent.unwrap_or(self.cpu_percent))?,
+            slots,
+        })
+    }
+}
+
+fn session() -> &'static Mutex<Preferences> {
+    static PREFS: OnceLock<Mutex<Preferences>> = OnceLock::new();
+    PREFS.get_or_init(|| {
+        Mutex::new(Preferences {
+            mode: "auto",
+            cpu_percent: initial_percent(std::env::var("SWARM_MODEL_CPU_PERCENT").ok().as_deref()),
+            slots: 2,
+        })
+    })
+}
+fn settings() -> Preferences {
+    *session().lock().unwrap_or_else(|error| error.into_inner())
+}
 
 fn percentage(n: u8) -> Result<u8> {
     if (10..=90).contains(&n) && n % 5 == 0 {
@@ -46,16 +83,6 @@ fn initial_percent(value: Option<&str>) -> u8 {
         .and_then(|n| percentage(n).ok())
         .unwrap_or(60)
 }
-fn session_percent() -> &'static AtomicU8 {
-    CPU_PERCENT.get_or_init(|| {
-        AtomicU8::new(initial_percent(
-            std::env::var("SWARM_MODEL_CPU_PERCENT").ok().as_deref(),
-        ))
-    })
-}
-pub(crate) fn cpu_percent() -> u8 {
-    session_percent().load(Ordering::SeqCst)
-}
 
 #[derive(Serialize, Clone, Debug)]
 pub struct Adapter {
@@ -68,6 +95,7 @@ pub struct Adapter {
 pub struct Info {
     mode: &'static str,
     cpu_percent: u8,
+    slots: u8,
     threads: usize,
     ram_mib: u64,
     free_mib: u64,
@@ -75,13 +103,6 @@ pub struct Info {
     can_gpu: bool,
     recommend_4b: bool,
     adapters: Vec<Adapter>,
-}
-fn setting() -> &'static str {
-    match MODE.load(Ordering::SeqCst) {
-        1 => "cpu",
-        2 => "gpu",
-        _ => "auto",
-    }
 }
 fn ram() -> (u64, u64) {
     let mut mem = MEMORYSTATUSEX {
@@ -128,6 +149,8 @@ fn video() -> Vec<Adapter> {
                 d.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut budget)
                     .is_ok()
             });
+            // This is DXGI headroom for the calling UI process. The runner
+            // separately checks Vulkan availability before a GPU launch.
             let (available_mib, budget_mib) = if ok {
                 (
                     (budget.Budget.saturating_sub(budget.CurrentUsage) / MIB).min(dedicated_mib),
@@ -340,7 +363,11 @@ fn budget(model_bytes: u64) -> u64 {
     m.saturating_add((m / 4).max(1024)).max(GPU_MIN)
 }
 fn hardware(here: &Path) -> Info {
-    let mode = setting();
+    let Preferences {
+        mode,
+        cpu_percent,
+        slots,
+    } = settings();
     let (ram_mib, free_mib) = ram();
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
     let adapters = video();
@@ -353,7 +380,8 @@ fn hardware(here: &Path) -> Info {
             && adapters.iter().any(|a| a.available_mib >= budget(LARGE)));
     Info {
         mode,
-        cpu_percent: cpu_percent(),
+        cpu_percent,
+        slots,
         threads,
         ram_mib,
         free_mib,
@@ -380,23 +408,19 @@ pub async fn compute_set(
     state: tauri::State<'_, Session>,
     mode: String,
     cpu_percent: Option<u8>,
+    slots: Option<u8>,
 ) -> Result<Info> {
     crate::work(state, move |_, _| {
-        let n = match mode.as_str() {
-            "auto" => 0,
-            "cpu" => 1,
-            "gpu" => 2,
-            _ => return Err("Unknown runtime preference.".into()),
-        };
-        let budget = cpu_percent.map(percentage).transpose()?;
+        let proposed = settings().revised(&mode, cpu_percent, slots)?;
         let folder = home()?;
-        if n == 2 && !hardware(&folder).can_gpu {
+        if proposed.mode == "gpu" && !hardware(&folder).can_gpu {
             return Err("No supported GPU with sufficient dedicated memory is available.".into());
         }
-        if let Some(percent) = budget {
-            session_percent().store(percent, Ordering::SeqCst);
-        }
-        MODE.store(n, Ordering::SeqCst);
+        // Session::run serializes all settings writes. Publish all three
+        // settings together so refreshes never see a half-applied preset.
+        *session()
+            .lock()
+            .map_err(|_| "Cannot change this session's limits.")? = proposed;
         Ok(hardware(&folder))
     })
     .await
@@ -502,6 +526,76 @@ pub(crate) struct Engine {
     pub dir: PathBuf,
     pub device: Option<String>,
     pub pins: Vec<File>,
+    preferences: Preferences,
+}
+
+/// Immutable per-host policy. A phase may reuse a host, but another start
+/// with identical settings is still a distinct allocation.
+pub(crate) struct Launch {
+    pub device: Option<String>,
+    pub slots: usize,
+    pub cpu_percent: u8,
+}
+impl Engine {
+    pub(crate) fn launch(&self, parallel: bool) -> Arc<Launch> {
+        Arc::new(Launch {
+            device: self.device.clone(),
+            slots: if parallel {
+                self.preferences.slots.into()
+            } else {
+                1
+            },
+            cpu_percent: self.preferences.cpu_percent,
+        })
+    }
+}
+pub(crate) fn width(launch: Option<&Arc<Launch>>) -> usize {
+    launch.map_or(2, |l| l.slots)
+}
+/// Preserve absolute agent indices across differently sized work groups.
+pub(crate) fn batches<T>(items: &mut [T], width: usize) -> impl Iterator<Item = (usize, &mut [T])> {
+    items
+        .chunks_mut(width)
+        .enumerate()
+        .map(move |(n, group)| (n * width, group))
+}
+
+/// Route setup observation only. External provider readiness does not imply
+/// a remote inference call, and setup time can include permission dialogs.
+#[derive(Clone, Serialize)]
+pub(crate) struct Runtime {
+    phase: &'static str,
+    pub backend: String,
+    slots: Option<usize>,
+    cpu_percent: Option<u8>,
+    reused: bool,
+    elapsed_ms: u64,
+    ready_utc_ms: u64,
+}
+impl Runtime {
+    pub(crate) fn observed(
+        phase: &'static str,
+        host: Option<&Arc<Launch>>,
+        prior: Option<&Arc<Launch>>,
+        online: bool,
+        started: Instant,
+    ) -> Option<Self> {
+        let ready = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
+        Some(Self {
+            phase,
+            backend: match host {
+                Some(h) => h.device.as_deref().unwrap_or("CPU"),
+                None if online => "Online",
+                None => "Server",
+            }
+            .into(),
+            slots: host.map(|h| h.slots),
+            cpu_percent: host.map(|h| h.cpu_percent),
+            reused: host.zip(prior).is_some_and(|(a, b)| Arc::ptr_eq(a, b)),
+            elapsed_ms: started.elapsed().as_millis().try_into().ok()?,
+            ready_utc_ms: ready.as_millis().try_into().ok()?,
+        })
+    }
 }
 pub(crate) fn resolve(
     home: &Path,
@@ -509,7 +603,8 @@ pub(crate) fn resolve(
     model_bytes: u64,
     stop: &AtomicBool,
 ) -> Result<Engine> {
-    let mode = setting();
+    let preferences = settings();
+    let mode = preferences.mode;
     let mut pins: Vec<File> = bundled_model(home, file)?.into_iter().collect();
     let needed = budget(model_bytes);
     if mode != "cpu" && (mode == "gpu" || model_bytes >= MIB * 1024) {
@@ -526,6 +621,7 @@ pub(crate) fn resolve(
                         dir,
                         device: Some(device),
                         pins,
+                        preferences,
                     });
                 }
             }
@@ -544,11 +640,91 @@ pub(crate) fn resolve(
         dir: home.join("runtime"),
         device: None,
         pins,
+        preferences,
     })
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn default_prefs() -> Preferences {
+        Preferences {
+            mode: "auto",
+            cpu_percent: 60,
+            slots: 2,
+        }
+    }
+    fn fixture(preferences: Preferences, device: Option<&str>) -> Engine {
+        Engine {
+            dir: PathBuf::new(),
+            device: device.map(str::to_string),
+            pins: vec![],
+            preferences,
+        }
+    }
+    #[test]
+    fn presets_apply_together_and_solo_never_reserves_an_idle_slot() {
+        let defaults = default_prefs();
+        let quiet = defaults.revised("cpu", Some(25), Some(1)).unwrap();
+        assert_eq!(quiet.revised("cpu", None, None).unwrap(), quiet);
+        assert_eq!(quiet.revised("gpu", Some(55), None).unwrap().slots, 1);
+        assert_eq!(quiet.revised("auto", Some(60), Some(2)).unwrap(), defaults);
+        for bad in [0, 3, 4, 255] {
+            assert!(defaults.revised("cpu", Some(25), Some(bad)).is_err());
+        }
+        assert!(defaults.revised("unknown", None, Some(1)).is_err());
+        assert!(defaults.revised("cpu", Some(22), Some(1)).is_err());
+        assert_eq!(fixture(defaults, None).launch(false).slots, 1);
+        assert_eq!(fixture(defaults, None).launch(true).slots, 2);
+        assert_eq!(fixture(quiet, None).launch(true).slots, 1);
+        assert_eq!(width(None), 2); // other endpoints retain their own policy
+    }
+    #[test]
+    fn changing_slots_never_reorders_or_loses_an_assignment() {
+        for n in 0..=6 {
+            for limit in [1, 2] {
+                let mut results = vec![0; n];
+                for (offset, batch) in batches(&mut results, limit) {
+                    assert!(batch.len() <= limit);
+                    // Finish in reverse order, like independent workers.
+                    for (i, result) in batch.iter_mut().enumerate().rev() {
+                        *result = offset + i + 1;
+                    }
+                }
+                assert_eq!(results, (1..=n).collect::<Vec<_>>());
+            }
+        }
+    }
+    #[test]
+    fn telemetry_reports_actual_transitions_without_a_path_or_provider_key() {
+        let start = Instant::now() - Duration::from_millis(25);
+        let gpu = fixture(default_prefs(), Some("Vulkan9"));
+        let host = gpu.launch(true);
+        let next = gpu.launch(true);
+        let observe = |current: Option<&Arc<Launch>>, online| {
+            Runtime::observed("Worker", current, Some(&host), online, start).unwrap()
+        };
+        let same = observe(Some(&host), false);
+        assert!(same.reused && same.elapsed_ms >= 25 && same.ready_utc_ms > 0);
+        assert_eq!(same.backend, "Vulkan9");
+        assert_eq!(same.slots, Some(2));
+        assert_eq!(same.cpu_percent, Some(60));
+        assert!(!observe(Some(&next), false).reused);
+        let cpu = fixture(default_prefs(), None).launch(false);
+        let local = observe(Some(&cpu), false);
+        assert_eq!(local.backend, "CPU");
+        assert_eq!(local.slots, Some(1));
+        assert!(!local.reused);
+        for (online, label) in [(false, "Server"), (true, "Online")] {
+            let report = observe(None, online);
+            assert_eq!(report.backend, label);
+            assert!(!report.reused);
+            let wire = serde_json::to_value(&report).unwrap();
+            assert_eq!(wire.as_object().unwrap().len(), 7);
+            assert!(wire["slots"].is_null() && wire["cpu_percent"].is_null());
+            assert_eq!(wire["phase"], "Worker");
+        }
+    }
 
     #[test]
     fn local_cpu_session_limit_is_bounded_and_optional() {

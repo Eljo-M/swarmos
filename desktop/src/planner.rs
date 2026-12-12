@@ -25,7 +25,7 @@ pub(crate) struct Host {
     pub(crate) process: Worker,
     pub(crate) endpoint: loopback::Endpoint,
     _pins: Vec<fs::File>,
-    pub(crate) device: Option<String>,
+    pub(crate) launch: std::sync::Arc<crate::compute::Launch>,
 }
 pub(crate) fn start(
     path: &Path,
@@ -39,6 +39,8 @@ pub(crate) fn start(
         return Err("Local inference cancelled.".into());
     }
     let mut engine = crate::compute::resolve(path, model, model_bytes, stop)?;
+    let launch = engine.launch(dual);
+    let dual = launch.slots == 2;
     let runtime = engine.dir;
     directory(&runtime)?;
     let exe = runtime.join("llama-server.exe");
@@ -68,7 +70,7 @@ pub(crate) fn start(
         model_bytes,
         dual,
         engine.device.is_some(),
-        crate::compute::cpu_percent(),
+        launch.cpu_percent,
     )?;
     let key = zeroize::Zeroizing::new(hash(rand::random::<[u8; 32]>()));
     let mut command = Command::new(exe);
@@ -119,7 +121,7 @@ pub(crate) fn start(
         process,
         endpoint,
         _pins: engine.pins,
-        device: engine.device,
+        launch,
     };
     Ok(host)
 }

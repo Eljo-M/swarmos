@@ -185,6 +185,7 @@ fn live(plan: &Plan, stop: &AtomicBool) -> Result<()> {
 fn schedule(
     plan: &Plan,
     conn: Option<&chat::Connection>,
+    inference_slots: usize,
     ledger: &mut Ledger,
     stop: &AtomicBool,
     emit: &impl Fn(Step),
@@ -242,7 +243,7 @@ fn schedule(
                     }
                 }
                 let calls = lane.inference();
-                if calls && inference >= 2 {
+                if calls && inference >= inference_slots {
                     continue;
                 }
                 let upstream = lane.after.and_then(|p| {
@@ -378,7 +379,7 @@ fn schedule(
                     states[i] = Status::Done;
                     results.push(Product {
                         review: if job.inference() {
-                            review::scan(&plan.goal, &job.tool, &text)
+                            review::scan_lane(&plan.goal, &job.tool, &text, &plan.preview.jobs)
                         } else {
                             vec![]
                         },
@@ -476,6 +477,7 @@ pub fn run(
     let (results, issues) = schedule(
         &plan,
         opened.as_ref().map(|(c, _)| c),
+        crate::compute::width(opened.as_ref().and_then(|(_, host)| host.as_ref()).map(|h| &h.launch)),
         &mut ledger,
         stop,
         &emit,

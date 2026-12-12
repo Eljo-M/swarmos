@@ -1,29 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! A local editorial lint pass. This is deliberately outside the execution
 //! receipt. A clean pass is never evidence that a statement is true.
+mod constraints;
+use super::Lane;
 use std::collections::BTreeSet;
 
 fn words(input: &str) -> Vec<&str> {
     input
         .split(|c: char| !c.is_alphanumeric())
-        .filter(|s| !s.is_empty())
-        .collect()
-}
-fn numbers(text: &str) -> BTreeSet<&str> {
-    // Compare numeric runs, including clock values and units, without counting
-    // leading list numbering or Markdown level markers.
-    text.lines()
-        .map(|line| {
-            let line = line.trim_start();
-            let n = line.trim_start_matches(|c: char| c.is_ascii_digit());
-            if n.len() < line.len() && (n.starts_with(". ") || n.starts_with(") ")) {
-                &n[2..]
-            } else {
-                line
-            }
-        })
-        .flat_map(|s| s.split(|c: char| !c.is_ascii_digit() && c != ':' && c != '.'))
-        .map(|s| s.trim_matches([':', '.']))
         .filter(|s| !s.is_empty())
         .collect()
 }
@@ -148,7 +132,12 @@ fn mixed_outputs(tool: &str, brief: &str, body: &str) -> bool {
     }
 }
 
-pub(super) fn scan(brief: &str, tool: &str, draft: &str) -> Vec<&'static str> {
+#[cfg(test)]
+fn scan(brief: &str, tool: &str, draft: &str) -> Vec<&'static str> {
+    scan_lane(brief, tool, draft, &[])
+}
+
+pub(super) fn scan_lane(brief: &str, tool: &str, draft: &str, jobs: &[Lane]) -> Vec<&'static str> {
     let mut flags = Vec::new();
     let brief = brief.to_lowercase();
     let draft = draft.to_lowercase();
@@ -183,10 +172,21 @@ pub(super) fn scan(brief: &str, tool: &str, draft: &str) -> Vec<&'static str> {
             flags.push("Check who the checklist is for. The title names a different audience.");
         }
     }
+    let scope = constraints::scope(&brief, tool, jobs);
+    if scope
+        .instructions
+        .iter()
+        .any(|request| exceeds_limit(request, body))
+    {
+        flags.push("Check the body against the requested word limit.");
+    }
+    if constraints::missing_text(&scope, &draft) {
+        flags.push("Check for missing wording explicitly requested in the brief.");
+    }
+    if constraints::missing_field(&scope, &draft) {
+        flags.push("A requested time, contact address or link may be missing. Check the brief.");
+    }
     if let Some(request) = revision {
-        if exceeds_limit(request, body) {
-            flags.push("Check the revised body against your word limit.");
-        }
         for pattern in [
             "start with \"",
             "begin with \"",
@@ -206,8 +206,8 @@ pub(super) fn scan(brief: &str, tool: &str, draft: &str) -> Vec<&'static str> {
             }
         }
     }
-    if !numbers(&draft).is_subset(&numbers(&brief)) {
-        flags.push("Check numbers and times that differ from the brief.");
+    if constraints::numbers_changed(&scope.reference, &draft) {
+        flags.push("Check numbers, signs, units, dimensions and times against the brief.");
     }
     let calendar = [
         "sunday",
@@ -232,8 +232,6 @@ pub(super) fn scan(brief: &str, tool: &str, draft: &str) -> Vec<&'static str> {
         "today",
         "yesterday",
         "tonight",
-        "noon",
-        "midnight",
     ];
     if calendar
         .iter()

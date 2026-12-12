@@ -22,6 +22,13 @@
 #computeCap:disabled{cursor:default}
 #computePercent{color:var(--accent);font-variant-numeric:tabular-nums;text-align:right}
 #computeBudgetHint{grid-column:1/-1;margin-top:0}
+.computeProfiles:not([hidden]),.computeSlots:not([hidden]){margin-top:10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px}
+.computeProfiles button{font-size:12px;padding:5px 10px;border-radius:7px}
+.computeProfiles button.applied{border-color:var(--accent);color:var(--accent)}
+.computePreset{margin-inline-start:auto;color:var(--dim);font-variant-numeric:tabular-nums}
+.computeSlots label{font-weight:550;margin-inline-end:7px}
+#computeSlots{background:var(--soft);color:var(--fg);border-radius:7px;border:1px solid var(--edge);padding:5px 8px;font:inherit;max-width:100%}
+#computeSlotsHint{margin-top:0}
 @media(max-width:480px){
  .computePanel{padding:10px}
  .computeModes{width:100%}

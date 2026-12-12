@@ -22,6 +22,14 @@ The guard arbitrates participating SwarmOS instances only. It never inhibits hum
 
 In the local model picker, **CPU limit** applies to the next built-in GGUF launch in CPU, Auto or GPU mode. Choose 10–90% in five-point increments. The session starts at 60%, or at a valid two-digit `SWARM_MODEL_CPU_PERCENT` supplied when SwarmOS starts. Invalid values fall back to 60%. The value is a maximum for each local server. Windows can grant less. External Ollama, local API endpoints, cloud providers and other applications keep their own scheduling policies.
 
+**Low impact** selects CPU only, a 25% CPU ceiling and one generation at a time. **Balanced** restores Auto, a 60% ceiling and up to two generations. Manual changes apply for this session. Settings do not start a model or change an active job. Lower limits can increase response times. Neither preset guarantees game frame rates or reserves hardware for other apps.
+
+**Generations** limits simultaneous requests to the built-in model. One slot queues extra assignments without shrinking the team. Two slots let eligible requests overlap. Solo launches still use one slot. Chat and Work use the launched host's slot count for inference. Other independent tasks can run in parallel. Each slot gets a 4,096-token context.
+
+The model picker shows [DXGI memory budget headroom](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/nf-dxgi1_4-idxgiadapter3-queryvideomemoryinfo) for the desktop process, limited to reported dedicated memory. Whole-system free VRAM and GPU utilization can differ. GPU launch also requires a matching device with sufficient Vulkan memory at the time of the probe. Auto can select CPU. GPU mode refuses to proceed if the device check fails. Neither mode enforces a hard GPU time or memory cap.
+
+Chat emits a timestamped runtime event after each successful route setup. Local events carry the selected backend, configured slots, CPU ceiling and whether the same host was retained across roles. The measurement covers setup, including permission dialogs. It does not measure generated tokens, instantaneous GPU usage or inference time. External routes carry no local hardware metrics. Their setup alone does not prove a provider received a request.
+
 | Process | CPU policy | Job-wide commit limit |
 | --- | --- | --- |
 | Local MCP server | Single-worker policy | 512 MiB |
