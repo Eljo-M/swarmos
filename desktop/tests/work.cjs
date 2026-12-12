@@ -36,17 +36,17 @@ module.exports=async function workTests(page,verify,visible){
     window.workPending=null
     if(!p||args.approval!==p.plan_hash||Object.keys(args).length!==1)throw Error('Invalid approval')
     const results=p.jobs.map(({role,tool},slot)=>({slot,role,tool,file:p.files[slot],text:'<b>Product '+slot+'</b>',hash:'f'.repeat(64)}))
-    const anchor={count:6,run:'fixture-work'},folder=p.folder
-    step({slot:0,stage:'verified',message:'First file verified'})
-    step({slot:1,stage:'working',message:'Writing the second file'})
+    const anchor={count:6,v:1,run:'1'.repeat(32),nonce:'2'.repeat(64),public_key:'3'.repeat(64),final_hash:'4'.repeat(64)},folder=p.folder,plan_hash=p.plan_hash
+    step({plan_hash,slot:0,stage:'verified',message:'First file verified'})
+    step({plan_hash,slot:1,stage:'working',message:'Writing the second file'})
     if(window.pauseWorkFixture)return new Promise(resolve=>{
      window.stopFixture=()=>{
-      step({slot:1,stage:'failed',message:'Stopped'})
-      step({slot:2,stage:'blocked',message:'Dependency unavailable'})
-      resolve({complete:false,folder,anchor,results:results.slice(0,1),issues:[{slot:1,message:'Stopped'}],message:'Partial files on disk.'})
+      step({plan_hash,slot:1,stage:'failed',message:'Stopped'})
+      step({plan_hash,slot:2,stage:'blocked',message:'Dependency unavailable'})
+      resolve({complete:false,folder,anchor,plan_hash,results:results.slice(0,1),issues:[{slot:1,message:'Stopped'}],message:'Partial files on disk.'})
      }
     })
-    return {complete:true,folder,anchor,results:results.reverse(),issues:[],message:'All files verified.'}
+    return {complete:true,folder,anchor,plan_hash,results:results.reverse(),issues:[],message:'All files verified.'}
    }
    if(cmd==='halt'){window.stopFixture();return}
    if(cmd==='work_review'){
@@ -129,7 +129,7 @@ module.exports=async function workTests(page,verify,visible){
   const record=Array.from($('chatProof').children).find(d=>d.textContent.includes('manual-edit'))
   return record?.textContent.includes('My edits')&&!record.querySelector('.openReplay')
  }),'manual edits lacked separate receipt or acquired a replay')
- verify(await page.evaluate(()=>window.workCalls.at(-1)[1].run==='fixture-work'&&window.workCalls.at(-1)[1].display.id==='DISPLAY1'),'unbound Windows review')
+ verify(await page.evaluate(()=>window.workCalls.at(-1)[1].run==='1'.repeat(32)&&window.workCalls.at(-1)[1].display.id==='DISPLAY1'),'unbound Windows review')
  await press('backWork');await press('workEdit')
  await tool(1).selectOption('table')
  verify((await lanes.nth(2).innerText()).includes('receives numeric TSV'),'missing linked table disclosure')

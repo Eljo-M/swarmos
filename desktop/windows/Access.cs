@@ -16,6 +16,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Automation;
+using System.Windows.Automation.Text;
 
 static partial class Host {
     static class Access {
@@ -896,6 +897,9 @@ static partial class Host {
         static Package Registration(string image){
             string family=Family(image);
             if(family==null)return null;
+            return RegistrationFor(image,family,Same(image,"mspaint.exe")?@"PaintApp\mspaint.exe":image);
+        }
+        static Package RegistrationFor(string image,string family,string relative){
             // .NET Framework's built-in WinRT projection. Fixed runtime types,
             // no external assembly paths or user-provided reflection names.
             const string metadata=", Windows.ApplicationModel, ContentType=WindowsRuntime";
@@ -919,7 +923,7 @@ static partial class Host {
             if(String.IsNullOrEmpty(full)||String.IsNullOrEmpty(root)||root.Length<4||root[1]!=':'||root[2]!='\\'||
                 GetDriveType(root.Substring(0,3))!=3||!Same(Path.GetFileName(root),full)||
                 GetPackagePathByFullName(full,ref size,resolved)!=0||!Same(resolved.ToString(),root))return null;
-            var executable=Path.Combine(root,Same(image,"mspaint.exe")?@"PaintApp\mspaint.exe":image);
+            var executable=Path.Combine(root,relative);
             if(!File.Exists(executable)||!Same(Path.GetFullPath(executable),executable))return null;
             for(var p=executable;p!=null;p=Path.GetDirectoryName(p))
                 if(((int)File.GetAttributes(p)&0x541400)!=0)return null;
@@ -927,6 +931,9 @@ static partial class Host {
         }
         static bool CaptureIdentity(Window w){
             var registration=Registration(w.Image);
+            return ProcessPackage(w,registration,false);
+        }
+        static bool ProcessPackage(Window w,Package registration,bool editor){
             if(registration==null)return false;
             IntPtr handle=OpenProcess(0x1000,false,w.PidValue);
             if(handle==IntPtr.Zero)return false;
@@ -935,7 +942,10 @@ static partial class Host {
                 var full=new StringBuilder(256);uint length=(uint)full.Capacity;
                 return GetPackageFamilyName(handle,ref size,actual)==0&&
                     GetPackageFullName(handle,ref length,full)==0&&
-                    registration.Match(actual.ToString(),full.ToString(),w.PathName);
+                    (editor?actual.ToString()=="Microsoft.WindowsNotepad_8wekyb3d8bbwe"&&
+                        registration.FamilyName==actual.ToString()&&registration.FullName==full.ToString()&&
+                        Same(registration.Location,w.PathName)&&Same(w.Image,"notepad.exe"):
+                        registration.Match(actual.ToString(),full.ToString(),w.PathName));
             }finally{CloseHandle(handle);}
         }
         static string CaptureCheck(string id){
@@ -949,12 +959,186 @@ static partial class Host {
             new Exposure(w).Validate();
             return "{\"id\":"+Q(id)+"}";
         }
+        // Dedicated local comparison. No clipboard, selection-changing
+        // operations, screen capture, model prompts or arbitrary document reads.
+        [StructLayout(LayoutKind.Sequential)]
+        struct GuiThread {
+            public int size,flags;
+            public IntPtr active,focus,capture,menu,move,caret;
+            public Bounds rect;
+        }
+        [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(int thread,ref GuiThread info);
+        [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr child,out Bounds rect);
+        [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr child,ref Point at);
+        [DllImport("user32.dll",EntryPoint="GetWindowLongW",ExactSpelling=true)]
+        static extern int WindowStyle(IntPtr window,int index);
+        static bool Editor(Window w){
+            if(Same(w.Image,"notepad++.exe"))
+                return w.ClassName=="Notepad++"&&Trusted(w.PathName)&&EditorIdentity(w.PathName);
+            if(!Same(w.Image,"notepad.exe")||!Same(w.ClassName,"Notepad"))return false;
+            if(Same(w.PathName,Path.Combine(Environment.SystemDirectory,"notepad.exe")))
+                return Trusted(w.PathName);
+            var registration=RegistrationFor(w.Image,"Microsoft.WindowsNotepad_8wekyb3d8bbwe",@"Notepad\Notepad.exe");
+            return ProcessPackage(w,registration,true);
+        }
+        static bool EditorClass(string image,string name){
+            if(Same(image,"notepad++.exe"))return name=="Scintilla";
+            return Same(image,"notepad.exe")&&OneOf(name,"Edit|RichEditD2DPT|RichEdit20W|RICHEDIT50W");
+        }
+        static IntPtr FocusedEditor(Window w){
+            w.Confirm(true);
+            Check(GetForegroundWindow()==w.H,10);
+            int pid;
+            int thread=GetWindowThreadProcessId(w.H,out pid);
+            var gui=new GuiThread{size=Marshal.SizeOf(typeof(GuiThread))};
+            Check(thread!=0&&pid==w.PidValue&&GetGUIThreadInfo(thread,ref gui)&&gui.active==w.H&&
+                gui.capture==IntPtr.Zero&&gui.menu==IntPtr.Zero&&gui.move==IntPtr.Zero,10);
+            var child=gui.focus;
+            Check(child!=IntPtr.Zero&&Pid(child)==pid&&GetAncestor(child,2)==w.H&&
+                IsWindowVisible(child)&&IsWindowEnabled(child)&&EditorClass(w.Image,Class(child)));
+            if(Same(w.Image,"notepad.exe")){
+                int style=WindowStyle(child,-16);
+                IntPtr password;
+                Check(style!=0&&(style&0x20)==0&&
+                    QueryTab(child,0x00D2,IntPtr.Zero,IntPtr.Zero,0x22,100,out password)!=IntPtr.Zero&&
+                    password==IntPtr.Zero); // ES_PASSWORD and EM_GETPASSWORDCHAR
+            }
+            return child;
+        }
+        static int SelectionLines(string value){
+            return 1+Regex.Matches(value,@"\r\n|\n|\r").Count;
+        }
+        static bool AcceptSelection(string value){
+            if(String.IsNullOrWhiteSpace(value)||value.Length>4096||WorkUtf8.GetByteCount(value)>4096||
+                SelectionLines(value)>32||Sensitive.IsMatch(value))return false;
+            // Defense in depth. The primary boundary is that raw characters
+            // cannot be returned, even when a secret has no recognizable form.
+            return !Regex.IsMatch(value,@"[^\p{L}\p{M}\p{Nd} ,.'’“”!?()\-–—\r\n\t]|[\p{L}\p{Nd}]\.[\p{L}]|\p{Nd}{6}|[\p{L}\p{Nd}]{28}|"+
+                @"\b(otp|mfa|pin|passphrase|recovery|authorization|bearer|oauth|access key|api key|private key|ssh|seed phrase|passwords?|credentials?|iban|ssn|social security|account number|passwd|cvv|routing number|contraseña|passwort|mot de passe)\b",
+                RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        }
+        static string SelectionMac(string key,string value){
+            var secret=Encoding.ASCII.GetBytes(key);
+            var bytes=WorkUtf8.GetBytes(value);
+            try{
+                using(var mac=new System.Security.Cryptography.HMACSHA256(secret)){
+                    return BitConverter.ToString(mac.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
+                }
+            }finally{Array.Clear(bytes,0,bytes.Length);Array.Clear(secret,0,secret.Length);}
+        }
+        static bool Includes(TextPatternRange outer,TextPatternRange inner){
+            return outer.CompareEndpoints(TextPatternRangeEndpoint.Start,inner,TextPatternRangeEndpoint.Start)<=0&&
+                   outer.CompareEndpoints(TextPatternRangeEndpoint.End,inner,TextPatternRangeEndpoint.End)>=0;
+        }
+        // UIA visible ranges may include the first and last *partially*
+        // visible lines. Reject every returned fragment touching a client
+        // boundary, including cropped text at horizontal scroll edges.
+        static bool Interior(Rectangle editor,Rectangle pixels){
+            return pixels.Width>0&&pixels.Height>0&&pixels.Left>editor.Left&&pixels.Top>editor.Top&&
+                pixels.Right<editor.Right&&pixels.Bottom<editor.Bottom;
+        }
+        static bool SelectionVisible(Window w,Rectangle area){
+            if(GetForegroundWindow()!=w.H||!w.Area.Contains(area)||!DisplayTarget.Active.Work.Contains(area))return false;
+            IntPtr above=w.H;
+            for(int i=0;i<256;i++){
+                above=GetWindow(above,3);
+                if(above==IntPtr.Zero)return true;
+                if(!IsWindowVisible(above)||IsIconic(above))continue;
+                Bounds r;
+                if(!GetWindowRect(above,out r))return false;
+                if(!area.IntersectsWith(r.Rect()))continue;
+                int cloaked;
+                if(DwmGetWindowAttribute(above,14,out cloaked,4)!=0||cloaked==0)return false;
+            }
+            return false;
+        }
+        sealed class Selection {
+            readonly Window owner;
+            readonly IntPtr child;
+            readonly AutomationElement element;
+            readonly string runtime;
+            readonly TextPattern pattern;
+            TextPatternRange range;
+            string layout;
+            Selection(Window w){
+                owner=w;
+                child=FocusedEditor(w);
+                element=AutomationElement.FromHandle(child);
+                runtime=NativeId(element);
+                CheckEditor();
+                pattern=(TextPattern)element.GetCurrentPattern(TextPattern.Pattern);
+            }
+            void CheckEditor(){
+                Check(FocusedEditor(owner)==child,12);
+                var info=element.Current;
+                Check(info.ProcessId==owner.PidValue&&info.NativeWindowHandle==child.ToInt32()&&
+                    info.HasKeyboardFocus&&info.IsEnabled&&!info.IsPassword&&!info.IsOffscreen&&
+                    (info.ControlType==ControlType.Document||info.ControlType==ControlType.Edit)&&
+                    NativeId(element)==runtime);
+            }
+            void CheckRange(){
+                CheckEditor();
+                var selections=pattern.GetSelection();
+                Check(selections!=null&&selections.Length==1);
+                var current=selections[0];
+                Check(current.CompareEndpoints(TextPatternRangeEndpoint.Start,current,TextPatternRangeEndpoint.End)<0);
+                if(range==null)range=current.Clone();
+                else Check(range.Compare(current),12);
+                // Missing/mixed attributes cannot establish absence of hidden text.
+                Check(Object.Equals(current.GetAttributeValue(TextPattern.IsHiddenAttribute),false));
+                var visible=pattern.GetVisibleRanges();
+                Check(visible!=null&&visible.Length>0&&visible.Length<=128&&visible.Any(v=>Includes(v,current)));
+                var rectangles=current.GetBoundingRectangles();
+                Check(rectangles!=null&&rectangles.Length>=1&&rectangles.Length<=64);
+                var bounds=element.Current.BoundingRectangle;
+                Bounds client;Point origin=Point.Empty;
+                Check(GetClientRect(child,out client)&&ClientToScreen(child,ref origin),10);
+                var view=client.Rect();view.Offset(origin);
+                Rectangle all=Rectangle.Empty;
+                var parts=new List<string>();
+                foreach(var r in rectangles){
+                    Check(!r.IsEmpty&&r.Width>0&&r.Height>0&&r.Width<=65535&&r.Height<=65535&&bounds.Contains(r));
+                    var pixels=Rectangle.FromLTRB(checked((int)Math.Floor(r.Left)),checked((int)Math.Floor(r.Top)),
+                        checked((int)Math.Ceiling(r.Right)),checked((int)Math.Ceiling(r.Bottom)));
+                    Check(Interior(view,pixels),10);
+                    foreach(int x in new[]{pixels.Left,pixels.Right-1})
+                        foreach(int y in new[]{pixels.Top,pixels.Bottom-1})
+                            Check(WindowFromPoint(new Point(x,y))==child,10);
+                    var mid=new Point(pixels.Left+pixels.Width/2,pixels.Top+pixels.Height/2);
+                    Check(WindowFromPoint(mid)==child&&Hit(owner,element,mid),10);
+                    Check(Includes(current,pattern.RangeFromPoint(new System.Windows.Point(mid.X,mid.Y))));
+                    all=all.IsEmpty?pixels:Rectangle.Union(all,pixels);
+                    parts.Add(Pin(r.X,r.Y,r.Width,r.Height));
+                }
+                Check(SelectionVisible(owner,all),10);
+                var geometry=String.Join(".",parts);
+                if(layout==null)layout=geometry;
+                else Check(layout==geometry,12);
+                CheckEditor();
+            }
+            string Read(string key){
+                CheckRange();
+                string value=range.GetText(4097);
+                Check(AcceptSelection(value));
+                CheckRange();
+                Check(String.Equals(value,range.GetText(4097),StringComparison.Ordinal),12);
+                CheckRange();
+                return "{\"id\":"+Q(owner.Id)+",\"mac\":"+Q(SelectionMac(key,value))+
+                    ",\"bytes\":"+WorkUtf8.GetByteCount(value).ToString(Inv)+",\"lines\":"+SelectionLines(value).ToString(Inv)+"}";
+            }
+            public static string Compare(Window w,string key){
+                Check(Editor(w));
+                Handoff(w);
+                return new Selection(w).Read(key);
+            }
+        }
         static string Request(string mode){
             bool mark=mode=="access-run-mark";
             bool list=mode=="access-list",run=mode=="access-run"||mark,propose=mode=="access-propose";
-            bool observe=mode=="access-observe";
-            Check(list||run||propose||observe||mode=="access-inspect"||mode=="access-capture-check",6);
+            bool observe=mode=="access-observe",selection=mode=="access-selection";
+            Check(list||run||propose||observe||selection||mode=="access-inspect"||mode=="access-capture-check",6);
             string id=list?null:Key(),control=run?Key():null,action=run?Line():null,data=run?Body(action,Line()):null;
+            string secret=selection?Key():null;
             string lane=observe?Line():null,show=observe?Line():null;
             Check(!observe||(lane.Length==1&&lane[0]>='0'&&lane[0]<='3'&&(show=="0"||show=="1")),6);
             string label=propose?Literal(Line()):null;
@@ -970,6 +1154,7 @@ static partial class Host {
             if(list)return "["+String.Join(",",windows.Select(w=>w.Json()))+"]";
             var target=windows.SingleOrDefault(w=>w.Id==id);
             Check(target!=null,12);
+            if(selection)return Selection.Compare(target,secret);
             Check(Family(target.Image)!=null?CaptureIdentity(target):Trusted(target.PathName));
             if(Same(target.Image,"notepad++.exe"))Check(EditorIdentity(target.PathName));
             if(observe)return Observe(target,lane[0]-'0',show=="1");
@@ -995,7 +1180,7 @@ static partial class Host {
                     if(GetAsyncKeyState(27)<0)Environment.Exit(5);
                     var owner=Interlocked.Read(ref handoff);
                     if(owner!=0&&GetForegroundWindow().ToInt64()!=owner)Environment.Exit(10);
-                    if(wait.ElapsedMilliseconds>(mode=="access-run"||mode=="access-run-mark"?24500:14500))Environment.Exit(15);
+                    if(wait.ElapsedMilliseconds>(mode=="access-run"||mode=="access-run-mark"||mode=="access-selection"?24500:14500))Environment.Exit(15);
                     Thread.Sleep(12);
                 }
             });

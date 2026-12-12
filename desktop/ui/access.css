@@ -7,6 +7,12 @@
  font:13px/1.55 'Segoe UI Variable Text','Segoe UI',sans-serif;color:var(--dim);margin-block:8px
 }
 #accessPlan b,#accessSelected,#accessName{color:var(--fg)}
+#access .selectionCompare{margin-top:12px;border:1px solid var(--edge);border-radius:12px;padding:12px 14px}
+.selectionCompare summary{cursor:pointer;font-weight:600;font-size:14px}
+.selectionCompare>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(208px,100%),1fr));gap:10px}
+.selectionCompare label{min-width:0;display:grid;gap:6px;color:var(--dim);font-size:12px}
+.selectionCompare select{max-width:100%;min-width:0;text-overflow:ellipsis}
+.selectionCompare button{max-width:100%;white-space:normal}
 #access .accessMarker{display:flex;gap:9px;align-items:center;margin:12px 0;font-size:13px;line-height:1.45;color:var(--fg);cursor:pointer}
 #access .accessMarker input{appearance:auto;flex:none;width:16px;height:16px;margin:0;padding:0;accent-color:var(--accent)}
 .accessHead,.accessLinks,#notepad summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

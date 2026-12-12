@@ -26,15 +26,15 @@ mod proof;
 mod queue;
 mod research;
 mod research_export;
-mod router;
 mod roles;
+mod router;
 mod seats;
 mod source_tool;
 mod sources;
 mod studio;
-mod training;
 #[cfg(test)]
 mod tests;
+mod training;
 mod web_reader;
 mod windows;
 mod work_products;
@@ -91,7 +91,8 @@ impl Task {
         // Keep saved files on disk. A new conversation must not re-open
         // an earlier Work result for critique, inspection or training.
         self.desk = Default::default();
-        self.chat.exports
+        self.chat
+            .exports
             .retain(|k, _| !k.starts_with("work-") && !k.starts_with("training-"));
         self.office_pending = None;
         self.notepad_pending = None;
@@ -835,6 +836,12 @@ async fn work_preview(
     })
     .await
 }
+#[derive(Clone, serde::Serialize)]
+struct WorkStep<'a> {
+    plan_hash: &'a str,
+    #[serde(flatten)]
+    step: dispatch::Step,
+}
 #[tauri::command]
 async fn work_run(
     app: tauri::AppHandle,
@@ -855,7 +862,9 @@ async fn work_run(
         }
         let scope = plan.handoff_scope();
         let done = dispatch::run(&root(&app)?, plan, &approval, stop, |event| {
-            let _ = app.emit("work-step", event);
+            if !stop.load(Ordering::SeqCst) {
+                let _ = app.emit("work-step", WorkStep { plan_hash: &approval, step: event });
+            }
         })?;
         if !stop.load(Ordering::SeqCst) {
             t.handoffs.work(scope, &done);
@@ -965,6 +974,7 @@ fn main() {
             windows::access::parallel::parallel_run,
             windows::access::access_preview,
             windows::access::access_run,
+            windows::access::selection::selection_compare,
             windows::notepad::notepad_status,
             windows::notepad::notepad_preview,
             windows::notepad::notepad_run,

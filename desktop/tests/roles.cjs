@@ -38,10 +38,10 @@ async function check(browser,width,light){
    }
    if(cmd==='work_plan')return {jobs:[{tool:'report',role:'Writer',task:'Write the schedule',after:null}],note:'Proposal',anchor:anchor(2)}
    if(cmd==='work_preview'){
-    job={jobs:args.jobs,folder:'fixture',plan_hash:'approval',files:['result.md'],model_label:args.model,note:'Preview only'}
+    job={jobs:args.jobs,folder:'fixture',plan_hash:'e'.repeat(64),files:['result.md'],model_label:args.model,note:'Preview only'}
     return job
    }
-   if(cmd==='work_run')return {anchor:anchor(3),folder:job.folder,complete:true,
+   if(cmd==='work_run')return {anchor:anchor(3),folder:job.folder,plan_hash:job.plan_hash,complete:true,
     results:[{slot:0,role:'Writer',tool:'report',file:job.files[0],text:'Test <img src=x>'+('A'.repeat(2400)),hash:'a'.repeat(64)}],message:'Saved'}
    if(cmd==='work_critique'){
     if(window.pause)await new Promise(r=>window.resume=r)

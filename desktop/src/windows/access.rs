@@ -125,6 +125,7 @@ pub struct Inspection {
 }
 mod candidate;
 pub mod parallel;
+pub mod selection;
 #[derive(Serialize)]
 pub struct Proposal {
     window: Window,
@@ -615,6 +616,7 @@ fn exchange_scoped<T: DeserializeOwned>(
                 | "access-inspect"
                 | "access-run"
                 | "access-run-mark"
+                | "access-selection"
                 | "access-capture-check"
                 | "access-propose"
                 | "access-observe"
@@ -648,7 +650,7 @@ fn exchange_scoped<T: DeserializeOwned>(
     let started = Instant::now();
     // The approved user has ten seconds to activate the selected app after
     // preflight. The native watchdog ends an action after 24.5 seconds.
-    let interactive = matches!(verb, "access-run" | "access-run-mark");
+    let interactive = matches!(verb, "access-run" | "access-run-mark" | "access-selection");
     let limit = Duration::from_secs(if interactive { 26 } else { 15 });
     let outcome = (|| {
         if stop.load(Ordering::SeqCst) {
@@ -678,7 +680,7 @@ fn exchange_scoped<T: DeserializeOwned>(
                         }
                         Some(14) => "Windows did not verify the change.",
                         Some(15) => "Windows access timed out.",
-                        Some(16) if interactive => NOT_SENT,
+                        Some(16) if matches!(verb,"access-run"|"access-run-mark") => NOT_SENT,
                         _ => INVALID,
                     }
                     .into());

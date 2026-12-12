@@ -95,7 +95,7 @@
  })
  function choose(row){
   if(panel.hidden||!owner||row.button.parentNode!==list)return
-  selected=row;zoom(false);draw()
+  selected=row;owner.follow?.(row.id);zoom(false);draw()
   row.button.scrollIntoView({block:'nearest',inline:'nearest'})
  }
  list.addEventListener('keydown',e=>{
@@ -157,9 +157,9 @@
   const layer=surface.firstElementChild
   if(layer instanceof HTMLCanvasElement)layer.getContext('2d')?.drawImage(canvas,0,0)
  }
- function start(kind){
+ function start(kind,follow){
   release()
-  const run={kind,closed:false,rows:new Map(),stamp:stopGeneration,summary:'',view:current}
+  const run={kind,follow,closed:false,rows:new Map(),stamp:stopGeneration,summary:'',view:current}
   owner=run
   // Navigation can also come from a command or code, without pointer or
   // keyboard events. Leave only the aggregate strip while an action is live.
@@ -187,7 +187,7 @@
     $('activityPips').append(pip)
     name.textContent=safe(data.name)
     body.append(name,sub);person.append(make('i'),body);button.append(person,state)
-    r={name:name.textContent,button,pip,sub,state,history:[]}
+    r={id,name:name.textContent,button,pip,sub,state,history:[]}
     run.rows.set(id,r)
     if(!selected)selected=r
    }
@@ -239,7 +239,7 @@
   }
  }
  function work(lanes,tools,show){
-  const session=start('work')
+  const session=start('work',show)
   const labels={waiting:'Waiting',working:'Working',verified:'Checking',failed:'Failed',blocked:'Blocked'}
   function paint(i,stage,product){
    const lane=lanes[i],j=lane.job,external=j.tool==='mcp'
@@ -290,6 +290,11 @@
   editors.finish(summaries.length+' editors saved')
  }
  window.swarmActivity={release,gallery,work,frame,finishSeats,
+  selectWork(slot){
+   if(owner?.kind!=='work')return
+   const row=owner.rows.get(slot)
+   if(row&&selected!==row){selected=row;dirty()}
+  },
   startSeats(){editors=start('seats')},
   settle(){if(owner&&!owner.closed)release();else if(owner){fit();dirty()}}
  }

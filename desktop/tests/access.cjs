@@ -21,7 +21,9 @@ module.exports=async function accessTests(page,verify,light){
   window.accessFixture=(cmd,args,progress)=>{
    nativeCalls.push([cmd,structuredClone(args)])
    const expires_utc_ms=Date.now()+(accessFault==='expired'?-1:90000)
-   if(cmd==='access_list')return {windows,anchor}
+   if(cmd==='access_list')return {windows:accessFault==='editors'?[
+    {id:'a',app:'Notepad',title:'First '+ 'W'.repeat(80)},
+    {id:'b',app:'Notepad++',title:'Second 中文'}]:windows,anchor}
    if(cmd==='access_inspect')return {window:windows.find(w=>w.id===args.target),controls,anchor}
    if(cmd==='access_preview'){
     const selected=controls.find(c=>c.id===args.control)
@@ -117,4 +119,14 @@ module.exports=async function accessTests(page,verify,light){
  await click('notepadRefresh')
  verify(await $('notepadPreview').isDisabled()&&await page.evaluate(()=>!window.unexpected.length),
   'existing Notepad remained writable or unplanned IPC')
+ await page.evaluate(()=>{window.accessFault='editors';window.openAccess()})
+ await click('findWindows')
+ await $('selectionCompare').locator('summary').click()
+ verify(await fits()&&await $('compareSelections').isDisabled(),'editor pair auto-picked or overflowed')
+ await $('selectionLeft').selectOption('a')
+ await $('selectionRight').selectOption('a')
+ verify(await $('compareSelections').isDisabled(),'identical selection window accepted')
+ await $('selectionRight').selectOption('b')
+ verify(await fits()&&await $('compareSelections').isEnabled()&&await page.evaluate(()=>
+  !nativeCalls.some(([cmd])=>cmd==='selection_compare')),'editor review unavailable, overflowed or automatic')
 }

@@ -7,7 +7,7 @@ const path=require('node:path')
 const assert=require('node:assert/strict')
 const code=fs.readFileSync(path.resolve(__dirname,'../ui/access.js'),'utf8')
 const pin='b'.repeat(64)
-async function scenario(mode,propose=false){
+async function scenario(mode,propose=false,compare=false){
  const active=['selected','selected-drift'].includes(mode)
  const query=active?'OVERVIEW':'SHOW grid'
  const nodes=new Map(),calls=[],proofs=[]
@@ -42,7 +42,28 @@ async function scenario(mode,propose=false){
   },
   invoke:async(command,payload)=>{
    calls.push([command,JSON.stringify(payload)])
-   if(command==='access_list')return {windows:[win],anchor}
+   if(command==='access_list'){
+    const editors=[{id:'first',app:'Notepad',title:'Title A'},{id:'second',app:'Notepad++',title:'Title B'}]
+    if(mode==='duplicate')editors[1]={...editors[0],id:'second'}
+    if(mode==='lookalike')editors[1].app='Notepad+'
+    return {windows:compare?[win,...editors]:[win],anchor}
+   }
+   if(compare){
+    assert.equal(command,'selection_compare')
+    assert.deepEqual(structuredClone(payload),{left:'first',right:'second'})
+    if(mode==='declined')throw Error('Approval declined')
+    if(mode==='stopped')ctx.stopGeneration++
+    if(mode==='drift')$('selectionLeft').value='second'
+    const right={id:'second',bytes:18,lines:2}
+    if(mode==='wrong-editor')right.id='first'
+    if(mode==='wrong-size')right.bytes=19
+    if(mode==='oversize')right.bytes=4097
+    if(mode==='overlines')right.lines=33
+    if(mode==='expired')now+=181000
+    if(mode==='hardware')anchor.public_key='04'+pin+pin
+    return {left:{id:'first',bytes:18,lines:2},right,equal:mode!=='different',
+     anchor:{...anchor,count:mode==='missing'?3:4}}
+   }
    const control=active?{id:'opaque-control',label:'Overview',role:'TabItem',state:'selected',actions:[],x:22,y:44}:
     {id:'opaque-control',label:'Show grid',role:'CheckBox',state:'off',actions:['toggle'],x:44,y:80}
    const controls=mode==='twins'?[control,{...control,id:'other'}]:[control]
@@ -88,6 +109,29 @@ async function scenario(mode,propose=false){
  $('findWindows').onclick()
  await new Promise(setImmediate)
  assert.equal(calls.length,1)
+ if(compare){
+  const panel=$('selectionCompare'),left=$('selectionLeft'),right=$('selectionRight'),button=$('compareSelections')
+  if(mode==='duplicate'||mode==='lookalike'){assert(panel.hidden);return}
+  assert(!panel.hidden)
+  panel.open=true
+  assert.deepEqual([left.value,right.value],['',''])
+  left.value=right.value='first';left.onchange()
+  assert(button.disabled)
+  await button.onclick()
+  right.value='approved-window-only';right.onchange()
+  await button.onclick()
+  assert.equal(calls.length,1)
+  right.value='second';right.onchange()
+  assert(!button.disabled)
+  await button.onclick()
+  const good=['ok','different','hardware'].includes(mode)
+  assert.equal(calls.length,2)
+  assert.equal(proofs.length,good?2:1)
+  assert.equal(panel.hidden,true)
+  assert.equal(/Selections (match exactly|differ)/.test($('pcResult').textContent),good)
+  if(good)assert($('pcResult').textContent.includes(mode==='different'?'differ':'match exactly'))
+  return
+ }
  $('accessWindows').children[0].onclick()
  await new Promise(setImmediate)
  assert.equal(calls.length,2)
@@ -155,5 +199,8 @@ async function scenario(mode,propose=false){
  for(const mode of tests)await scenario(mode)
  const proposals=['ok','hosted','selected','selected-drift','ambiguous','wrong-window','wrong-control','wrong-action','drift','state','missing','late','stopped','different','denied','twins']
  for(const mode of proposals)await scenario(mode,true)
+ const comparisons=['ok','different','duplicate','lookalike','wrong-editor','wrong-size','oversize','overlines','hardware','stopped','expired','declined','drift','missing']
+ for(const mode of comparisons)await scenario(mode,false,true)
+ console.log('PASS '+comparisons.length+' selected-range comparison scenarios using opaque IDs only.')
  console.log('PASS '+tests.length+' frame and '+proposals.length+' candidate IPC tests without a model or native action.')
 })().catch(e=>{console.error(e);process.exitCode=1})

@@ -61,7 +61,7 @@ module.exports=async function mcpCases(page,verify,light){
    }
    if(cmd==='work_run'){
     if(JSON.stringify(args)!==JSON.stringify({approval:lastPlan.plan_hash}))throw Error('Unexpected authorization')
-    return {complete:true,anchor:{run:'fixture-only',count:3},folder:lastPlan.folder,message:'Verified',
+    return {complete:true,anchor:{v:1,run:'e'.repeat(32),count:3,nonce:'1'.repeat(64),public_key:'2'.repeat(64),final_hash:'3'.repeat(64)},folder:lastPlan.folder,plan_hash:lastPlan.plan_hash,message:'Verified',
      results:lastPlan.jobs.map(({role,tool},slot)=>({slot,role,tool,file:lastPlan.files[slot],hash:'f'.repeat(64),text:danger}))}
    }
    if(cmd!=='work_preview')throw Error('Unexpected work operation')

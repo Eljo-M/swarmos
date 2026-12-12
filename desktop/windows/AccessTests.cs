@@ -27,6 +27,28 @@ static class AccessTests {
     }
     static void Check(bool ok,string label){if(!ok)throw new InvalidDataException(label);}
     static void Headless(){
+        var view=new Rectangle(-1500,-20,960,720);
+        Check((bool)Call(access,"Interior",view,new Rectangle(-1499,-19,958,718)),"fully visible excerpt");
+        foreach(var edge in new[]{new Rectangle(-1500,100,80,16),new Rectangle(-1000,-20,80,16),
+            new Rectangle(-620,100,80,16),new Rectangle(-1000,684,80,16),new Rectangle(-900,150,0,16)})
+            Check(!(bool)Call(access,"Interior",view,edge),"boundary-clipped excerpt accepted");
+        Check((bool)Call(access,"EditorClass","notepad.exe","RichEditD2DPT"),"modern editor");
+        Check((bool)Call(access,"EditorClass","notepad++.exe","Scintilla"),"editor class");
+        Check(!(bool)Call(access,"EditorClass","notepad.exe","Scintilla"),"mismatched class");
+        Check(!(bool)Call(access,"EditorClass","other.exe","Edit"),"arbitrary host");
+        string excerpt="Café – المدينة\r\n第二段";
+        Check((bool)Call(access,"AcceptSelection",excerpt)&&
+            (int)Call(access,"SelectionLines",excerpt)==2,"non-English exact comparison");
+        foreach(string denied in new[]{"","   ","900024","PIN is 55","password","login","token",
+             "name@example.test","http://localhost","contraseña","foo\u202ebar","zero\u200bwidth",
+             "value\0","secret","account","private key","api key","ABCD1234EFGH1234IJKL1234MNOP1234",
+             String.Concat(Enumerable.Repeat("片 ",1025)),String.Concat(Enumerable.Repeat("a\n",32))})
+            Check(!(bool)Call(access,"AcceptSelection",denied),"unsafe selection accepted");
+        string key=new string('a',64);
+        string mac=(string)Call(access,"SelectionMac",key,excerpt);
+        Check(mac.Length==64&&mac==(string)Call(access,"SelectionMac",key,excerpt)&&
+            mac!=(string)Call(access,"SelectionMac",new string('b',64),excerpt)&&
+            mac!=(string)Call(access,"SelectionMac",key,excerpt.Replace("\r\n","\n")),"comparison key or exact bytes ignored");
         var marker=access.GetNestedType("ResultMarker",BindingFlags.NonPublic);
         var clip=new Rectangle(-1600,120,900,570);
         foreach(var tip in new[]{new Point(-1600,120),new Point(-701,689),new Point(-1100,300)}){

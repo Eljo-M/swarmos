@@ -34,7 +34,7 @@ async function check(browser,width,light){
    if(cmd==='gallery_run')return new Promise(resolve=>{window.galleryResolve=resolve})
    if(cmd==='work_plan')return {jobs:['report','mail'].map((tool,i)=>({tool,role:'Editor',task:'Task '+i,after:i?0:null})),note:'Fixture',anchor}
    if(cmd==='work_preview'){
-    window.planFixture={jobs:args.jobs,folder:'fixture',files:['Task1.md','Task2.eml'],plan_hash:'review',model_label:'fixture',note:'Check first'}
+    window.planFixture={jobs:args.jobs,folder:'fixture',files:['Task1.md','Task2.eml'],plan_hash:'a'.repeat(64),model_label:'fixture',note:'Check first'}
     return planFixture
    }
    if(cmd==='work_run')return new Promise(resolve=>{window.workResolve=resolve})
@@ -146,14 +146,14 @@ async function check(browser,width,light){
   await p.evaluate(()=>{tab('chat');$('prompt').value='Draft the notes';syncChat()})
   await click('#planWork');await wait(()=>!busy)
   await click('#workPreview');await click('#workRun');await wait(()=>window.workResolve)
-  await p.evaluate(()=>handlers['work-step']({payload:{slot:0,stage:'working',message:'do not leak'}}))
+  await p.evaluate(()=>handlers['work-step']({payload:{plan_hash:planFixture.plan_hash,slot:0,stage:'working',message:'do not leak'}}))
   await visible();await click('#activityToggle')
   assert(await noOverflow())
   assert.match(await text('#activitySelected'),/1 · Editor/)
   await p.keyboard.press('End')
   assert.match(await text('#activityDetail'),/task 1/)
   assert.doesNotMatch(await text('#activityView'),/do not leak/)
-  await p.evaluate(()=>workResolve({anchor:{run:'work',count:8},folder:'fixture',complete:true,
+  await p.evaluate(()=>workResolve({anchor:{v:1,run:'a'.repeat(32),nonce:'1'.repeat(64),public_key:'a'.repeat(64),final_hash:'2'.repeat(64),count:8},folder:'fixture',plan_hash:planFixture.plan_hash,complete:true,
    results:planFixture.jobs.map((j,slot)=>({...j,slot,file:planFixture.files[slot],hash:'b'.repeat(64),text:'private draft'})),message:'Saved'}))
   await wait(()=>!busy&&$('activityBrief').textContent.includes('2 of 2'))
   assert.doesNotMatch(await text('#activityView'),/private draft/)

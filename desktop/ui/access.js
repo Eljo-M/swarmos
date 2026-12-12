@@ -14,6 +14,76 @@
  const name=w=>plain(w.app)+(w.title?' · '+plain(w.title):'')
  const hosted=w=>/^(?:dotnet|pythonw?|pyw?|pypyw?|node(?:js)?|java(?:w|ws)?|rubyw?|perl|php(?:-cgi)?|lua(?:jit)?|wscript|cscript|powershell(?:_ise)?|pwsh|deno|bun|mshta|rundll32|autohotkey(?:u|a)?|autoit|msbuild|mono(?:-sgen)?|julia|cmd|conhost|electron|csi|fsi|tclsh|wish|rscript)[0-9._-]*$/i.test(w?.app||'')
  const sameWindow=(a,b)=>a&&b&&a.id===b.id&&a.app===b.app&&(a.title||'')===(b.title||'')
+ // Selected text stays inside the verified companion. No excerpt reaches this page.
+ const comparison=make('details','','selectionCompare')
+ comparison.id='selectionCompare';comparison.hidden=true
+ const selectionPickers=[make('select'),make('select')]
+ comparison.append(make('summary','Compare selected text in two editors'),
+  make('p','Select one short, non-sensitive passage in each editor. Approve each read, then switch to that editor and keep the entire selection visible.'))
+ const chooser=make('div')
+ selectionPickers.forEach((el,i)=>{
+  const title=i?'Second editor':'First editor'
+  const label=make('label',title)
+  el.id=i?'selectionRight':'selectionLeft'
+  el.setAttribute('aria-label',title)
+  el.onchange=()=>lockSelection()
+  label.append(el);chooser.append(label)
+ })
+ comparison.append(chooser,make('p','Exact text only, including spaces and line endings. Up to 4 KiB and 32 lines per selection. Only sizes and the result are recorded. No clipboard or model access.'))
+ const compareButton=addButton(comparison,'Review selected text comparison',compareSelection)
+ compareButton.id='compareSelections'
+ $('accessWindows').after(comparison)
+ function editors(){
+  return windows.filter(w=>/^notepad(?:\+\+)?$/i.test(w.app)&&
+   !windows.some(other=>other!==w&&name(w).toLowerCase()===name(other).toLowerCase()))
+ }
+ function offerSelection(){
+  const choices=editors()
+  comparison.hidden=choices.length<2
+  comparison.open=false
+  for(const el of selectionPickers){
+   el.replaceChildren()
+   for(const w of [null,...choices]){
+    const option=make('option',w?name(w):'Choose a window')
+    option.value=w?w.id:''
+    el.append(option)
+   }
+   el.value=''
+  }
+  lockSelection()
+ }
+ function lockSelection(){
+  const [a,b]=selectionPickers.map(el=>el.value)
+  const wait=!!busy||scanning||readingDisplays||!selectedScreen()||comparison.hidden||!!inspection||Date.now()>=listUntil
+  for(const el of selectionPickers)el.disabled=wait
+  compareButton.disabled=wait||!a||!b||a===b
+ }
+ async function compareSelection(){
+  lockSelection()
+  if(compareButton.disabled||!comparison.open||current!=='pc')return
+  const [left,right]=selectionPickers.map(el=>el.value)
+  const ids=new Set(editors().map(w=>w.id))
+  if(!ids.has(left)||!ids.has(right))return
+  const valid=(o,id)=>o?.id===id&&Number.isSafeInteger(o.bytes)&&o.bytes>0&&o.bytes<=4096&&
+   Number.isSafeInteger(o.lines)&&o.lines>0&&o.lines<=Math.min(32,o.bytes)
+  await windowsTask('Review both reads in Windows. Switch to each editor after approval.',async(d,check)=>{
+   try{
+    const result=await invoke('selection_compare',{left,right})
+    check()
+    const {left:a,right:b,equal,anchor}=result
+    if(selectionPickers[0].value!==left||selectionPickers[1].value!==right||Date.now()>=listUntil||
+       !valid(a,left)||!valid(b,right)||typeof equal!=='boolean'||equal&&(a.bytes!==b.bytes||a.lines!==b.lines)||
+       anchor?.v!==1||anchor.count!==4||!/^[0-9a-f]{32}$/.test(anchor.run||'')||!receiptFields(anchor))
+     throw Error('Invalid comparison')
+    proof('Compare selected text',anchor)
+    const size=o=>o.bytes+' bytes · '+o.lines+(o.lines===1?' line':' lines')
+    text('pcResult',(equal?'Selections match exactly':'Selections differ')+' · First '+size(a)+' · Second '+size(b))
+   }catch(error){
+    text('pcResult',/declined|stopped|interrupt/i.test(String(error))?'Comparison cancelled. No result.':
+     'Comparison unavailable. Keep both selections visible and unchanged. The editor must support Windows text selection and visibility checks.')
+   }finally{resetList('Find windows again before another comparison.')}
+  })
+ }
  const readers=window.bindParallelAccess?.({windowsTask,resetList,proof,name,sameWindow})
  let compareRequested=false
  const readAnchor=a=>a?.v===1&&a.count===2&&/^[a-f0-9]{32}$/.test(a.run||'')&&
@@ -86,6 +156,8 @@
   for(const b of $('accessControls').children)b.setAttribute('aria-pressed','false')
  }
  function resetWindow(){
+  comparison.hidden=true;comparison.open=false
+  for(const el of selectionPickers)el.replaceChildren()
   readers?.clear()
   deselect();inspection=null
   exact.hidden=true;exactButton.disabled=true
@@ -122,6 +194,7 @@
   text('notepadStatus',npChecking?'Checking…':npStatus==='ready'&&!d?'Choose a display':npStates[npStatus]||'Check Notepad before reviewing the draft.')
   $('approveAccess').disabled=waiting||!approval||!d||approval.expires_utc_ms<=Date.now()
   readers?.lock(waiting||readingDisplays||!d||!!inspection||Date.now()>=listUntil)
+  lockSelection()
  }
  const baseSync=window.syncConnections,baseLeave=window.leaveOffice,baseOffice=window.openOffice
  window.syncConnections=()=>{baseSync?.();sync()}
@@ -322,7 +395,7 @@
  $('accessQuery').oninput=()=>{if(windows.length)showWindows()}
  $('accessIntent').oninput=()=>showControls()
  $('accessText').oninput=$('notepadText').oninput=()=>{clearApproval();sync()}
- $('accessBack').onclick=()=>{resetWindow();showWindows();goto('accessQuery')}
+ $('accessBack').onclick=()=>{resetWindow();showWindows();offerSelection();goto('accessQuery')}
  $('findWindows').onclick=()=>{
   if(busy)return
   resetList('Looking for windows…')
@@ -334,6 +407,7 @@
     throw Error('Could not verify the window list.')
    proof('Read window list',result.anchor)
    windows=result.windows;screen=screenId(d);listUntil=expires;expireSoon();showWindows()
+   offerSelection()
    text('pcResult',windows.length+' windows found · No action taken')
   })?.then(()=>{if(!screen)status('Could not list windows. Check the selected display and try again.')})
  }

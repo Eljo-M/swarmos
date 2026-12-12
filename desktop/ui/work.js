@@ -269,6 +269,7 @@
  function editPlan(){
   if(active||busy)return
   window.swarmActivity?.release('work')
+  monitor=null;$('workFollowing')?.remove()
   $('workDelivery').hidden=true;$('workEditor').hidden=false
   result=null;pending=null;runPlan=null;receipt=null
   workStatus('Review the updated plan before creating new files.')
@@ -289,7 +290,7 @@
   if(result?.complete&&!$('workDelivery').hidden){
    if(!confirm('Start the next task in Work? This replaces the current plan and draft history in this view. Saved files and receipts remain available.'))return false
    const figures=table
-   window.resetWorkSession()
+   window.resetWorkSession(true)
    table=figures;text('tableSummary',table)
   }
   if(window.hasWorkDrafts()){
@@ -427,7 +428,7 @@
    workStatus('Checking the plan and file destinations…')
    try{
     const p=await invoke('work_preview',data)
-    if(!p?.plan_hash||!p.folder||!validateJobs(p.jobs)||p.jobs.length!==data.jobs.length||p.files?.length!==data.jobs.length||
+    if(typeof p?.plan_hash!=='string'||!/^[0-9a-f]{64}$/.test(p.plan_hash)||!p.folder||!validateJobs(p.jobs)||p.jobs.length!==data.jobs.length||p.files?.length!==data.jobs.length||
       p.jobs.some((job,i)=>['role','tool','task','after'].some(key=>job[key]!==data.jobs[i][key])))
      throw Error('The proposed file plan is incomplete.')
     if(current!=='work'||revision!==context||stamp!==modelStamp()||JSON.stringify(payload())!==JSON.stringify(data)){
@@ -518,8 +519,8 @@
   redraw()
  }
 
- let lanes=[],activity=null
- const progressSteps={waiting:'Waiting',working:'Working',verified:'File integrity checked',failed:'Failed',blocked:'Blocked'}
+ let lanes=[],activity=null,monitor=null,pinned=false
+ const progressSteps={waiting:'Waiting',working:'Working',verified:'Read back',failed:'Failed',blocked:'Blocked'}
  function progress(e){
   if(!active||!e||!Number.isInteger(e.slot)||!lanes[e.slot]||!Object.hasOwn(progressSteps,e.stage))return
   const lane=lanes[e.slot]
@@ -530,11 +531,24 @@
   activity?.step(e.slot,e.stage)
   if(e.slot===chosen)showArtifact(chosen)
   const finished=lanes.filter(l=>l.stage==='verified').length
-  workStatus('File integrity checked · '+finished+' of '+lanes.length+' · Esc to stop')
+  workStatus('Files read back · '+finished+' of '+lanes.length+' · Esc to stop')
  }
- const eventsReady=window.__TAURI__.event.listen('work-step',({payload:e})=>progress(e)).then(()=>true,()=>false)
+ const eventsReady=window.__TAURI__.event.listen('work-step',({payload:e})=>{
+  if(!active||busy!=='Running work'||!monitor?.observe(e))return
+  // Display only the approved operation. Native progress text may contain
+  // model output, user instructions or connected service metadata.
+  const lane=lanes[e.slot]
+  progress({slot:e.slot,stage:e.stage,message:e.stage==='waiting'?dependency(lane.job,runPlan.jobs):
+   e.stage==='working'?tools[lane.job.tool][0]:e.stage==='verified'?'Checking the run record':progressSteps[e.stage]})
+ }).then(()=>true,()=>false)
+ function follow(i){
+  pinned=true
+  showArtifact(i)
+  lanes[i].button.scrollIntoView({block:'nearest',inline:'nearest'})
+ }
  function showArtifact(i){
   chosen=i
+  monitor?.select(i)
   const lane=lanes[i]
   for(const [n,l] of lanes.entries())l.button.setAttribute('aria-pressed',String(i===n))
   const product=result?.results.find(r=>r.slot===i)
@@ -560,7 +574,7 @@
   warnings.replaceChildren()
   if(notes.length)warnings.append(make('strong','Check before sharing'),...notes.map(note=>make('div',note)))
   text('artifactName',product?.file||lane.path)
-  text('artifactText',product?.text??(lane.job.task+'\n\n'+lane.state.textContent+' · '+lane.detail.textContent))
+  text('artifactText',product?.text??(active&&monitor?lane.job.task:lane.job.task+'\n\n'+lane.state.textContent+' · '+lane.detail.textContent))
   $('artifactText').scrollTop=0
   text('artifactHash',product?runPlan.folder+'\nFile SHA-256\n'+product.hash+'\n\nThe hash verifies saved bytes. Review the content for accuracy.':'')
   $('artifactDetails').hidden=!product
@@ -572,7 +586,7 @@
   text('runGoal',goal())
   $('workProgress').replaceChildren()
   lanes=p.jobs.map((job,i)=>{
-   const button=addButton($('workProgress'),'',()=>showArtifact(i),'laneProgress '+palette[i])
+   const button=addButton($('workProgress'),'',()=>follow(i),'laneProgress '+palette[i])
    const detail=make('small',job.after==null?'Waiting to start':'Waiting for task '+(job.after+1))
    const state=make('span','Waiting','laneState')
    const name=line('','laneName')
@@ -580,6 +594,7 @@
    button.append(name,detail)
    return {job,path:p.files[i]||tools[job.tool][0],stage:'waiting',button,detail,state}
   })
+  pinned=false;monitor=window.workActivity?.begin(p,lanes,tools,dependency,follow)
   showArtifact(0);workStatus('Starting the approved plan · Esc to stop')
  }
  $('workRun').onclick=async()=>{
@@ -595,18 +610,22 @@
   await action('Running work',async()=>{
    try{
     if(!await eventsReady||stopAt!==stopGeneration)throw Error('Stopped before starting work.')
-    activity=window.swarmActivity?.work(lanes,tools,showArtifact)
+    activity=window.swarmActivity?.work(lanes,tools,follow)
     const kind=uses('mcp')?'approval':jobs.some(j=>writing(j.tool))?'files':''
     const observe=kind?window.taskQueue?.capture(kind,goal()):null
     const done=await invoke('work_run',{approval:runPlan.plan_hash})
-    if(!done?.anchor?.run||done.folder!==runPlan.folder||!Array.isArray(done.results)||
+    if(!receiptFields(done?.anchor)||done.anchor.v!==1||typeof done.anchor.run!=='string'||!/^[a-f0-9]{32}$/.test(done.anchor.run)||
+     !Number.isSafeInteger(done.anchor.count)||done.anchor.count<1||typeof done.complete!=='boolean'||
+     done.plan_hash!==runPlan.plan_hash||done.folder!==runPlan.folder||!Array.isArray(done.results)||
      (done.complete!==false&&done.results.length!==lanes.length)||new Set(done.results.map(r=>r.slot)).size!==done.results.length||
      done.results.some(r=>!Number.isInteger(r.slot)||!lanes[r.slot]||r.role!==lanes[r.slot].job.role||
-       r.tool!==lanes[r.slot].job.tool||typeof r.text!=='string'||runPlan.files[r.slot]!==r.file||!r.hash))
+       r.tool!==lanes[r.slot].job.tool||typeof r.text!=='string'||runPlan.files[r.slot]!==r.file||typeof r.hash!=='string'||!/^[0-9a-f]{64}$/.test(r.hash)))
      throw Error('The returned outputs differ from the approved plan. Inspect the workspace.')
     result={...done,complete:done.complete!==false,results:done.results.slice().sort((a,b)=>a.slot-b.slot)}
     for(const r of result.results){
      progress({slot:r.slot,stage:'verified',message:r.file})
+     lanes[r.slot].stage='verified';lanes[r.slot].button.dataset.stage='verified'
+     lanes[r.slot].state.textContent='File integrity checked'
      lanes[r.slot].detail.textContent=r.file
      if(!local(lanes[r.slot].job)||r.review?.length){
       lanes[r.slot].state.textContent='Draft · Check content'
@@ -622,11 +641,12 @@
       lane.button.dataset.stage=lane.stage
       lane.detail.textContent=issue?.message||(blocked?'Prerequisite did not finish.':'No verified file.')
      }
-     chosen=result.results[0]?.slot??0
+     if(!pinned)chosen=result.results[0]?.slot??0
     }
     receipt=evidence('Work · '+goal().slice(0,70),done.anchor)
+    monitor?.finish(result,receipt)
     activity?.finish(result.results)
-    if(observe&&done.plan_hash===runPlan.plan_hash){
+    if(observe&&stopAt===stopGeneration&&done.plan_hash===runPlan.plan_hash){
      const scopes=(runPlan.mcp||[]).map(c=>c.label+' · '+c.tool+' → '+c.destination)
      const files=done.results.map(r=>r.file+' · SHA-256 '+r.hash)
      observe(done.anchor,receipt,result.complete?
@@ -635,7 +655,7 @@
         kind==='approval'?'Review the response in Work. A response alone cannot establish an external change.':'Review each draft in Work.'].join('\n'))
     }
     workStatus((result.complete?'':'Incomplete · ')+done.message+(lanes.length>4?' Windows review supports up to four agents.':''))
-    showArtifact(chosen)
+    active=false;showArtifact(chosen)
    }catch(err){
     for(const [slot,lane] of lanes.entries()){
      if(lane.stage==='verified'||lane.stage==='blocked'||lane.stage==='failed')continue
@@ -643,7 +663,9 @@
      progress({slot,stage:blocked?'blocked':'failed',message:blocked?'Prerequisite did not finish.':'No completed result was confirmed.'})
     }
     const saved=lanes.filter(l=>l.stage==='verified').length
-    workStatus('Incomplete · '+saved+' of '+lanes.length+' files verified. Check '+runPlan.folder)
+    monitor?.finish(null,null)
+    active=false
+    workStatus('Unconfirmed run · '+saved+' of '+lanes.length+' readbacks reported. Check '+runPlan.folder)
     showArtifact(chosen)
     throw err
    }finally{active=false;activity=null}
@@ -661,7 +683,9 @@
  window.leaveWorkReview=leaveReview
  window.hasWorkDrafts=()=>!!(jobs.length||revision||result||source||goal()||$('workFind').value||$('workReplace').value||
   window.mcpOfferCount?.()||$('offerTool')?.value||$('offerKind')?.value)
- window.resetWorkSession=()=>{
+ window.resetWorkSession=(keepHistory=false)=>{
+  monitor=null
+  window.workActivity?.reset(keepHistory)
   window.swarmActivity?.release('work')
   leaveReview()
   clearRevision()

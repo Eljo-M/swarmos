@@ -51,7 +51,7 @@ function bridge(light){
   fixture.calls.push([cmd,structuredClone(args)])
   if(cmd==='work_plan')return {jobs,anchor:pin(8,1),note:'Check the proposed assignments.'}
   if(cmd==='work_preview')return {jobs:args.jobs,files:outputs,folder:'work-fixture',plan_hash:hash,model_label:'Fixture'}
-  if(cmd==='work_run'&&args.approval===hash)return {anchor:pin(2,10),complete:true,folder:'work-fixture',issues:[],message:'Complete',
+  if(cmd==='work_run'&&args.approval===hash)return {anchor:pin(2,10),complete:true,folder:'work-fixture',plan_hash:hash,issues:[],message:'Complete',
     results:jobs.map(({tool,role},slot)=>({file:outputs[slot],slot,role,tool,text:'Offline check',hash}))}
   if(cmd==='studio_preview')return {folder:'studio-fixture',files,plan_hash:hash,
    vertices:[[0,0,0],[12,0,0],[0,12,0],[0,0,8]],triangles:[[0,1,2],[1,3,2],[0,2,3],[0,3,1]],
