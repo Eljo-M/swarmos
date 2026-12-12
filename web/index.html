@@ -1,0 +1,1258 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SwarmOS Observatory</title>
+<style>
+:root{--ink:#152c33;--muted:#54696c;--line:#d9ded9;--teal:#007c72;--hot:#c94824;--soft:#edf3ef;--mono:Consolas,"Liberation Mono",monospace;color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif;background:#f1f3f0}
+*{box-sizing:border-box}body,h1,h2,h3,p,dl,dd{margin:0}button,input,select{font:inherit;color:inherit}button,label.file{cursor:pointer;border:1px solid var(--line);border-radius:7px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 14px;background:white;font-size:14px}
+button:hover,label.file:hover{border-color:var(--teal);color:var(--teal)}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,canvas:focus-visible{outline:3px solid #d5a349;outline-offset:3px}
+.mono,.eyebrow,.badge,dt{font-family:var(--mono)}.eyebrow,dt{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:600}
+nav{background:#122d32;color:#f7faf6;border-bottom:1px solid #284146}
+.shell{margin:auto;max-width:1500px;padding:0 clamp(14px,4vw,64px)}
+.row,nav .shell,.brand,.heading,.sources,.tabs,.actions{display:flex;align-items:center;gap:12px}
+nav .shell{height:68px;justify-content:space-between}.brand{font-size:20px;font-weight:650;letter-spacing:-.6px}.brand span{font-size:16px;font-weight:400;color:#c2d1cf;border-left:1px solid #506568;padding-left:14px;letter-spacing:.05px}
+svg{flex-shrink:0}.badge{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;padding:5px 11px;border-radius:30px;background:#254348;color:#e8f5f1}.badge:before{content:"";width:7px;height:7px;background:#f6b85d;border-radius:100%}.badge.live:before{background:#5de4bc}
+.heading{justify-content:space-between;flex-wrap:wrap;margin:30px 0 22px}.heading h1{font-weight:620;font-size:clamp(24px,2.4vw,34px);letter-spacing:-.9px;line-height:1.25;margin:3px 0 5px}
+.muted,#origin{font-size:13px;color:var(--muted)}.sources{flex-wrap:wrap;gap:8px}button.primary{background:var(--ink);border-color:var(--ink);color:white}button.primary:hover{background:#23525a}
+.summary{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);background:white;border-radius:10px;margin-bottom:18px}
+.summary>div{padding:16px 22px;border-left:1px solid var(--line)}.summary>div:first-child{border:none}
+.summary b{display:block;font-size:22px;font-weight:620;letter-spacing:-.6px;line-height:1.35;margin-top:4px}.hot{color:var(--hot)}.good{color:var(--teal)}
+.panel{background:white;border:1px solid var(--line);border-radius:10px;overflow:hidden}.tabs{padding:0 18px;gap:8px;overflow-x:auto;border-bottom:1px solid var(--line)}.tabs button{height:54px;border-radius:0;border:0;border-bottom:3px solid transparent;padding:4px 12px 0;white-space:nowrap;color:var(--muted);font-weight:550}.tabs button[aria-pressed=true]{color:var(--teal);border-color:var(--teal)}
+.viewport{display:grid;grid-template-columns:minmax(0,1fr) clamp(274px,25vw,364px)}.canvasWrap{overflow:auto;position:relative;background:#fbfaf7}.canvasWrap canvas{display:block;width:100%;min-width:680px;height:clamp(360px,45vh,540px);touch-action:pan-x pan-y}.caption{border-top:1px solid var(--line);padding:10px 18px;display:flex;gap:10px;align-items:center;min-height:48px;color:var(--muted);font-size:13px}.caption strong{color:var(--ink)}
+aside{border-left:1px solid var(--line);padding:21px;overflow:auto;max-height:calc(clamp(360px,45vh,540px) + 48px);overflow-wrap:anywhere}aside .row{justify-content:space-between;flex-wrap:wrap}#nodes{background:white;width:100%;border:1px solid var(--line);border-radius:6px;padding:7px 8px;margin:12px 0 6px;font-size:14px}
+h2{font-weight:620;letter-spacing:-.35px;font-size:21px;margin:10px 0 3px;line-height:1.3}#nodeStatus{font:600 12px var(--mono);text-transform:uppercase}dt{margin-top:16px}dd{margin-top:3px;white-space:pre-wrap;word-wrap:break-word;font-size:14px}dd.code{font:12px/1.6 var(--mono);color:#33585e}
+.timeline{margin:18px 0 0;padding:14px 20px 18px}.actions{justify-content:space-between;flex-wrap:wrap}.range{display:flex;align-items:center;gap:14px;margin:14px 0 4px}.range input{flex:1;min-width:10px;accent-color:var(--teal);cursor:pointer}.range output{font:13px var(--mono)}.actions button{padding:6px 13px;font-size:13px}#message{color:var(--hot);font-size:14px}#message:not(:empty){margin-bottom:14px}.foot{margin:14px 0 32px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.tag{border-radius:5px;background:var(--soft);padding:3px 7px;font-size:12px}
+@media(max-width:980px){.viewport{grid-template-columns:1fr}aside{border-left:none;border-top:1px solid var(--line);max-height:none}dl{display:grid;grid-template-columns:1fr 1fr;gap:2px 20px}dl>div{min-width:0}.summary>div{padding:14px}.canvasWrap canvas{height:365px}.heading{margin:21px 0 15px}}
+@media(max-width:690px){.brand{gap:7px;font-size:17px}.brand span{padding-left:7px;font-size:14px}.brand svg{width:24px}.badge{font-size:11px;padding:4px 8px}nav .shell{height:56px}.summary{grid-template-columns:1fr 1fr}.summary>div:nth-child(3){border-left:0}.summary>div:nth-child(n+3){border-top:1px solid var(--line)}.summary b{font-size:18px}.tabs{padding:0 5px;gap:0}.tabs button{font-size:13px;padding:4px 10px 0}.caption{display:block}.caption strong{display:block}.sources button{padding:8px 11px;font-size:13px}.timeline{padding:12px}.row{gap:6px}aside{padding:15px}.actions{gap:9px}dl{display:block}.canvasWrap canvas{height:355px}}
+.viewport>div,.viewport>aside{min-width:0}
+@media(max-width:980px){.viewport{grid-template-columns:minmax(0,1fr)}.canvasWrap canvas{min-width:0;height:420px}}
+@media(max-width:690px){.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0}.tabs button{height:40px;padding:2px 0 0;font-size:12px}.canvasWrap canvas{height:415px}.canvasWrap canvas.execution{height:606px}.caption{font-size:12px}.caption strong{display:block}#at{font-size:12px}}
+@media(min-width:981px){.canvasWrap canvas{min-width:0;height:clamp(410px,45vh,540px)}aside{max-height:calc(clamp(410px,45vh,540px) + 48px)}}
+</style>
+<nav><div class="shell"><div class="brand"><svg width="32" height="32" viewBox="0 0 34 34" fill="none" aria-hidden="true"><path stroke="#79deca" stroke-width="2" d="M5 10 17 3 29 10 29 24 17 31 5 24Z M5 10 17 17 29 10M17 17V31"/><g fill="#bcf5e5"><circle cx="17" cy="3" r="3"/><circle cx="29" cy="10" r="3"/><circle cx="5" cy="10" r="3"/><circle cx="17" cy="17" r="3"/><circle cx="17" cy="31" r="3"/></g></svg>SwarmOS <span>Observatory</span></div><div class="badge" id="mode">Offline replay</div></div></nav>
+<main class="shell">
+<div class="heading"><div><div class="eyebrow">Run overview</div><h1 id="run">Research verification</h1><p id="origin"></p></div>
+<div class="sources"><button id="sample">Sample run</button><button id="import">Open replay</button><input type="file" id="file" accept=".json,application/json" hidden><button class="primary" id="connect">Connect live</button></div></div>
+<div id="message" role="status"></div>
+<section class="summary" aria-label="Run summary">
+<div><div class="eyebrow">Tasks complete</div><b id="tasks"></b></div>
+<div><div class="eyebrow">Source records</div><b id="evidence"></b></div>
+<div><div class="eyebrow">Decision</div><b id="decision"></b></div>
+<div><div class="eyebrow">Outbox</div><b id="effects"></b></div></section>
+<section class="panel">
+<div class="tabs" aria-label="Telemetry views"><button data-view="dag">Agent DAG</button><button data-view="claims">Claim graph</button><button data-view="ifc">Information flow</button><button data-view="outbox">Outbox</button><button data-view="checkpoint">Checkpoints</button></div>
+<div class="viewport"><div><div class="canvasWrap"><canvas id="map" tabindex="0" aria-label="Run graph. Use arrow keys or the inspector list to select nodes."></canvas></div>
+<div class="caption"><strong id="sceneTitle"></strong><span id="note"></span></div></div>
+<aside><div class="row"><div class="eyebrow">Inspector</div><span id="nodeStatus"></span></div><select aria-label="Inspect node" id="nodes"></select><h2 id="title"></h2><p class="muted" id="subtitle"></p><dl id="facts"></dl></aside></div>
+</section>
+<section class="panel timeline" aria-label="Event playback">
+<div class="actions"><div class="row"><button id="play" class="primary">Play</button><button id="back" aria-label="Previous event">Prev</button><button id="next" aria-label="Next event">Next</button><button id="end">Latest</button></div><span class="mono muted" id="at"></span></div>
+<div class="range"><span class="eyebrow">Event</span><input id="position" type="range" aria-label="Replay position" min="1" max="1" value="1"><output id="count"></output></div>
+</section>
+<div class="foot muted"><span id="description"></span><span>Use the arrow keys on the graph to inspect each node.</span></div>
+</main>
+<script>
+"use strict";
+
+const capture={
+  "events": [
+    {
+      "seq": 1,
+      "at": "2026-12-12T01:12:15.050901948Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 1,
+        "task_id": "plan",
+        "role": "planner",
+        "from": "pending",
+        "to": "ready",
+        "at": "2026-12-12T01:12:15.050853927Z",
+        "depends_on": []
+      }
+    },
+    {
+      "seq": 2,
+      "at": "2026-12-12T01:12:15.050903541Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 2,
+        "task_id": "plan",
+        "role": "planner",
+        "from": "ready",
+        "to": "running",
+        "at": "2026-12-12T01:12:15.050902509Z",
+        "depends_on": []
+      }
+    },
+    {
+      "seq": 3,
+      "at": "2026-12-12T01:12:15.050923118Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 3,
+        "task_id": "plan",
+        "role": "planner",
+        "from": "running",
+        "to": "succeeded",
+        "at": "2026-12-12T01:12:15.050920924Z",
+        "depends_on": []
+      }
+    },
+    {
+      "seq": 4,
+      "at": "2026-12-12T01:12:15.050924471Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 4,
+        "task_id": "minutes",
+        "role": "scout",
+        "from": "pending",
+        "to": "ready",
+        "at": "2026-12-12T01:12:15.050923519Z",
+        "depends_on": [
+          "plan"
+        ]
+      }
+    },
+    {
+      "seq": 5,
+      "at": "2026-12-12T01:12:15.050925403Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 5,
+        "task_id": "register",
+        "role": "scout",
+        "from": "pending",
+        "to": "ready",
+        "at": "2026-12-12T01:12:15.050924731Z",
+        "depends_on": [
+          "plan"
+        ]
+      }
+    },
+    {
+      "seq": 6,
+      "at": "2026-12-12T01:12:15.050930232Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 6,
+        "task_id": "minutes",
+        "role": "scout",
+        "from": "ready",
+        "to": "running",
+        "at": "2026-12-12T01:12:15.05092955Z",
+        "depends_on": [
+          "plan"
+        ]
+      }
+    },
+    {
+      "seq": 7,
+      "at": "2026-12-12T01:12:15.050946543Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 7,
+        "task_id": "register",
+        "role": "scout",
+        "from": "ready",
+        "to": "running",
+        "at": "2026-12-12T01:12:15.050944398Z",
+        "depends_on": [
+          "plan"
+        ]
+      }
+    },
+    {
+      "seq": 8,
+      "at": "2026-12-12T01:12:15.050956331Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 8,
+        "task_id": "register",
+        "role": "scout",
+        "from": "running",
+        "to": "succeeded",
+        "at": "2026-12-12T01:12:15.050955439Z",
+        "depends_on": [
+          "plan"
+        ]
+      }
+    },
+    {
+      "seq": 9,
+      "at": "2026-12-12T01:12:15.051027414Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 9,
+        "task_id": "minutes",
+        "role": "scout",
+        "from": "running",
+        "to": "succeeded",
+        "at": "2026-12-12T01:12:15.0510099Z",
+        "depends_on": [
+          "plan"
+        ]
+      }
+    },
+    {
+      "seq": 10,
+      "at": "2026-12-12T01:12:15.051033836Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 10,
+        "task_id": "synthesis",
+        "role": "resolver",
+        "from": "pending",
+        "to": "ready",
+        "at": "2026-12-12T01:12:15.051030359Z",
+        "depends_on": [
+          "minutes",
+          "register"
+        ]
+      }
+    },
+    {
+      "seq": 11,
+      "at": "2026-12-12T01:12:15.051039707Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 11,
+        "task_id": "synthesis",
+        "role": "resolver",
+        "from": "ready",
+        "to": "running",
+        "at": "2026-12-12T01:12:15.051038895Z",
+        "depends_on": [
+          "minutes",
+          "register"
+        ]
+      }
+    },
+    {
+      "seq": 12,
+      "at": "2026-12-12T01:12:15.051119749Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 12,
+        "task_id": "synthesis",
+        "role": "resolver",
+        "from": "running",
+        "to": "succeeded",
+        "at": "2026-12-12T01:12:15.051113717Z",
+        "depends_on": [
+          "minutes",
+          "register"
+        ]
+      }
+    },
+    {
+      "seq": 13,
+      "at": "2026-12-12T01:12:15.051121041Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 13,
+        "task_id": "challenge",
+        "role": "red-team",
+        "from": "pending",
+        "to": "ready",
+        "at": "2026-12-12T01:12:15.051120179Z",
+        "depends_on": [
+          "synthesis"
+        ]
+      }
+    },
+    {
+      "seq": 14,
+      "at": "2026-12-12T01:12:15.051122173Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 14,
+        "task_id": "challenge",
+        "role": "red-team",
+        "from": "ready",
+        "to": "running",
+        "at": "2026-12-12T01:12:15.051121542Z",
+        "depends_on": [
+          "synthesis"
+        ]
+      }
+    },
+    {
+      "seq": 15,
+      "at": "2026-12-12T01:12:15.051182247Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 15,
+        "task_id": "challenge",
+        "role": "red-team",
+        "from": "running",
+        "to": "succeeded",
+        "at": "2026-12-12T01:12:15.051181325Z",
+        "depends_on": [
+          "synthesis"
+        ]
+      }
+    },
+    {
+      "seq": 16,
+      "at": "2026-12-12T01:12:15.051183028Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 16,
+        "task_id": "decision",
+        "role": "verifier",
+        "from": "pending",
+        "to": "ready",
+        "at": "2026-12-12T01:12:15.051182417Z",
+        "depends_on": [
+          "challenge"
+        ]
+      }
+    },
+    {
+      "seq": 17,
+      "at": "2026-12-12T01:12:15.051185754Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 17,
+        "task_id": "decision",
+        "role": "verifier",
+        "from": "ready",
+        "to": "running",
+        "at": "2026-12-12T01:12:15.051185122Z",
+        "depends_on": [
+          "challenge"
+        ]
+      }
+    },
+    {
+      "seq": 18,
+      "at": "2026-12-12T01:12:15.051315469Z",
+      "kind": "claims",
+      "data": {
+        "decision": {
+          "verdict": "CONTESTED",
+          "invalidated": [],
+          "mus": [
+            "release",
+            "counter:4cf5f099125980ee05ab25311210c6e02d07237e26fb1c82ea575a60c7236adb"
+          ],
+          "rank": 0,
+          "threshold": null
+        },
+        "fixture": true,
+        "graph": {
+          "evidence": [
+            {
+              "id": "minutes",
+              "source_url": "https://example.invalid/fixture/minutes",
+              "fetch_timestamp": "2026-01-01T00:00:00Z",
+              "source": "The release is approved.",
+              "sha256": "5ef7558aeafb0602f8a0c827dcaa5443d5d0eb10eafaa63b0a53e21995881a23",
+              "byte_start": 0,
+              "byte_end": 24,
+              "quote": "The release is approved."
+            },
+            {
+              "id": "register",
+              "source_url": "https://example.invalid/fixture/register",
+              "fetch_timestamp": "2026-01-01T00:00:00Z",
+              "source": "The release is approved.",
+              "sha256": "5ef7558aeafb0602f8a0c827dcaa5443d5d0eb10eafaa63b0a53e21995881a23",
+              "byte_start": 0,
+              "byte_end": 24,
+              "quote": "The release is approved."
+            },
+            {
+              "id": "correction",
+              "source_url": "https://example.invalid/fixture/correction",
+              "fetch_timestamp": "2026-01-01T00:00:00Z",
+              "source": "The release is not approved.",
+              "sha256": "44a6cc06fc7c6122e662ba4b921e6069de3750278b6204390e9a05dd8139b3a4",
+              "byte_start": 0,
+              "byte_end": 28,
+              "quote": "The release is not approved."
+            }
+          ],
+          "claims": [
+            {
+              "id": "release",
+              "text": "The release is approved.",
+              "evidence": [
+                "minutes",
+                "register"
+              ],
+              "requires": [],
+              "contradicts": [
+                "counter:4cf5f099125980ee05ab25311210c6e02d07237e26fb1c82ea575a60c7236adb"
+              ]
+            },
+            {
+              "id": "counter:4cf5f099125980ee05ab25311210c6e02d07237e26fb1c82ea575a60c7236adb",
+              "text": "The release is not approved.",
+              "evidence": [
+                "correction"
+              ],
+              "requires": [],
+              "contradicts": [
+                "release"
+              ]
+            }
+          ],
+          "invalidated": []
+        },
+        "score": 0.6,
+        "target": "release"
+      }
+    },
+    {
+      "seq": 19,
+      "at": "2026-12-12T01:12:15.051338152Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 18,
+        "task_id": "decision",
+        "role": "verifier",
+        "from": "running",
+        "to": "succeeded",
+        "at": "2026-12-12T01:12:15.051335678Z",
+        "depends_on": [
+          "challenge"
+        ]
+      }
+    },
+    {
+      "seq": 20,
+      "at": "2026-12-12T01:12:15.051339204Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 19,
+        "task_id": "audit",
+        "role": "coder",
+        "from": "pending",
+        "to": "ready",
+        "at": "2026-12-12T01:12:15.051338443Z",
+        "depends_on": [
+          "decision"
+        ]
+      }
+    },
+    {
+      "seq": 21,
+      "at": "2026-12-12T01:12:15.051344264Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 20,
+        "task_id": "audit",
+        "role": "coder",
+        "from": "ready",
+        "to": "running",
+        "at": "2026-12-12T01:12:15.051343583Z",
+        "depends_on": [
+          "decision"
+        ]
+      }
+    },
+    {
+      "seq": 22,
+      "at": "2026-12-12T01:12:15.051417202Z",
+      "kind": "ifc",
+      "data": {
+        "allowed": false,
+        "label": {
+          "principal": "auditor",
+          "integrity": "trusted",
+          "confidentiality": "internal"
+        },
+        "operation": "publish",
+        "reason": "confidential",
+        "resource": "example.invalid"
+      }
+    },
+    {
+      "seq": 23,
+      "at": "2026-12-12T01:12:15.053805217Z",
+      "kind": "outbox",
+      "data": [
+        {
+          "id": "audit-5bb85d0147b30e8d",
+          "state": "PREPARED",
+          "reads": 0,
+          "mutations": 1,
+          "external": 0
+        }
+      ]
+    },
+    {
+      "seq": 24,
+      "at": "2026-12-12T01:12:15.053882173Z",
+      "kind": "outbox",
+      "data": [
+        {
+          "id": "audit-5bb85d0147b30e8d",
+          "state": "COMMITTED",
+          "reads": 0,
+          "mutations": 1,
+          "external": 0
+        }
+      ]
+    },
+    {
+      "seq": 25,
+      "at": "2026-12-12T01:12:15.054367472Z",
+      "kind": "checkpoint",
+      "data": {
+        "root": "c25820fbd6e96fcc64b93d8eb4f89b9423c7b99afbb645ed20917c4d5e5774ad"
+      }
+    },
+    {
+      "seq": 26,
+      "at": "2026-12-12T01:12:15.054382431Z",
+      "kind": "dag",
+      "data": {
+        "sequence": 21,
+        "task_id": "audit",
+        "role": "coder",
+        "from": "running",
+        "to": "succeeded",
+        "at": "2026-12-12T01:12:15.054369236Z",
+        "depends_on": [
+          "decision"
+        ]
+      }
+    }
+  ]
+};
+function dagScene(events, selected) {
+  const tasks = new Map();
+  let transitions = 0;
+  for (const event of events) {
+    if (event?.kind !== 'dag') continue;
+    const d = event.data;
+    if (typeof d?.task_id !== 'string' || !d.task_id || typeof d.to !== 'string') continue;
+    if (d.sequence === 1) {
+      tasks.clear();
+      transitions = 0;
+    }
+    const id = d.task_id;
+    const previous = tasks.get(id);
+    const deps = Array.isArray(d.depends_on)
+      ? [...new Set(d.depends_on.filter(p => typeof p === 'string' && p !== id))]
+      : previous?.deps || [];
+    const trace = previous?.trace || [];
+    trace.push(d.to);
+    const role = typeof d.role === 'string' ? d.role : previous?.role || 'task';
+    const start = d.to === 'running' ? d.at || event.at : previous?.start;
+    const last = d.at || event.at;
+    tasks.set(id, {id, role, deps, status: d.to, trace, start, last, reason:d.reason});
+    transitions++;
+  }
+  const edges = [];
+  const names = new Map([
+    ['plan','Plan'], ['minutes','Minutes'], ['register','Register'],
+    ['synthesis','Synthesis'], ['challenge','Challenge'],
+    ['decision','Decision'], ['audit','Audit']
+  ]);
+  const nodes = [...tasks.values()].map(t => {
+    for (const from of t.deps) {
+      if (tasks.has(from)) edges.push({from, to:t.id, kind:'dependency'});
+    }
+    const details = [
+      ['Task ID', t.id], ['Role', t.role], ['State', t.status],
+      ['Dependencies', t.deps.length ? t.deps.join(', ') : 'None'],
+      ['Transitions', t.trace.join(' → ')]
+    ];
+    if (typeof t.start === 'string') details.push(['Started', t.start]);
+    if (typeof t.last === 'string') details.push(['Last change', t.last]);
+    if (typeof t.reason === 'string' && t.reason) details.push(['Reason', t.reason]);
+    const title = names.get(t.id) || t.id.replace(/[_-]/g,' ').replace(/^./, c => c.toUpperCase());
+    return {id:t.id, title, subtitle:t.role, kind:t.role, status:t.status, details};
+  });
+  const done = nodes.filter(n=>n.status === 'succeeded').length;
+  const note = nodes.length
+    ? done + ' of ' + nodes.length + ' tasks succeeded · ' + transitions + (transitions === 1 ? ' transition' : ' transitions')
+    : 'No task transitions at this point in the trace.';
+  return {nodes, edges, title:'Execution graph', note};
+}
+
+function drawScene(ctx, width, height, scene, selected) {
+  const ink = '#152c33', teal = '#007c72', orange = '#df542d', muted = '#597175';
+  const font = '"Segoe UI",system-ui,sans-serif';
+  const mono = 'Consolas,"Courier New",monospace';
+  const nodes = scene.nodes, edges = scene.edges, hits = [];
+  if (!(width > 0 && height > 0)) return hits;
+  const nodeIndex = new Map(nodes.map((n,i) => [n.id,i]));
+  const focus = nodeIndex.has(selected) ? nodeIndex.get(selected) : 0;
+  const supports = edges.filter(e=>e.kind !== 'contradiction' &&
+    nodeIndex.has(e.from) && nodeIndex.has(e.to) && e.from !== e.to);
+  const size = nodes.length;
+  const incoming = new Array(size).fill(0);
+  const outgoing = Array.from({length:size},()=>[]);
+  const ranks = new Array(size).fill(0);
+  for (const e of supports) {
+    const a = nodeIndex.get(e.from), b = nodeIndex.get(e.to);
+    outgoing[a].push(b);
+    incoming[b]++;
+  }
+  const queue = [];
+  incoming.forEach((count,i)=>{if (!count) queue.push(i)});
+  for (let i = 0; i < queue.length; i++) {
+    const parent = queue[i];
+    for (const next of outgoing[parent]) {
+      ranks[next] = Math.max(ranks[next], ranks[parent] + 1);
+      if (--incoming[next] === 0) queue.push(next);
+    }
+  }
+  const missing = queue.length !== size;
+  if (missing) ranks.fill(0);
+  if (!supports.length && size>1) {
+    const rows = Math.ceil(size/Math.min(3,size));
+    for (let i=0;i<size;i++) ranks[i]=Math.floor(i/rows);
+  }
+  const claims = nodes.some(n => n.kind === 'evidence' || n.kind === 'claim');
+  const groups = [];
+  for (const [i,rank] of ranks.entries()) (groups[rank] ||= []).push(nodes[i]);
+  ctx.save();
+  try {
+    ctx.fillStyle = '#fbfaf7';
+    ctx.fillRect(0,0,width,height);
+    ctx.fillStyle = '#dce2de';
+    for (let y = 12; y < height; y += 20) {
+      for (let x = 12; x < width; x += 20) ctx.fillRect(x,y,1.3,1.3);
+    }
+    ctx.lineCap='round';
+    ctx.lineJoin='round';
+    ctx.textBaseline='middle';
+    ctx.textAlign='left';
+    function text(s,x,y,style,color) {
+      ctx.fillStyle=color;
+      ctx.font=style;
+      ctx.fillText(s,x,y);
+    }
+    function clip(s,limit) {
+      const str = String(s ?? '').replace(/\s+/g,' ');
+      if (ctx.measureText(str).width <= limit) return str;
+      let a=0, b=str.length;
+      while (b-a>1) {
+        const mid = (a+b)>>>1;
+        if (ctx.measureText(str.slice(0,mid)+'…').width > limit) b=mid;
+        else a=mid;
+      }
+      return str.slice(0,a)+'…';
+    }
+    function rect(x,y,w,h,r,fill,stroke,lw=1) {
+      ctx.beginPath();
+      ctx.roundRect(x,y,w,h,r);
+      if (fill) {ctx.fillStyle=fill; ctx.fill()}
+      if (stroke) {ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke()}
+    }
+    function line(path,color,lw=1.6) {
+      ctx.beginPath();
+      path.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+      ctx.lineWidth=lw;
+      ctx.strokeStyle=color;
+      ctx.stroke();
+    }
+    if (!size) {
+      ctx.textAlign='center';
+      text(scene.note || 'No graph data', width/2, height/2, '500 14px '+font, muted);
+      return hits;
+    }
+    const vertical=width<610 && !claims && groups.length>2;
+    const maxCols = width >= 940 ? 5 : width>=610 ? 4 : 2;
+    const wrap = groups.length > maxCols;
+    const cols = vertical?1:wrap ? Math.min(maxCols,Math.ceil(groups.length/2)) : groups.length;
+    const first = wrap ? Math.max(0, Math.min(groups.length-cols*2,
+      Math.floor((ranks[focus] || 0)/cols)*cols)) : 0;
+    const verticalCount=Math.min(groups.length,Math.max(3,Math.floor(height/90)));
+    const start=vertical?Math.max(0,Math.min(groups.length-verticalCount,ranks[focus]-Math.floor(verticalCount/2))):first;
+    const visible = groups.slice(start,start+(vertical?verticalCount:cols*(wrap?2:1)));
+    const rows = Math.ceil(visible.length/cols);
+    const padding = Math.min(44,Math.round(width*.044));
+    const cap = Math.max(1,Math.floor((height-30)/90));
+    const stacks = Array.from({length:rows}, (_,i) => Math.max(...visible.slice(i*cols,(i+1)*cols).map(group=>group.length)));
+    while(stacks.reduce((a,b)=>a+b,0)>cap && Math.max(...stacks)>1)stacks[stacks.indexOf(Math.max(...stacks))]--;
+    const units = stacks.reduce((a,b)=>a+b,0);
+    const spacing = Math.min(134,(height-68-(rows-1)*24)/units);
+    const cardH = Math.max(57,Math.min(claims ? 93 : 82,spacing-19));
+    const gap = width<520?30:claims ? 64 : 44;
+    const cardW = Math.min(claims ? 235 : 175,(width-padding*2-gap*(cols-1))/cols);
+    const stride = cols===1 ? 0 : (width-padding*2-cardW)/(cols-1);
+    const top = (height-units*spacing-(rows-1)*24)/2;
+    const positions = new Map();
+    visible.forEach((group,i)=>{
+      const row = Math.floor(i/cols);
+      const col = row%2 ? cols-1-i%cols : i%cols;
+      const center = top+(row ? stacks[0]*spacing+24 : 0)+stacks[row]*spacing/2;
+      const length = Math.min(group.length,vertical?2:stacks[row]);
+      const chosen = group.findIndex(n=>n.id === selected);
+      const offset = Math.max(0, Math.min(group.length-length, chosen-Math.floor(length/2)));
+      group.slice(offset,offset+length).forEach((n,j)=>{
+        const w=vertical?Math.min(175,(width-2*padding-18)/2):cardW;
+        const h=vertical?Math.min(77,(height-24)/rows-20):cardH;
+        const x = vertical?width/2-w/2+(j-(length-1)/2)*(w+18):cols===1 ? (width-cardW)/2 : padding+col*stride;
+        const y = vertical?12+(row+.5)*(height-24)/rows-h/2:center + (j-(length-1)/2)*spacing - cardH/2;
+        const box = {id:n.id,x,y,w,h};
+        hits.push(box);
+        positions.set(n.id,{...box,row,col,cx:x+w/2,cy:y+h/2});
+      });
+    });
+    const adjacency = new Set();
+    const dedup = new Set();
+    for (const e of edges) {
+      const a=positions.get(e.from), b=positions.get(e.to);
+      if (!a || !b || a===b) continue;
+      const conflict = e.kind==='contradiction';
+      const sig = [nodeIndex.get(e.from),nodeIndex.get(e.to)];
+      if (conflict) sig.sort((x,y)=>x-y);
+      const key = sig.join(',')+':'+e.kind;
+      if (dedup.has(key)) continue;
+      dedup.add(key);
+      const active = e.from===selected || e.to===selected;
+      if (active) adjacency.add(e.from===selected ? e.to : e.from);
+      const color = conflict ? orange : active ? teal : '#90a6a3';
+      ctx.save();
+      if (conflict) ctx.setLineDash([5,4]);
+      ctx.strokeStyle=color;
+      ctx.lineWidth=active || conflict ? 2.1 : 1.55;
+      let x1,y1,x2,y2,angle;
+      ctx.beginPath();
+      if (a.row !== b.row || a.col === b.col) {
+        const sign = Math.sign(b.cy-a.cy) || 1;
+        x1=a.cx; y1=a.cy+sign*a.h/2;
+        x2=b.cx; y2=b.cy-sign*b.h/2;
+        const mid = (y1+y2)/2;
+        ctx.moveTo(x1,y1);
+        if (conflict && a.col===b.col && Math.abs(a.cy-b.cy)>spacing*1.3) {
+          const right = a.cx>width/2;
+          x1=x2=a.cx+(right?1:-1)*a.w/2;
+          y1=a.cy; y2=b.cy;
+          const turn = x1+(right?1:-1)*padding;
+          ctx.moveTo(x1,y1);
+          ctx.bezierCurveTo(turn,y1,turn,y2,x2,y2);
+        } else ctx.bezierCurveTo(x1,mid,x2,mid,x2,y2);
+        angle=sign*Math.PI/2;
+      } else {
+        const sign = Math.sign(b.cx-a.cx);
+        x1=a.cx+sign*a.w/2; y1=a.cy;
+        x2=b.cx-sign*b.w/2; y2=b.cy;
+        const dx = (x2-x1)*.54;
+        ctx.moveTo(x1,y1);
+        ctx.bezierCurveTo(x1+dx,y1,x2-dx,y2,x2,y2);
+        angle=sign<0 ? Math.PI : 0;
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (!conflict) {
+        ctx.translate(x2,y2);
+        ctx.rotate(angle);
+        line([[-8,-4],[-2,0],[-8,4]],color,1.8);
+      } else {
+        for (const [x,y] of [[x1,y1],[x2,y2]]) {
+          ctx.fillStyle=orange;
+          ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+    function icon(kind,x,y,color) {
+      ctx.save();
+      ctx.translate(x,y);
+      const draw = points=>line(points,color,1.65);
+      const ring = (a,b,r)=>{
+        ctx.beginPath();ctx.arc(a,b,r,0,Math.PI*2);
+        ctx.lineWidth=1.6;ctx.strokeStyle=color;ctx.stroke();
+      };
+      switch (kind) {
+        case 'scout': ring(-1,-1,5);draw([[3,3],[7,7]]);break;
+        case 'resolver':
+          draw([[-7,-6],[-4,-6],[1,0],[6,0]]);
+          draw([[-7,6],[-4,6],[1,0]]);
+          draw([[3,-3],[6,0],[3,3]]);break;
+        case 'ifc':
+        case 'verifier':
+          draw([[0,-7],[6,-5],[6,1],[4,5],[0,7],[-4,5],[-6,1],[-6,-5],[0,-7]]);
+          draw([[-3,0],[-1,2],[3,-2]]);break;
+        case 'red-team':
+          ring(0,0,6);
+          draw([[-8,0],[-4,0]]);draw([[4,0],[8,0]]);
+          draw([[0,-8],[0,-4]]);draw([[0,4],[0,8]]);break;
+        case 'coder':draw([[-4,-4],[-8,0],[-4,4]]);draw([[4,-4],[8,0],[4,4]]);draw([[2,-7],[-2,7]]);break;
+        case 'checkpoint':
+        case 'restore':
+          ring(0,0,7);draw([[0,-4],[0,0],[3,2]]);break;
+        case 'outbox':
+          draw([[-7,-5],[-7,6],[7,6],[7,-5]]);
+          draw([[-7,0],[-3,0],[-2,2],[2,2],[3,0],[7,0]]);
+          draw([[0,-1],[0,-7]]);draw([[-3,-4],[0,-7],[3,-4]]);break;
+        case 'claim':draw([[-7,-6],[7,-6],[7,4],[0,4],[-5,7],[-5,4],[-7,4],[-7,-6]]);draw([[-3,-1],[3,-1]]);break;
+        case 'evidence':
+          draw([[-5,-7],[2,-7],[6,-3],[6,7],[-5,7],[-5,-7]]);
+          draw([[2,-7],[2,-3],[6,-3]]);draw([[-2,1],[3,1]]);draw([[-2,4],[2,4]]);break;
+        default:draw([[-7,-3],[0,-7],[7,-3],[0,1],[-7,-3]]);
+          draw([[-7,1],[0,5],[7,1]]);draw([[-7,5],[0,9],[7,5]]);
+      }
+      ctx.restore();
+    }
+    for (const hit of hits) {
+      const {x,y,w,h,id}=hit, n=nodes[nodeIndex.get(id)], active=selected===id;
+      const state=String(n.status||'').toLowerCase();
+      const bad=/^(failed|blocked|contested|conflict|contradiction|invalidated|denied|refuted|mus|untrusted|secret|aborted|in_doubt|rolling_back)$/.test(state);
+      const ok=/^(succeeded|verified|accepted|valid|supported|committed|trusted|allowed|saved|restored)$/.test(state);
+      const busy=state==='running'||state==='ready'||state==='prepared';
+      const fg=bad?orange:ok?teal:busy?'#375fb1':muted;
+      const tone=bad?'#fff0e8':ok?'#e3f4ef':busy?'#e9effc':'#eff3f2';
+      const accent = bad ? orange : teal;
+      ctx.save();
+      ctx.shadowColor='rgba(19,48,49,.09)';ctx.shadowBlur=9;ctx.shadowOffsetY=3;
+      rect(x,y,w,h,10,'#ffffff');
+      ctx.restore();
+      if (active) rect(x-4,y-4,w+8,h+8,14,null,bad?'#f7dbcc':'#c3e8dd',4);
+      rect(x,y,w,h,10,null,active?accent:bad?'#e8aa92':adjacency.has(id)?'#84b9ae':'#c4d2ce',active?2:1.1);
+      const role = String(n.kind||'task').replace(/-/g,' ').toUpperCase();
+      const compact=h<74;
+      const inset=w<140 ? 9 : 13;
+      const cy=y+(compact ? 17 : 21);
+      rect(x+inset,cy-12,24,24,7,tone);
+      icon(n.kind,x+inset+12,cy,fg);
+      const monoStyle='600 11px '+mono;
+      ctx.font=monoStyle;
+      text(clip(role,w-inset*2-49),x+inset+31,cy,monoStyle,muted);
+      if (ok) {
+        line([[x+w-inset-10,cy],[x+w-inset-6,cy+4],[x+w-inset+1,cy-4]],fg,1.9);
+      } else if (bad) {
+        text('!',x+w-inset-8,cy,'bold 16px '+mono,orange);
+      } else {
+        ctx.fillStyle=fg;ctx.beginPath();ctx.arc(x+w-inset-4,cy,3,0,Math.PI*2);ctx.fill();
+      }
+      const style='600 '+(w<140?14:16)+'px '+font;
+      ctx.font=style;
+      text(clip(n.title,w-inset*2),x+inset,cy+(compact?22:25),style,ink);
+      if (!compact) {
+        const detail = n.subtitle && String(n.subtitle).toLowerCase()!==String(n.kind).toLowerCase()
+          ? String(n.subtitle) : state.charAt(0).toUpperCase()+state.slice(1);
+        const detailFont='400 13px '+font;
+        ctx.font=detailFont;
+        text(clip(detail,w-inset*2), x+inset,cy+44,detailFont,fg);
+      }
+    }
+    if (hits.length !== size || missing) {
+      const msg = missing ? 'Cyclic dependency data' : hits.length+' of '+size+' nodes in view';
+      text(msg,14,height-15,'12px '+mono,missing?orange:muted);
+    }
+    return hits;
+  } finally { ctx.restore() }
+}
+
+function claimScene(events, selected) {
+  let data;
+  for (let i=events.length-1; i>=0; i--) {
+    if (events[i]?.kind === 'claims') { data=events[i].data; break; }
+  }
+  const title='Claim graph';
+  const empty=note=>({title,note,nodes:[],edges:[],choices:[]});
+  if (!data?.graph) return empty('No claim graph at this point in the trace.');
+  const graph=data.graph, decision=data.decision || {};
+  const list=x=>Array.isArray(x)?x:[];
+  const ids=x=>list(x).filter(s=>typeof s==='string' && s.length && s.length<=128);
+  const string=x=>typeof x==='string'?x:'';
+  const shorten=(s,n)=>s.length<=n?s:s.slice(0,n)+'…';
+  const display=id=>shorten(id.replace(/[_-]/g,' ').replace(/^./,s=>s.toUpperCase()),50);
+  const entries=new Map(), adjacent=new Map(), edges=[], links=new Set();
+  const dead=new Set([...ids(graph.invalidated), ...ids(decision.invalidated)]);
+  const mus=new Set(ids(decision.mus));
+  const verdict=string(decision.verdict);
+  let invalid=false;
+  for (const [kind,items] of [['claim',graph.claims], ['evidence',graph.evidence]]) {
+    for (const record of list(items)) {
+      const id=record?.id;
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(string(id)) || entries.has(id)) {
+        return empty('Invalid or duplicate graph identifier.');
+      }
+      const label=kind==='claim' && string(record.text) ? shorten(record.text,160) : display(id);
+      entries.set(id,{id,kind,record,title:label});
+      adjacent.set(id,new Set());
+    }
+  }
+  if (!entries.size) return empty('This claim graph contains no records.');
+  const target=entries.get(data.target)?.kind==='claim'?data.target:null;
+  function link(from,to,kind) {
+    if (from===to || !entries.has(from) || !entries.has(to)) {invalid=true;return;}
+    const key=kind+' '+(kind==='contradiction' && from>to?to+' '+from:from+' '+to);
+    if (links.has(key)) return;
+    links.add(key);
+    edges.push({from,to,kind});
+    adjacent.get(from).add(to);
+    adjacent.get(to).add(from);
+  }
+  for (const {id,kind,record:r} of entries.values()) {
+    if (kind!=='claim') continue;
+    for (const other of ids(r.contradicts)) link(id,other,'contradiction');
+    for (const parent of ids(r.requires)) link(parent,id,'dependency');
+    for (const source of ids(r.evidence)) link(source,id,'evidence');
+  }
+  const anchor=entries.has(selected)?selected:target || entries.keys().next().value;
+  // Window by graph distance, keeping the full index for keyboard navigation.
+  const visible=new Set([anchor]);
+  if (entries.size<=6) {
+    for (const id of entries.keys()) visible.add(id);
+  } else {
+    for (const id of visible) {
+      if (visible.size>=6) break;
+      for (const next of adjacent.get(id)) {
+        visible.add(next);
+        if (visible.size>=6) break;
+      }
+    }
+  }
+  const order=[...entries.keys()];
+  if (target) order.unshift(...order.splice(order.indexOf(target),1));
+  const choices=order.map(id=>({id,title:entries.get(id).title}));
+  function describe(refs) {
+    const names=ids(refs);
+    if (!names.length) return 'None';
+    const first=names.slice(0,8).map(id=>entries.get(id)?.title || id);
+    return first.join(' · ')+(names.length>8?' +'+(names.length-8):'');
+  }
+  function evidenceDetail(r,details) {
+    const a=r.byte_start,b=r.byte_end,quote=string(r.quote);
+    if (quote) details.push(['Quoted text',shorten(quote,2048)]);
+    const validRange=Number.isSafeInteger(a) && Number.isSafeInteger(b) && a>=0 && a<b;
+    if (validRange) details.push(['UTF-8 byte range','['+a+', '+b+') · '+(b-a)+' bytes']);
+    if (validRange && string(r.source)) {
+      const bytes=new TextEncoder().encode(r.source);
+      const dec=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
+      try {
+        if (b>bytes.length) throw new RangeError();
+        const span=dec.decode(bytes.subarray(a,b));
+        if (quote) details.push(['Quote check',span===quote?'Matches the recorded bytes':'Mismatch with recorded bytes']);
+        let lo=Math.max(0,a-80),hi=Math.min(bytes.length,b+80);
+        while (lo<a && (bytes[lo]&192)===128) lo++;
+        while (hi>b && (bytes[hi]&192)===128) hi--;
+        const before=dec.decode(bytes.subarray(lo,a)),after=dec.decode(bytes.subarray(b,hi));
+        details.push(['Source window',(lo?'…':'')+before+'⟦'+shorten(span,512)+'⟧'+after+(hi<bytes.length?'…':'')]);
+      } catch {
+        details.push(['Quote check','Range exceeds the source or splits a UTF-8 character']);
+      }
+    } else if (validRange) {
+      details.push(['Source window','Full source omitted from telemetry']);
+    }
+    if (string(r.source_url)) details.push(['Source URL',r.source_url]);
+    if (string(r.fetch_timestamp)) details.push(['Retrieved',r.fetch_timestamp]);
+    if (string(r.sha256)) details.push(['Reported SHA-256',r.sha256]);
+  }
+  const nodes=order.filter(id=>visible.has(id)).map(id=>{
+    const {kind,title,record:r}=entries.get(id);
+    const status=dead.has(id)?'invalidated':mus.has(id)?'contested':
+      id===target && verdict?verdict.toLowerCase():'recorded';
+    const details=[];
+    let subtitle;
+    if (kind==='claim') {
+      subtitle=(id===target?'Target':'Claim')+(mus.has(id)?' · MUS member':' · '+status);
+      if (string(r.text)) details.push(['Statement',r.text]);
+      if (id===target && verdict) details.push(['Decision',verdict]);
+      if (mus.has(id)) details.push(['Minimal conflict (MUS)',describe([...mus])]);
+      if (Array.isArray(r.evidence)) details.push(['Cited evidence',describe(r.evidence)]);
+      if (Array.isArray(r.requires) && r.requires.length) details.push(['Depends on',describe(r.requires)]);
+      if (Array.isArray(r.contradicts) && r.contradicts.length) details.push(['Contradicts',describe(r.contradicts)]);
+      if (id===target && Number.isSafeInteger(decision.rank) && decision.rank>0) {
+        details.push(['Calibration rank',String(decision.rank)]);
+        if (Number.isFinite(decision.threshold)) details.push(['Threshold',String(decision.threshold)]);
+        if (decision.threshold===null) details.push(['Threshold','No finite threshold']);
+      }
+    } else {
+      subtitle=shorten(string(r.quote),120) || 'Source record';
+      evidenceDetail(r,details);
+    }
+    if (dead.has(id)) details.push(['Invalidation','Excluded from the decision']);
+    details.push(['Record ID',id]);
+    return {id,kind,title,subtitle,status,details};
+  });
+  const shown=edges.filter(e=>visible.has(e.from) && visible.has(e.to));
+  const notes=[];
+  if (mus.size) notes.push(mus.size+' claims in the minimal conflict');
+  if (shown.some(e=>e.kind==='contradiction')) notes.push('Dashed lines mark contradictions');
+  if (visible.size<entries.size) notes.push(visible.size+' of '+entries.size+' records in view');
+  if (invalid) notes.push('Unresolved references omitted');
+  if (!notes.length) notes.push('Arrows connect evidence and dependencies to claims.');
+  return {nodes,edges:shown,title,note:notes.join(' · '),choices};
+}
+
+function traceScene(events, view, selected) {
+  const nodes = [], edges = [];
+  const scene = (title, note) => ({nodes, edges, title, note});
+  const text = value => typeof value === 'string' && value.trim().length > 0;
+  const when = e => [['Event', '#' + e.seq], ...(text(e.at) ? [['Recorded', e.at]] : [])];
+  const edge = (from, to, kind) => edges.push({from, to, kind});
+  const titleCase = value => value.toLowerCase().replaceAll('_', ' ').replace(/^./, c => c.toUpperCase());
+  const windowNote = (total, shown, noun) => total > shown
+    ? 'Latest ' + shown + ' of ' + total + ' ' + noun + '. Scrub back for earlier events.'
+    : '';
+
+  if (view === 'ifc') {
+    const traces = events.filter(e => {
+      const d = e?.data, l = d?.label;
+      return e?.kind === 'ifc' && typeof d?.allowed === 'boolean' &&
+        [l?.principal, l?.integrity, l?.confidentiality, d.operation, d.resource].every(text);
+    });
+    const shown = traces.slice(-2);
+    for (const e of shown) {
+      const d = e.data, l = d.label, prefix = 'ifc-' + e.seq + '-';
+      const verdict = d.allowed ? 'allowed' : 'denied';
+      const fields = [
+        ['Principal', l.principal], ['Integrity', l.integrity],
+        ['Confidentiality', l.confidentiality], ['Operation', d.operation],
+        ['Resource', d.resource], ['Policy decision', titleCase(verdict)],
+        ...(text(d.reason) ? [['Reason', d.reason]] : []), ...when(e)
+      ];
+      nodes.push(
+        {id:prefix+'source', kind:'ifc', title:l.principal, subtitle:'Principal', status:l.integrity, details:fields},
+        {id:prefix+'intent', kind:'ifc', title:titleCase(d.operation), subtitle:d.resource, status:l.confidentiality, details:fields},
+        {id:prefix+'decision', kind:'ifc', title:'Policy check', subtitle:text(d.reason) ? d.reason : d.operation,
+          status:verdict, details:fields}
+      );
+      edge(prefix+'source', prefix+'intent', 'flow');
+      edge(prefix+'intent', prefix+'decision', 'flow');
+    }
+    return scene('Information flow', windowNote(traces.length, shown.length, 'checks') ||
+      (shown.length ? 'Principal, labeled operation and recorded policy decision.' : 'No policy checks recorded at this point.'));
+  }
+
+  if (view === 'outbox') {
+    const transactions = new Map();
+    const states = new Set(['PREPARING', 'PREPARED', 'COMMITTING', 'COMMITTED', 'ROLLING_BACK', 'ABORTED', 'IN_DOUBT']);
+    for (const e of events) {
+      if (e?.kind !== 'outbox' || !Array.isArray(e.data)) continue;
+      for (const row of e.data) {
+        if (!text(row?.id) || !states.has(row.state) ||
+            ![row.reads, row.mutations, row.external].every(n => Number.isSafeInteger(n) && n >= 0)) continue;
+        const history = transactions.get(row.id) || [];
+        const last = history.at(-1)?.row;
+        // Snapshots also carry unchanged transactions. Only plot observed changes.
+        if (last && ['state','reads','mutations','external'].every(k => last[k] === row[k])) continue;
+        history.push({row, e});
+        transactions.delete(row.id);
+        transactions.set(row.id, history);
+      }
+    }
+    const groups = [...transactions.values()].slice(-3);
+    const limit = Math.floor(6 / Math.max(1, groups.length));
+    let truncated = false;
+    for (const history of groups) {
+      let from = null;
+      if (history.length > limit) truncated = true;
+      for (const {row, e} of history.slice(-limit)) {
+        const id = 'tx-' + e.seq + '-' + row.id;
+        const parts = [[row.reads,'read'], [row.mutations,'mutation'], [row.external,'external effect']]
+          .filter(([n]) => n > 0).map(([n,k]) => n + ' ' + k + (n === 1 ? '' : 's'));
+        nodes.push({id, kind:'outbox', title:titleCase(row.state), subtitle:row.id,
+          status:row.state.toLowerCase(), details:[
+            ['Transaction', row.id], ['Recorded state', row.state],
+            ['Partition counts', parts.join(' · ') || 'No effects'],
+            ['Pure reads', String(row.reads)], ['Local mutations', String(row.mutations)],
+            ['External effects', String(row.external)], ...when(e)
+          ]});
+        if (from) edge(from, id, 'transition');
+        from = id;
+      }
+    }
+    return scene('Two-phase outbox', windowNote(transactions.size, groups.length, 'transactions') ||
+      (truncated ? 'Latest observed changes. Scrub back to inspect earlier states.' :
+        groups.length ? 'Arrows connect recorded states of the same transaction.' : 'No outbox records at this point.'));
+  }
+
+  const roots = new Map(), history = [];
+  for (const e of events) {
+    if ((e?.kind !== 'checkpoint' && e?.kind !== 'restore') ||
+        !text(e.data?.root) || !/^[0-9a-f]{64}$/.test(e.data.root)) continue;
+    const root = e.data.root;
+    const prior = roots.get(root);
+    history.push({e, root, prior});
+    if (e.kind === 'checkpoint') roots.set(root, e.seq);
+  }
+  const shown = history.slice(-6);
+  let from = null;
+  for (const {e, root, prior} of shown) {
+    const id = 'root-' + e.seq, restore = e.kind === 'restore';
+    const details = [['Workspace root SHA-256', root], ...when(e)];
+    if (prior !== undefined) details.push([restore ? 'Matching checkpoint' : 'Earlier identical root', '#' + prior]);
+    else if (restore) details.push(['Matching checkpoint', 'Outside the available trace']);
+    nodes.push({id, kind:e.kind, title:(restore ? 'Restore ' : 'Save ') + '#' + e.seq,
+      subtitle:root.slice(0, 12), status:restore ? 'restored' : 'saved', details});
+    if (from) edge(from, id, 'chronology');
+    from = id;
+  }
+  const current = shown.find(item => 'root-' + item.e.seq === selected);
+  const focus = current?.prior !== undefined
+    ? 'Event #' + current.e.seq + ' matches the workspace root at checkpoint #' + current.prior + '.'
+    : 'Timeline navigation is read-only. Inspect a root to compare checkpoints.';
+  return scene('Workspace history', windowNote(history.length, shown.length, 'events') ||
+    (shown.length ? focus : 'No checkpoint or restore recorded at this point.'));
+}
+
+const el=id=>document.getElementById(id);
+const canvas=el('map'),ctx=canvas.getContext('2d');
+let records=[],cursor=0,view='dag',selected=null,scene,hits=[],timer=null,socket=null,frame=null;
+const buttons=Array.from(document.querySelectorAll('[data-view]'));
+const message=s=>el('message').textContent=s;
+const full=n=>typeof n==='string'?n.slice(0,8192):String(n??'');
+const text=(id,v)=>el(id).textContent=full(v);
+const nice=v=>typeof v==='string'?v.slice(0,1).toUpperCase()+v.slice(1).toLowerCase().replaceAll('_',' '):'Pending';
+function showBadge(mode,active=false){
+ text('mode',mode);el('mode').classList.toggle('live',active);
+ text('connect',socket?'Disconnect':'Connect live');
+}
+function stop(){clearInterval(timer);timer=null;text('play',cursor===records.length?'Replay':'Play')}
+function seek(n){
+ cursor=Math.min(records.length,Math.max(records.length?1:0,n));
+ if(cursor===records.length)stop();
+ render();
+}
+function inspect(id){selected=id;render()}
+function draw(){
+ canvas.classList.toggle('execution',view==='dag');
+ const {width,height}=canvas.getBoundingClientRect();
+ const scale=Math.min(devicePixelRatio||1,2);
+ canvas.width=Math.floor(scale*width);canvas.height=Math.floor(scale*height);
+ ctx.setTransform(scale,0,0,scale,0,0);
+ hits=drawScene(ctx,width,height,scene,selected);
+}
+function render(){
+ const visible=records.slice(0,cursor),last=visible.at(-1);
+ const start=visible.findLastIndex(e=>e.kind==='dag'&&e.data.sequence===1);
+ const active=visible.slice(Math.max(0,start));
+ const d=dagScene(active,selected);
+ const lookup=k=>active.findLast(e=>e.kind===k)?.data;
+ const c=lookup('claims'),out=lookup('outbox');
+ const verdict=c?.decision?.verdict;
+ text('tasks',d.nodes.filter(n=>n.status==='succeeded').length+' / '+d.nodes.length);
+ text('evidence',c?.graph?.evidence?.length??0);
+ text('decision',nice(verdict));el('decision').className=verdict==='CONTESTED'?'hot':verdict==='VERIFIED'?'good':'';
+ const tx=Array.isArray(out)?out.at(-1)?.state:out?.state;
+ text('effects',nice(tx));el('effects').className=tx==='COMMITTED'?'good':'';
+ buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
+ scene=view==='dag'?d:view==='claims'?claimScene(active,selected):traceScene(view==='checkpoint'?visible:active,view,selected);
+ const chosen=scene.nodes.find(n=>n.id===selected)||scene.nodes[0];
+ if(selected!==chosen?.id)document.querySelector('aside').scrollTop=0;
+ selected=chosen?.id??null;
+ const menu=el('nodes');menu.replaceChildren();
+ for(const item of scene.choices||scene.nodes){menu.add(new Option(full(item.title),item.id))}
+ menu.hidden=!chosen;
+ if(chosen)menu.value=chosen.id;
+ text('title',chosen?.title??'No records yet');text('subtitle',chosen?.subtitle??'Advance the timeline to see more events.');
+ text('nodeStatus',chosen?nice(chosen.status):'');text('sceneTitle',scene.title);text('note',scene.note);
+ const list=el('facts');list.replaceChildren();
+ for(const [label,value] of chosen?.details||[]){
+ const pair=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');
+ dt.textContent=full(label);dd.textContent=full(value);
+ if(/sha|root|timestamp|digest|bytes|id$|url|started|last change/i.test(label))dd.className='code';
+ pair.append(dt,dd);list.append(pair)
+ }
+ el('position').max=Math.max(1,records.length);el('position').value=Math.max(1,cursor);
+ text('count',cursor+' / '+records.length);
+ text('at',last?'#'+last.seq+'  '+last.kind+' · '+new Date(last.at).toISOString().slice(11,23)+' UTC':'Waiting for a run');
+ for(const id of ['play','position'])el(id).disabled=records.length<2;
+ el('back').disabled=cursor<=1;el('next').disabled=el('end').disabled=cursor===records.length;
+ if(!timer)text('play',cursor===records.length?'Replay':'Play');
+ draw();
+}
+function validRecord(e){
+ return e&&Number.isSafeInteger(e.seq)&&e.seq>0&&typeof e.at==='string'&&Number.isFinite(Date.parse(e.at))&&
+ typeof e.kind==='string'&&/^[a-z][a-z0-9_.-]{0,63}$/.test(e.kind)&&e.data&&typeof e.data==='object'
+}
+function validate(data){
+ const rows=Array.isArray(data)?data:data?.events;
+ if(!Array.isArray(rows)||rows.length>4096||rows.some((e,i)=>!validRecord(e)||(i&&e.seq<=rows[i-1].seq)))throw Error('Expected up to 4,096 ordered telemetry events.');
+ for(const kind of ['dag','claims','ifc','outbox','checkpoint']){
+ const s=kind==='dag'?dagScene(rows):kind==='claims'?claimScene(rows):traceScene(rows,kind);
+ if(!s||s.nodes.length>256)throw Error('Graph exceeds the display limit.')
+ }
+ return rows;
+}
+function closeLive(){
+ const old=socket;socket=null;
+ if(old)old.close();
+ cancelAnimationFrame(frame);frame=null;
+ showBadge('Offline replay');
+}
+function loadTape(rows,label,description){
+ stop();closeLive();records=rows;cursor=rows.length;selected=null;view='dag';message('');
+ text('origin',label);text('description',description);render();
+}
+function sample(){
+ loadTape(validate(capture),'Recorded locally · Portable kernel · Synthetic research case','This sample traces a disputed release decision. Playback changes only the view.');
+}
+function connect(){
+ if(socket){closeLive();text('origin','Captured session · Disconnected');return}
+ if(!['http:','https:'].includes(location.protocol)){
+ message('Open this page through swarmd to connect to its local event stream.');return
+ }
+ message('');stop();
+ const ws=new WebSocket((location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/api/ws?after=0');
+ socket=ws;showBadge('Connecting');
+ ws.onopen=()=>{
+ if(socket!==ws)return;
+ records=[];cursor=0;selected=null;showBadge('Live',true);
+ text('origin','Local daemon · '+location.host);
+ text('description','Only public telemetry appears here. Scrubbing never restores the live workspace.');render()
+ };
+ ws.onmessage=event=>{
+ if(socket!==ws)return;
+ try{
+ if(typeof event.data!=='string'||event.data.length>1048576)throw Error();
+ const record=JSON.parse(event.data);
+ if(!validRecord(record)||record.seq<=(records.at(-1)?.seq??0))throw Error();
+ const follow=cursor===records.length;
+ if(records.length&&record.seq!==records.at(-1).seq+1)message('The event stream has a gap. Reconnect to reload the retained events.');
+ records.push(record);
+ if(records.length>512){records.shift();cursor=Math.max(1,cursor-1)}
+ if(follow)cursor=records.length;
+ if(!frame)frame=requestAnimationFrame(()=>{frame=null;render()})
+ }catch{closeLive();message('The server returned an invalid event. Playback stopped.')}
+ };
+ ws.onclose=()=>{if(socket===ws){socket=null;showBadge('Offline replay');message('Connection closed. Your local replay is still available.')}};
+ ws.onerror=()=>{if(socket===ws)message('Could not open the local telemetry stream.')};
+}
+el('connect').onclick=connect;el('sample').onclick=sample;
+el('import').onclick=()=>el('file').click();
+el('file').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{
+ if(file.size>8*1024*1024)throw Error('Choose a replay smaller than 8 MiB.');
+ const rows=validate(JSON.parse(await file.text()));
+ if(!rows.length)throw Error('The replay has no events.');
+ loadTape(rows,file.name+' · Local replay','Imported records stay in this window. No data is uploaded.')
+ }catch(err){message(err instanceof SyntaxError?'Choose a valid JSON replay.':err.message)}
+ finally{e.target.value=''}
+};
+el('position').oninput=e=>{stop();seek(Number(e.target.value))};
+el('back').onclick=()=>{stop();seek(cursor-1)};
+el('next').onclick=()=>{stop();seek(cursor+1)};
+el('end').onclick=()=>{stop();seek(records.length)};
+el('play').onclick=()=>{
+ if(timer){stop();return}
+ if(cursor===records.length)seek(1);
+ timer=setInterval(()=>seek(cursor+1),450);text('play','Pause')
+};
+buttons.forEach(b=>b.onclick=()=>{selected=null;view=b.dataset.view;render()});
+el('nodes').onchange=e=>inspect(e.target.value);
+function target(event){
+ const r=canvas.getBoundingClientRect(),x=event.clientX-r.left,y=event.clientY-r.top;
+ return hits.find(h=>x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h)
+}
+canvas.onpointermove=e=>canvas.style.cursor=target(e)?'pointer':'default';
+canvas.onclick=e=>{const h=target(e);if(h)inspect(h.id)};
+canvas.onkeydown=e=>{
+ if(!['ArrowRight','ArrowDown','ArrowLeft','ArrowUp'].includes(e.key))return;
+ e.preventDefault();
+ const opts=scene.choices||scene.nodes;if(!opts.length)return;
+ const delta=['ArrowRight','ArrowDown'].includes(e.key)?1:-1;
+ inspect(opts[(opts.findIndex(n=>n.id===selected)+delta+opts.length)%opts.length].id)
+};
+new ResizeObserver(()=>{if(scene)draw()}).observe(canvas);
+sample();
+if(location.protocol==='http:'||location.protocol==='https:')connect();
+
+</script>
+</html>

@@ -1,0 +1,1037 @@
+{
+  "started_at": "2026-12-12T01:17:42.344157416Z",
+  "mode": "native",
+  "environment": {
+    "os": "linux",
+    "arch": "amd64",
+    "go": "go1.22.2",
+    "logical_cpu": 32,
+    "gomaxprocs": 32,
+    "abi": 1,
+    "linux_kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "python": "3.12.3"
+  },
+  "method": "Paired wall-clock samples, nearest-rank percentiles, no discarded runs. Three fixed Go edits, AST merge, go test -c with normal build cache, fresh test process. Synthetic seven-task contradictory research DAG on one open workspace. Replay is a separate untimed run.",
+  "coding": {
+    "count": 10,
+    "samples_ns": [
+      276491668,
+      314810610,
+      255903923,
+      236172541,
+      259228276,
+      238791079,
+      274308829,
+      240102795,
+      254766035,
+      257004135
+    ],
+    "min_ns": 236172541,
+    "p50_ns": 255903923,
+    "p95_ns": 314810610,
+    "max_ns": 314810610
+  },
+  "research": {
+    "count": 10,
+    "samples_ns": [
+      12471389,
+      8018813,
+      10664406,
+      10669290,
+      10940989,
+      6767552,
+      10516542,
+      7094082,
+      9759818,
+      10838185
+    ],
+    "min_ns": 6767552,
+    "p50_ns": 10516542,
+    "p95_ns": 12471389,
+    "max_ns": 12471389
+  },
+  "merged_sha256": "5c9975fa36a69debc4530bfd126b1afcffb08c16ad653760f969ee2814f176a8",
+  "last_research_outcome": {
+    "verdict": "CONTESTED",
+    "digest": "5bb85d0147b30e8d333fb4aade1d256fc67403f73b319b25ec66df6f2f5e1557",
+    "snapshot": "3d9e6e7b1c54bef64e3456c0db77b5b145bc8bc7b13907bb4a9d7377f67d20ba"
+  },
+  "source_sha256": {
+    "contracts/swarmos_abi.h": "a383d98a4b4345a205fa641dc74856049889466b1a51e20757dd323a7479db22",
+    "contracts/v1.sha256": "6f8937427180deb1e7f459bf48a317ade3c088a50a12cc69dafe2f49567f56bc",
+    "controlplane/cmd/bench/main.go": "3601be4749ed71730e730bb3ef7e27c3028c1be0b8e3f311af9ea804476d36f3",
+    "controlplane/cmd/bench/mode_native.go": "01dc3ebad000075d09cdd236f0c8f424141caa45b5a4afcb9ac76418d8828d58",
+    "controlplane/cmd/bench/mode_portable.go": "17d3b61ff2439b816ff605945eb20eaadeef8507be2ef8181aec93fc30ad1b6c",
+    "controlplane/cmd/swarmd/main.go": "91f045145edf5e35a988f90c0f43e3de51a6d7b001cec5b19c3258ef4b6204dc",
+    "controlplane/go.mod": "1242d4189a82d726eeb2ecfc1f175c10e18ec06698d601e962b8b48928ddc86a",
+    "controlplane/internal/api/server.go": "f10aa7da3b886fbc113cd80ab5dcf5f7e8215f23ffb1f314c2d01775e0eb552f",
+    "controlplane/internal/api/websocket.go": "636db341671bb28c2bdb47c8afa53b40e3187b3e7273286a408f1c9ddaaba9bf",
+    "controlplane/internal/codeexec/claim_compiler.go": "6f75065866d5c327be6b1e4cee5672d631257188e2b28717bb0437a7e0c03ede",
+    "controlplane/internal/codeexec/merge_coord.go": "35e5d82b26782f9e5631dd403c81d2210a41361873542887e92900ed96cce86e",
+    "controlplane/internal/dag/leases.go": "0c6dcb5c5918861f45b18c05a8d459c09fffe4bf3c4f0b21fb4db3aa8167dcf6",
+    "controlplane/internal/dag/orchestrator.go": "8e0d924f3b0b8f2a0896ae2849aa027549cf8f8345298b294168854af8238efd",
+    "controlplane/internal/dag/outbox_2pc.go": "7749c4c6dc3f6b197afe0d642ed50c8c9afe9db467788a1ea28f93ef4a86e7cd",
+    "controlplane/internal/kernelbridge/abi.go": "02acc492e68353bd2e05765b0881d71b54229c58a6beeba1faaf07d922246c3b",
+    "controlplane/internal/kernelbridge/abi_mirror.go": "af583c1243d8e6a8bbd8a999a2b97b6e11d68e3f882c06f6bd3ae337eb19b27a",
+    "controlplane/internal/kernelbridge/bridge.go": "4748e279992fb98578cb9b8e4e0c0a327392d47c2a96457a24d72f40709f89b0",
+    "controlplane/internal/kernelbridge/cgo_bridge.go": "fd8753caf2793fad25053a0a6926e9e11478a6141a9c95ccbbc78c1ae8c1f898",
+    "controlplane/internal/kernelbridge/graph_mirror.go": "8145e5457630e2e8b67b7b7467808f1e3e7868849f4a30a647208775925a4830",
+    "controlplane/internal/kernelbridge/nocgo_bridge.go": "800e5e6972dd50d2931ccfadedb00183bc172b3fa961f20c393c42ac6885b7f8",
+    "controlplane/internal/kernelbridge/snapshots_portable.go": "797aa8d39e2a3e0975ff0c12f4727e271da1944a0742699af6595d098588c8f1",
+    "controlplane/internal/mcp/protocol.go": "4bf2cde644d9416b72ccbd0ad581e9c0d68482779f494589c27086f2fe295f1e",
+    "controlplane/internal/mcp/transports.go": "0503ba52f749cebf5e72075975544c093db6ec5ec6b312323bfecb55b1ed0305",
+    "controlplane/internal/router/http.go": "6f37a31dd48cc3f5417d0ec2174e6a6eed3271e6612f3020fa6eb905be3b5258",
+    "controlplane/internal/router/router.go": "c094c03388947acaed3eebc2e4ce16bb2d9b9860e69f4b9f1edd343d3384dca0",
+    "controlplane/internal/verifier/blind_pool.go": "3176d474c675636c95418221cbe66fada3db4156b1a592340f18c92ccc5b6b5b",
+    "controlplane/internal/verifier/claim_engine.go": "938ba9edc50c60053a6bfb0429aa4e3501f5c4024c9375cb0965fcf8381f85fd",
+    "controlplane/internal/verifier/redteam.go": "ac3f5928431bc989838fdfb31baa277fe4a0563413a72c9ed536215edd79e2d2",
+    "controlplane/internal/verifier/reputation.go": "cf8ae8e920325916890bee9584ee869a6f8e6553451400d21621ed6774e9161b",
+    "controlplane/internal/verifier/research.go": "d37d094d983d57f252e5c8ae256f6de76f51ca93342fd6e7cdbaadf6e3cc6a00",
+    "controlplane/internal/workflow/scenario.go": "04fd90fef972d516bd5bfa1919f801d58d277be72f069081c8bdff318044a5a8",
+    "engine/build/libswarmos_kernel.a": "356c5e227aebf6a9539252db2c06b79dae78633d2f0f6c51785f7d968207a1e2",
+    "eval/research_ablation/conformal_calibrate.py": "175ebf3b327ac2682fce79f6f4aab3daa540e01898567b065d1197ac6118de22",
+    "eval/research_ablation/hidden_profile_eval.py": "4d8d9d828f1c5a9ce3ff0f4f55fea8ad2e2ef04612a095e355920aeca88cef6b"
+  },
+  "hidden_profile": {
+    "alpha": 0.1,
+    "arms": {
+      "blind": {
+        "accuracy": 0.89,
+        "blind": true,
+        "conformal": {
+          "abstained": 1017,
+          "accepted": 983,
+          "coverage": 0.4915,
+          "errors": 19,
+          "false_accept_rate": 0.08636363636363636,
+          "rank": 121,
+          "selective_risk": 0.019328585961342827,
+          "threshold": 0.948095823095823,
+          "unsupported_calibration_count": 133
+        },
+        "correct": 1780,
+        "hidden_accuracy": 0.903420523138833,
+        "hidden_cases": 497,
+        "hidden_correct": 449,
+        "mean_audit_reads": 1.0,
+        "paired_vs_naive": {
+          "accuracy_difference": 0.112,
+          "corrected": 298,
+          "regressed": 74,
+          "unchanged": 1628
+        },
+        "rcps": {
+          "abstained": 445,
+          "accepted": 1555,
+          "coverage": 0.7775,
+          "errors": 81,
+          "false_accept_rate": 0.36818181818181817,
+          "selective_risk": 0.05209003215434083,
+          "threshold": 0.8,
+          "upper_risk_on_validation": 0.09048872277157008,
+          "validation_coverage": 0.782
+        },
+        "red_team": false,
+        "risk_coverage": [
+          {
+            "abstained": 0,
+            "accepted": 2000,
+            "coverage": 1.0,
+            "errors": 220,
+            "false_accept_rate": 1.0,
+            "selective_risk": 0.11,
+            "threshold": 0.5
+          },
+          {
+            "abstained": 21,
+            "accepted": 1979,
+            "coverage": 0.9895,
+            "errors": 212,
+            "false_accept_rate": 0.9636363636363636,
+            "selective_risk": 0.10712481051035877,
+            "threshold": 0.525
+          },
+          {
+            "abstained": 56,
+            "accepted": 1944,
+            "coverage": 0.972,
+            "errors": 198,
+            "false_accept_rate": 0.9,
+            "selective_risk": 0.10185185185185185,
+            "threshold": 0.55
+          },
+          {
+            "abstained": 68,
+            "accepted": 1932,
+            "coverage": 0.966,
+            "errors": 191,
+            "false_accept_rate": 0.8681818181818182,
+            "selective_risk": 0.09886128364389234,
+            "threshold": 0.575
+          },
+          {
+            "abstained": 139,
+            "accepted": 1861,
+            "coverage": 0.9305,
+            "errors": 168,
+            "false_accept_rate": 0.7636363636363637,
+            "selective_risk": 0.09027404621171413,
+            "threshold": 0.6
+          },
+          {
+            "abstained": 159,
+            "accepted": 1841,
+            "coverage": 0.9205,
+            "errors": 161,
+            "false_accept_rate": 0.7318181818181818,
+            "selective_risk": 0.08745247148288973,
+            "threshold": 0.625
+          },
+          {
+            "abstained": 193,
+            "accepted": 1807,
+            "coverage": 0.9035,
+            "errors": 149,
+            "false_accept_rate": 0.6772727272727272,
+            "selective_risk": 0.08245711123408965,
+            "threshold": 0.65
+          },
+          {
+            "abstained": 225,
+            "accepted": 1775,
+            "coverage": 0.8875,
+            "errors": 137,
+            "false_accept_rate": 0.6227272727272727,
+            "selective_risk": 0.0771830985915493,
+            "threshold": 0.675
+          },
+          {
+            "abstained": 258,
+            "accepted": 1742,
+            "coverage": 0.871,
+            "errors": 123,
+            "false_accept_rate": 0.5590909090909091,
+            "selective_risk": 0.07060849598163031,
+            "threshold": 0.7
+          },
+          {
+            "abstained": 306,
+            "accepted": 1694,
+            "coverage": 0.847,
+            "errors": 113,
+            "false_accept_rate": 0.5136363636363637,
+            "selective_risk": 0.0667060212514758,
+            "threshold": 0.725
+          },
+          {
+            "abstained": 350,
+            "accepted": 1650,
+            "coverage": 0.825,
+            "errors": 102,
+            "false_accept_rate": 0.4636363636363636,
+            "selective_risk": 0.06181818181818182,
+            "threshold": 0.75
+          },
+          {
+            "abstained": 386,
+            "accepted": 1614,
+            "coverage": 0.807,
+            "errors": 93,
+            "false_accept_rate": 0.42272727272727273,
+            "selective_risk": 0.05762081784386617,
+            "threshold": 0.775
+          },
+          {
+            "abstained": 445,
+            "accepted": 1555,
+            "coverage": 0.7775,
+            "errors": 81,
+            "false_accept_rate": 0.36818181818181817,
+            "selective_risk": 0.05209003215434083,
+            "threshold": 0.8
+          },
+          {
+            "abstained": 492,
+            "accepted": 1508,
+            "coverage": 0.754,
+            "errors": 74,
+            "false_accept_rate": 0.33636363636363636,
+            "selective_risk": 0.04907161803713528,
+            "threshold": 0.825
+          },
+          {
+            "abstained": 575,
+            "accepted": 1425,
+            "coverage": 0.7125,
+            "errors": 62,
+            "false_accept_rate": 0.2818181818181818,
+            "selective_risk": 0.04350877192982456,
+            "threshold": 0.85
+          },
+          {
+            "abstained": 653,
+            "accepted": 1347,
+            "coverage": 0.6735,
+            "errors": 47,
+            "false_accept_rate": 0.21363636363636362,
+            "selective_risk": 0.034892353377876766,
+            "threshold": 0.875
+          },
+          {
+            "abstained": 755,
+            "accepted": 1245,
+            "coverage": 0.6225,
+            "errors": 37,
+            "false_accept_rate": 0.16818181818181818,
+            "selective_risk": 0.02971887550200803,
+            "threshold": 0.9
+          },
+          {
+            "abstained": 859,
+            "accepted": 1141,
+            "coverage": 0.5705,
+            "errors": 27,
+            "false_accept_rate": 0.12272727272727273,
+            "selective_risk": 0.02366345311130587,
+            "threshold": 0.925
+          },
+          {
+            "abstained": 1028,
+            "accepted": 972,
+            "coverage": 0.486,
+            "errors": 18,
+            "false_accept_rate": 0.08181818181818182,
+            "selective_risk": 0.018518518518518517,
+            "threshold": 0.95
+          },
+          {
+            "abstained": 1264,
+            "accepted": 736,
+            "coverage": 0.368,
+            "errors": 10,
+            "false_accept_rate": 0.045454545454545456,
+            "selective_risk": 0.01358695652173913,
+            "threshold": 0.975
+          },
+          {
+            "abstained": 2000,
+            "accepted": 0,
+            "coverage": 0.0,
+            "errors": 0,
+            "false_accept_rate": 0.0,
+            "selective_risk": null,
+            "threshold": 1.0
+          }
+        ]
+      },
+      "combined": {
+        "accuracy": 0.9115,
+        "blind": true,
+        "conformal": {
+          "abstained": 1137,
+          "accepted": 863,
+          "coverage": 0.4315,
+          "errors": 11,
+          "false_accept_rate": 0.062146892655367235,
+          "rank": 97,
+          "selective_risk": 0.012746234067207415,
+          "threshold": 0.97196261682243,
+          "unsupported_calibration_count": 106
+        },
+        "correct": 1823,
+        "hidden_accuracy": 0.9094567404426559,
+        "hidden_cases": 497,
+        "hidden_correct": 452,
+        "mean_audit_reads": 1.685,
+        "paired_vs_naive": {
+          "accuracy_difference": 0.1335,
+          "corrected": 327,
+          "regressed": 60,
+          "unchanged": 1613
+        },
+        "rcps": {
+          "abstained": 281,
+          "accepted": 1719,
+          "coverage": 0.8595,
+          "errors": 90,
+          "false_accept_rate": 0.5084745762711864,
+          "selective_risk": 0.05235602094240838,
+          "threshold": 0.775,
+          "upper_risk_on_validation": 0.09359117460449301,
+          "validation_coverage": 0.864
+        },
+        "red_team": true,
+        "risk_coverage": [
+          {
+            "abstained": 0,
+            "accepted": 2000,
+            "coverage": 1.0,
+            "errors": 177,
+            "false_accept_rate": 1.0,
+            "selective_risk": 0.0885,
+            "threshold": 0.5
+          },
+          {
+            "abstained": 14,
+            "accepted": 1986,
+            "coverage": 0.993,
+            "errors": 172,
+            "false_accept_rate": 0.9717514124293786,
+            "selective_risk": 0.0866062437059416,
+            "threshold": 0.525
+          },
+          {
+            "abstained": 31,
+            "accepted": 1969,
+            "coverage": 0.9845,
+            "errors": 164,
+            "false_accept_rate": 0.9265536723163842,
+            "selective_risk": 0.08329101066531235,
+            "threshold": 0.55
+          },
+          {
+            "abstained": 45,
+            "accepted": 1955,
+            "coverage": 0.9775,
+            "errors": 157,
+            "false_accept_rate": 0.8870056497175142,
+            "selective_risk": 0.08030690537084399,
+            "threshold": 0.575
+          },
+          {
+            "abstained": 72,
+            "accepted": 1928,
+            "coverage": 0.964,
+            "errors": 144,
+            "false_accept_rate": 0.8135593220338984,
+            "selective_risk": 0.07468879668049792,
+            "threshold": 0.6
+          },
+          {
+            "abstained": 86,
+            "accepted": 1914,
+            "coverage": 0.957,
+            "errors": 139,
+            "false_accept_rate": 0.7853107344632768,
+            "selective_risk": 0.07262277951933124,
+            "threshold": 0.625
+          },
+          {
+            "abstained": 113,
+            "accepted": 1887,
+            "coverage": 0.9435,
+            "errors": 134,
+            "false_accept_rate": 0.7570621468926554,
+            "selective_risk": 0.07101218865924748,
+            "threshold": 0.65
+          },
+          {
+            "abstained": 137,
+            "accepted": 1863,
+            "coverage": 0.9315,
+            "errors": 125,
+            "false_accept_rate": 0.7062146892655368,
+            "selective_risk": 0.06709608158883522,
+            "threshold": 0.675
+          },
+          {
+            "abstained": 162,
+            "accepted": 1838,
+            "coverage": 0.919,
+            "errors": 117,
+            "false_accept_rate": 0.6610169491525424,
+            "selective_risk": 0.06365614798694233,
+            "threshold": 0.7
+          },
+          {
+            "abstained": 201,
+            "accepted": 1799,
+            "coverage": 0.8995,
+            "errors": 107,
+            "false_accept_rate": 0.6045197740112994,
+            "selective_risk": 0.05947748749305169,
+            "threshold": 0.725
+          },
+          {
+            "abstained": 245,
+            "accepted": 1755,
+            "coverage": 0.8775,
+            "errors": 100,
+            "false_accept_rate": 0.5649717514124294,
+            "selective_risk": 0.05698005698005698,
+            "threshold": 0.75
+          },
+          {
+            "abstained": 281,
+            "accepted": 1719,
+            "coverage": 0.8595,
+            "errors": 90,
+            "false_accept_rate": 0.5084745762711864,
+            "selective_risk": 0.05235602094240838,
+            "threshold": 0.775
+          },
+          {
+            "abstained": 330,
+            "accepted": 1670,
+            "coverage": 0.835,
+            "errors": 80,
+            "false_accept_rate": 0.4519774011299435,
+            "selective_risk": 0.04790419161676647,
+            "threshold": 0.8
+          },
+          {
+            "abstained": 376,
+            "accepted": 1624,
+            "coverage": 0.812,
+            "errors": 73,
+            "false_accept_rate": 0.4124293785310734,
+            "selective_risk": 0.04495073891625616,
+            "threshold": 0.825
+          },
+          {
+            "abstained": 460,
+            "accepted": 1540,
+            "coverage": 0.77,
+            "errors": 60,
+            "false_accept_rate": 0.3389830508474576,
+            "selective_risk": 0.03896103896103896,
+            "threshold": 0.85
+          },
+          {
+            "abstained": 532,
+            "accepted": 1468,
+            "coverage": 0.734,
+            "errors": 50,
+            "false_accept_rate": 0.2824858757062147,
+            "selective_risk": 0.0340599455040872,
+            "threshold": 0.875
+          },
+          {
+            "abstained": 643,
+            "accepted": 1357,
+            "coverage": 0.6785,
+            "errors": 40,
+            "false_accept_rate": 0.22598870056497175,
+            "selective_risk": 0.029476787030213707,
+            "threshold": 0.9
+          },
+          {
+            "abstained": 737,
+            "accepted": 1263,
+            "coverage": 0.6315,
+            "errors": 29,
+            "false_accept_rate": 0.1638418079096045,
+            "selective_risk": 0.022961203483768806,
+            "threshold": 0.925
+          },
+          {
+            "abstained": 928,
+            "accepted": 1072,
+            "coverage": 0.536,
+            "errors": 15,
+            "false_accept_rate": 0.0847457627118644,
+            "selective_risk": 0.013992537313432836,
+            "threshold": 0.95
+          },
+          {
+            "abstained": 1183,
+            "accepted": 817,
+            "coverage": 0.4085,
+            "errors": 10,
+            "false_accept_rate": 0.05649717514124294,
+            "selective_risk": 0.012239902080783354,
+            "threshold": 0.975
+          },
+          {
+            "abstained": 2000,
+            "accepted": 0,
+            "coverage": 0.0,
+            "errors": 0,
+            "false_accept_rate": 0.0,
+            "selective_risk": null,
+            "threshold": 1.0
+          }
+        ]
+      },
+      "naive": {
+        "accuracy": 0.778,
+        "blind": false,
+        "conformal": {
+          "abstained": 1055,
+          "accepted": 945,
+          "coverage": 0.4725,
+          "errors": 37,
+          "false_accept_rate": 0.08333333333333333,
+          "rank": 199,
+          "selective_risk": 0.039153439153439155,
+          "threshold": 0.9976052001368457,
+          "unsupported_calibration_count": 220
+        },
+        "correct": 1556,
+        "hidden_accuracy": 0.3199195171026157,
+        "hidden_cases": 497,
+        "hidden_correct": 159,
+        "mean_audit_reads": 1.0,
+        "paired_vs_naive": {
+          "accuracy_difference": 0.0,
+          "corrected": 0,
+          "regressed": 0,
+          "unchanged": 2000
+        },
+        "rcps": {
+          "abstained": 2000,
+          "accepted": 0,
+          "coverage": 0.0,
+          "errors": 0,
+          "false_accept_rate": 0.0,
+          "selective_risk": null,
+          "threshold": null,
+          "upper_risk_on_validation": null,
+          "validation_coverage": 0.0
+        },
+        "red_team": false,
+        "risk_coverage": [
+          {
+            "abstained": 0,
+            "accepted": 2000,
+            "coverage": 1.0,
+            "errors": 444,
+            "false_accept_rate": 1.0,
+            "selective_risk": 0.222,
+            "threshold": 0.5
+          },
+          {
+            "abstained": 18,
+            "accepted": 1982,
+            "coverage": 0.991,
+            "errors": 433,
+            "false_accept_rate": 0.9752252252252253,
+            "selective_risk": 0.21846619576185672,
+            "threshold": 0.525
+          },
+          {
+            "abstained": 35,
+            "accepted": 1965,
+            "coverage": 0.9825,
+            "errors": 427,
+            "false_accept_rate": 0.9617117117117117,
+            "selective_risk": 0.2173027989821883,
+            "threshold": 0.55
+          },
+          {
+            "abstained": 48,
+            "accepted": 1952,
+            "coverage": 0.976,
+            "errors": 417,
+            "false_accept_rate": 0.9391891891891891,
+            "selective_risk": 0.21362704918032788,
+            "threshold": 0.575
+          },
+          {
+            "abstained": 65,
+            "accepted": 1935,
+            "coverage": 0.9675,
+            "errors": 407,
+            "false_accept_rate": 0.9166666666666666,
+            "selective_risk": 0.2103359173126615,
+            "threshold": 0.6
+          },
+          {
+            "abstained": 90,
+            "accepted": 1910,
+            "coverage": 0.955,
+            "errors": 395,
+            "false_accept_rate": 0.8896396396396397,
+            "selective_risk": 0.20680628272251309,
+            "threshold": 0.625
+          },
+          {
+            "abstained": 109,
+            "accepted": 1891,
+            "coverage": 0.9455,
+            "errors": 380,
+            "false_accept_rate": 0.8558558558558559,
+            "selective_risk": 0.20095187731359068,
+            "threshold": 0.65
+          },
+          {
+            "abstained": 128,
+            "accepted": 1872,
+            "coverage": 0.936,
+            "errors": 373,
+            "false_accept_rate": 0.8400900900900901,
+            "selective_risk": 0.19925213675213677,
+            "threshold": 0.675
+          },
+          {
+            "abstained": 153,
+            "accepted": 1847,
+            "coverage": 0.9235,
+            "errors": 358,
+            "false_accept_rate": 0.8063063063063063,
+            "selective_risk": 0.1938278289117488,
+            "threshold": 0.7
+          },
+          {
+            "abstained": 171,
+            "accepted": 1829,
+            "coverage": 0.9145,
+            "errors": 353,
+            "false_accept_rate": 0.795045045045045,
+            "selective_risk": 0.19300164024056862,
+            "threshold": 0.725
+          },
+          {
+            "abstained": 195,
+            "accepted": 1805,
+            "coverage": 0.9025,
+            "errors": 339,
+            "false_accept_rate": 0.7635135135135135,
+            "selective_risk": 0.18781163434903048,
+            "threshold": 0.75
+          },
+          {
+            "abstained": 222,
+            "accepted": 1778,
+            "coverage": 0.889,
+            "errors": 325,
+            "false_accept_rate": 0.7319819819819819,
+            "selective_risk": 0.1827896512935883,
+            "threshold": 0.775
+          },
+          {
+            "abstained": 243,
+            "accepted": 1757,
+            "coverage": 0.8785,
+            "errors": 313,
+            "false_accept_rate": 0.704954954954955,
+            "selective_risk": 0.17814456459874786,
+            "threshold": 0.8
+          },
+          {
+            "abstained": 269,
+            "accepted": 1731,
+            "coverage": 0.8655,
+            "errors": 299,
+            "false_accept_rate": 0.6734234234234234,
+            "selective_risk": 0.1727325245522819,
+            "threshold": 0.825
+          },
+          {
+            "abstained": 302,
+            "accepted": 1698,
+            "coverage": 0.849,
+            "errors": 275,
+            "false_accept_rate": 0.6193693693693694,
+            "selective_risk": 0.16195524146054183,
+            "threshold": 0.85
+          },
+          {
+            "abstained": 337,
+            "accepted": 1663,
+            "coverage": 0.8315,
+            "errors": 258,
+            "false_accept_rate": 0.581081081081081,
+            "selective_risk": 0.15514131088394467,
+            "threshold": 0.875
+          },
+          {
+            "abstained": 384,
+            "accepted": 1616,
+            "coverage": 0.808,
+            "errors": 235,
+            "false_accept_rate": 0.5292792792792793,
+            "selective_risk": 0.1454207920792079,
+            "threshold": 0.9
+          },
+          {
+            "abstained": 433,
+            "accepted": 1567,
+            "coverage": 0.7835,
+            "errors": 206,
+            "false_accept_rate": 0.46396396396396394,
+            "selective_risk": 0.13146139119336311,
+            "threshold": 0.925
+          },
+          {
+            "abstained": 497,
+            "accepted": 1503,
+            "coverage": 0.7515,
+            "errors": 174,
+            "false_accept_rate": 0.3918918918918919,
+            "selective_risk": 0.1157684630738523,
+            "threshold": 0.95
+          },
+          {
+            "abstained": 618,
+            "accepted": 1382,
+            "coverage": 0.691,
+            "errors": 129,
+            "false_accept_rate": 0.2905405405405405,
+            "selective_risk": 0.09334298118668596,
+            "threshold": 0.975
+          },
+          {
+            "abstained": 2000,
+            "accepted": 0,
+            "coverage": 0.0,
+            "errors": 0,
+            "false_accept_rate": 0.0,
+            "selective_risk": null,
+            "threshold": 1.0
+          }
+        ]
+      },
+      "red_team": {
+        "accuracy": 0.8125,
+        "blind": false,
+        "conformal": {
+          "abstained": 1101,
+          "accepted": 899,
+          "coverage": 0.4495,
+          "errors": 31,
+          "false_accept_rate": 0.08266666666666667,
+          "rank": 178,
+          "selective_risk": 0.034482758620689655,
+          "threshold": 0.9985655842061484,
+          "unsupported_calibration_count": 196
+        },
+        "correct": 1625,
+        "hidden_accuracy": 0.44668008048289737,
+        "hidden_cases": 497,
+        "hidden_correct": 222,
+        "mean_audit_reads": 1.782,
+        "paired_vs_naive": {
+          "accuracy_difference": 0.0345,
+          "corrected": 82,
+          "regressed": 13,
+          "unchanged": 1905
+        },
+        "rcps": {
+          "abstained": 2000,
+          "accepted": 0,
+          "coverage": 0.0,
+          "errors": 0,
+          "false_accept_rate": 0.0,
+          "selective_risk": null,
+          "threshold": null,
+          "upper_risk_on_validation": null,
+          "validation_coverage": 0.0
+        },
+        "red_team": true,
+        "risk_coverage": [
+          {
+            "abstained": 0,
+            "accepted": 2000,
+            "coverage": 1.0,
+            "errors": 375,
+            "false_accept_rate": 1.0,
+            "selective_risk": 0.1875,
+            "threshold": 0.5
+          },
+          {
+            "abstained": 10,
+            "accepted": 1990,
+            "coverage": 0.995,
+            "errors": 370,
+            "false_accept_rate": 0.9866666666666667,
+            "selective_risk": 0.18592964824120603,
+            "threshold": 0.525
+          },
+          {
+            "abstained": 21,
+            "accepted": 1979,
+            "coverage": 0.9895,
+            "errors": 365,
+            "false_accept_rate": 0.9733333333333334,
+            "selective_risk": 0.1844365841334007,
+            "threshold": 0.55
+          },
+          {
+            "abstained": 41,
+            "accepted": 1959,
+            "coverage": 0.9795,
+            "errors": 353,
+            "false_accept_rate": 0.9413333333333334,
+            "selective_risk": 0.18019397651863195,
+            "threshold": 0.575
+          },
+          {
+            "abstained": 55,
+            "accepted": 1945,
+            "coverage": 0.9725,
+            "errors": 344,
+            "false_accept_rate": 0.9173333333333333,
+            "selective_risk": 0.1768637532133676,
+            "threshold": 0.6
+          },
+          {
+            "abstained": 73,
+            "accepted": 1927,
+            "coverage": 0.9635,
+            "errors": 336,
+            "false_accept_rate": 0.896,
+            "selective_risk": 0.1743642968344577,
+            "threshold": 0.625
+          },
+          {
+            "abstained": 94,
+            "accepted": 1906,
+            "coverage": 0.953,
+            "errors": 324,
+            "false_accept_rate": 0.864,
+            "selective_risk": 0.16998950682056663,
+            "threshold": 0.65
+          },
+          {
+            "abstained": 115,
+            "accepted": 1885,
+            "coverage": 0.9425,
+            "errors": 316,
+            "false_accept_rate": 0.8426666666666667,
+            "selective_risk": 0.16763925729442972,
+            "threshold": 0.675
+          },
+          {
+            "abstained": 128,
+            "accepted": 1872,
+            "coverage": 0.936,
+            "errors": 312,
+            "false_accept_rate": 0.832,
+            "selective_risk": 0.16666666666666666,
+            "threshold": 0.7
+          },
+          {
+            "abstained": 145,
+            "accepted": 1855,
+            "coverage": 0.9275,
+            "errors": 308,
+            "false_accept_rate": 0.8213333333333334,
+            "selective_risk": 0.1660377358490566,
+            "threshold": 0.725
+          },
+          {
+            "abstained": 172,
+            "accepted": 1828,
+            "coverage": 0.914,
+            "errors": 296,
+            "false_accept_rate": 0.7893333333333333,
+            "selective_risk": 0.16192560175054704,
+            "threshold": 0.75
+          },
+          {
+            "abstained": 204,
+            "accepted": 1796,
+            "coverage": 0.898,
+            "errors": 286,
+            "false_accept_rate": 0.7626666666666667,
+            "selective_risk": 0.15924276169265034,
+            "threshold": 0.775
+          },
+          {
+            "abstained": 225,
+            "accepted": 1775,
+            "coverage": 0.8875,
+            "errors": 276,
+            "false_accept_rate": 0.736,
+            "selective_risk": 0.15549295774647887,
+            "threshold": 0.8
+          },
+          {
+            "abstained": 260,
+            "accepted": 1740,
+            "coverage": 0.87,
+            "errors": 259,
+            "false_accept_rate": 0.6906666666666667,
+            "selective_risk": 0.14885057471264368,
+            "threshold": 0.825
+          },
+          {
+            "abstained": 287,
+            "accepted": 1713,
+            "coverage": 0.8565,
+            "errors": 245,
+            "false_accept_rate": 0.6533333333333333,
+            "selective_risk": 0.14302393461762988,
+            "threshold": 0.85
+          },
+          {
+            "abstained": 332,
+            "accepted": 1668,
+            "coverage": 0.834,
+            "errors": 226,
+            "false_accept_rate": 0.6026666666666667,
+            "selective_risk": 0.1354916067146283,
+            "threshold": 0.875
+          },
+          {
+            "abstained": 372,
+            "accepted": 1628,
+            "coverage": 0.814,
+            "errors": 207,
+            "false_accept_rate": 0.552,
+            "selective_risk": 0.12714987714987716,
+            "threshold": 0.9
+          },
+          {
+            "abstained": 428,
+            "accepted": 1572,
+            "coverage": 0.786,
+            "errors": 182,
+            "false_accept_rate": 0.48533333333333334,
+            "selective_risk": 0.11577608142493638,
+            "threshold": 0.925
+          },
+          {
+            "abstained": 494,
+            "accepted": 1506,
+            "coverage": 0.753,
+            "errors": 148,
+            "false_accept_rate": 0.39466666666666667,
+            "selective_risk": 0.09827357237715803,
+            "threshold": 0.95
+          },
+          {
+            "abstained": 602,
+            "accepted": 1398,
+            "coverage": 0.699,
+            "errors": 114,
+            "false_accept_rate": 0.304,
+            "selective_risk": 0.0815450643776824,
+            "threshold": 0.975
+          },
+          {
+            "abstained": 2000,
+            "accepted": 0,
+            "coverage": 0.0,
+            "errors": 0,
+            "false_accept_rate": 0.0,
+            "selective_risk": null,
+            "threshold": 1.0
+          }
+        ]
+      }
+    },
+    "calibration_cases_per_split": 1000,
+    "cases": 2000,
+    "delta": 0.05,
+    "experiment": "synthetic-hidden-profile-v1",
+    "hidden_definition": "Common signal wrong, private log odds favor the truth.",
+    "risk": 0.1,
+    "score_definition": "Logistic of absolute pooled log odds, strict cutoff.",
+    "scouts": 5,
+    "seed": 20261211,
+    "signal_reliabilities": [
+      0.6,
+      0.65,
+      0.7,
+      0.75,
+      0.8
+    ],
+    "split_sha256": {
+      "conformal": "a14c529b11b852d60c618997032deb65476dd8006d3712b61a5b9a401f060c5b",
+      "evaluation": "4ecb223ecb8d9fcd79bdb45afd5f40e2c4cef386be46097df398046b6c6de38e",
+      "rcps": "db868df06b8a24c6a5bf73ab5de286955cf573439496d287aafafd0a712a79d5"
+    }
+  }
+}

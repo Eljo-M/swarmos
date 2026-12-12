@@ -1,0 +1,45 @@
+# Private coordination and machine-local state
+/.codex/
+/docs/coordination/
+/AGENTS.md
+/PROMPT_LAPTOP_1.md
+/PROMPT_LAPTOP_2.md
+/START_HERE_README.md
+/.stignore
+/.stignore.example
+/.stfolder
+/.stversions/
+*.sync-conflict-*
+
+# Generated builds, executables and archives
+/engine/build/
+/engine/build-*/
+/controlplane/bin/
+/swarmos-bin
+/swarmos-bin.exe
+/swarmos-kernel-cli
+/swarmos-kernel-cli.exe
+/swarmd
+/swarmd.exe
+/bench
+/bench.exe
+/controlplane/swarmd
+/controlplane/swarmd.exe
+/controlplane/bench
+/controlplane/bench.exe
+/SwarmOS_Final.zip
+
+# Test, profiling and environment files
+__pycache__/
+.pytest_cache/
+.venv/
+*.pyc
+*.test
+*.test.exe
+*.prof
+coverage.out
+.env
+.env.local
+/work/
+/outputs/
+/controlplane/coverage.out
