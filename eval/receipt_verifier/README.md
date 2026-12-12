@@ -45,6 +45,22 @@ The audit profile numbers selected files from zero without gaps. It requires one
 
 After one or more refusals, the producer must verify the original snapshot in rollback.snapshot.recheck and then the organized workspace in rollback.recheck. Each reading is a verified, read-only observation of its own committed root. The next record must prepare the first reverse move. A valid completed audit reports the number of blocked observations. Neither the identity of the outside editor nor the intermediate edits are proven. The plain chain profile still rejects any discontinuity.
 
+## Conversation and note export
+
+Pass `--conversation commitments.json` for a single completed desktop turn or its saved notes. Use a separately trusted file containing exactly five fields. Each digest is lowercase SHA-256 hex. Generate commitments from the original requests and outputs independently of the receipt stream. A self-supplied transcript and key cannot prove who answered.
+
+| Field | Turn | Saved notes |
+| --- | --- | --- |
+| kind | turn | notes |
+| plan_hash | Hash of the compact array containing model ID, prompt, swarm boolean and read-only-conversation | Trusted final body hash of the source turn |
+| policy_proof | Hash of the compact array containing no-tools, provider and model ID | Hash of the UTF-8 string user-approved-new-text-files |
+| requests | Object mapping each role to the hash of its exact serialized request body | Empty object |
+| outputs | Object mapping each role to the hash of its exact returned UTF-8 text | Same object verified against the source turn and saved file bytes |
+
+Use the exact role key `lead` for a solo response. Include both `Writer` and `Reviewer` for a swarm. The desktop producer uses compact UTF-8 JSON with sorted object keys for model requests. Supply every role commitment independently, including the lead request with the relevant history and role outputs. For the two peer roles only, either answer may arrive first. Each must match its own prepared request. The lead follows both. A note export pairs each prepared write with its verified readback in Answer.txt, Writer.txt, Reviewer.txt order, omitting peer files for a solo response.
+
+The signature chain, Merkle prefixes, plan, decision digest, count and terminal pin still cover every event in recorded order. This scope checks commitments. It cannot prove model identity, response quality, human consent or a remote file read.
+
 ## Windows platform signing
 
 Use Windows with TPM 2.0 for this local measurement. The producer asks the Microsoft Platform Crypto Provider for an unnamed ECDSA P-256 key, checks the hardware provider flag and zero export policy, and signs a readback of verify.py. It releases the handle when done. Missing hardware or a denied request ends the operation. The command has no software retry.
