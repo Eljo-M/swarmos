@@ -28,8 +28,8 @@
 <div class="intro">
 <p class="eyebrow"><i></i> Local workspace / Interactive preview</p>
 <h1 id="name">SwarmOS</h1>
-<h2>Local agents. Changes you can trace.</h2>
-<p class="desc">SwarmOS records how agents change files on your machine. Inspect a real restore here. The new desktop app is in development.</p>
+<h2>A shared computer for local agents.</h2>
+<p class="desc">We’re building isolated sessions for each agent, with Windows access by approval. In this preview, you can verify a real file restore.</p>
 <div class="actions"><a class="primary" href="#lab"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1 14 8 3 15Z" fill="currentColor"/></svg>Check a receipt</a>
 <a class="secondary" href="../web/index.html">Explore replay <span aria-hidden="true">↗</span></a></div>
 <a class="jump" href="#history">Trace a file change <span aria-hidden="true">↓</span></a>
@@ -58,6 +58,10 @@
 <button type="button" aria-haspopup="dialog"><small>01 / Capture</small><svg viewBox="0 0 60 54" aria-hidden="true"><path d="m7 19 23-12 23 12-23 12zM7 27l23 12 23-12M7 35l23 12 23-12"/></svg><b>Save the original</b><span>Awaiting review</span><code></code></button>
 <button type="button" aria-haspopup="dialog"><small>02 / Edit</small><svg viewBox="0 0 60 54" aria-hidden="true"><path d="M34 9H11v37h37V26M25 28 45 8l7 7-20 20-10 3zM40 13l7 7M16 17h11"/></svg><b>Change the note</b><span>Revision under review</span><code></code></button>
 <button type="button" aria-haspopup="dialog"><small>03 / Restore</small><svg viewBox="0 0 60 54" aria-hidden="true"><path d="M10 22a20 20 0 1 1 3 19M9 10v13h13M23 28l6 6 11-12"/></svg><b>Recover the original</b><span>Awaiting review</span><code></code></button>
+</div>
+<div class="traceTools">
+<button type="button" id="traceDigest" disabled aria-expanded="false" aria-controls="matchText">Trace the restored root</button>
+<p id="matchText" hidden></p>
 </div>
 <div class="verification"><p id="chainStatus" role="status">Checking signed history…</p><button id="saveProof" type="button">Save signed records ↓</button></div>
 <p class="note">Signatures use a software key. The matching roots cover this test workspace. The signatures cover the state hashes. The note text is shown for context. Verify the key separately before trusting the source.</p>

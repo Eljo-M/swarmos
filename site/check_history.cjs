@@ -14,6 +14,14 @@ for (const width of [1440,390,320,768,1024]){
  await p.goto(pathToFileURL(path.join(root,'site/index.html')).href);
  const e=s=>p.locator(s), seq=e('.sequence button'),dialog=e('#evidence');
  await e('#chainStatus[data-state=ok]').waitFor();
+ await e('#traceDigest').press('Enter');
+ await e('#matchText').waitFor();
+ assert.equal(await e('.returnLink path').evaluate(el=>el.getAnimations().length),0);
+ const pathData=await e('.returnLink path').getAttribute('d');
+ assert.ok(pathData.includes(width<741?' V ':' H '));
+ assert.equal(await seq.first().locator('code').textContent(),await seq.last().locator('code').textContent());
+ await e('#traceDigest').press('Space');
+ assert.equal(await e('#matchText').isVisible(),false);
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
  const motion=e('#motion');
  assert.equal(await motion.getAttribute('aria-label'),'Play animation');

@@ -6,6 +6,35 @@
   const el = id => document.getElementById(id);
   const modal = el('evidence');
   const steps = Array.from(document.querySelectorAll('.sequence button'));
+  const sequence = document.querySelector('.sequence');
+  const trace = el('traceDigest');
+  const match = el('matchText');
+  const ns = 'http://www.w3.org/2000/svg';
+  const link = document.createElementNS(ns,'svg');
+  link.setAttribute('aria-hidden','true');
+  link.classList.add('returnLink');
+  const arc = document.createElementNS(ns,'path');
+  arc.setAttribute('pathLength','1');
+  link.append(arc);
+  sequence.append(link);
+  function drawLink() {
+    if (match.hidden) return;
+    const w=sequence.clientWidth,h=sequence.clientHeight;
+    const x=steps[0].offsetWidth/2,y=steps[0].offsetHeight/2;
+    const d=steps[1].offsetTop>0
+      ? 'M '+w+' '+(h-y)+' q 13 0 13 -13 V '+(y+13)+' q 0 -13 -13 -13'
+      : 'M '+(w-x)+' '+h+' q 0 24 -24 24 H '+(x+24)+' q -24 0 -24 -24';
+    arc.setAttribute('d',d);
+  }
+  new ResizeObserver(drawLink).observe(sequence);
+  trace.onclick=()=>{
+    const on=match.hidden;
+    match.hidden=!on;
+    trace.setAttribute('aria-expanded',String(on));
+    trace.textContent=on?'Hide the connection':'Trace the restored root';
+    sequence.classList.toggle('tracing',on);
+    drawLink();
+  };
   const status = el('chainStatus');
   const encode = new TextEncoder();
   const decode = new TextDecoder('utf-8',{fatal:true});
@@ -113,6 +142,8 @@
       step.querySelector('code').textContent=states[i].slice(0,12)+'…';
       step.disabled=false;
     });
+    trace.disabled=false;
+    match.textContent='03 → 01   The restored workspace matches the first checkpoint. The middle root differs.';
     status.textContent='Three signatures verified. Restored root matches the original.';
     status.dataset.state='ok';
   }
