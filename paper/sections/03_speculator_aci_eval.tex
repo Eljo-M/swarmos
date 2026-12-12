@@ -1,0 +1,108 @@
+% SPDX-License-Identifier: MIT
+% Copyright (c) 2026 Eljo Mustafaj <mustafajeljo@gmail.com>
+\section{Speculative execution and adaptive abstention}
+\label{sec:kernel-adaptation}
+
+\subsection{When prefetching reduces elapsed time}
+
+A higher cache hit rate can cost time. In the serial reduction benchmark,
+synchronous prewarming raised demand hits from $50.00\%$ to $92.19\%$
+while increasing median elapsed time from $14.51$ to $17.22$\,ms.
+The asynchronous design instead asks whether independent work can overlap
+the predicted call.
+
+An adaptive $n$-gram model predicts the next tool from recent demands.
+The caller supplies authorized, pure candidates. A cache key binds the
+versioned tool, canonical arguments, workspace root and environment
+digest. Lookup also checks the input label. The prefetcher requires both
+the rolling lower median and the exponentially weighted moving average
+of sampled service times to reach $1$\,ms. Bounded lock-free queues feed
+dedicated workers. A prediction mismatch requests cancellation. A late
+prediction can duplicate a pure computation because demand proceeds
+without waiting for the forecast.
+
+On a zero-I/O trace of 8,192 requests per trial, the gate scheduled no
+work. Over 40 paired trials, median times were $12.599$\,ms for demand
+only and $12.756$\,ms with the gate, an overhead of $1.24\%$.
+For the concurrent experiment, four agents followed a learned cycle of
+compile, test and scan operations. We simulated each service delay and
+gave both arms a review interval of $1.25$ times that delay between
+requests. Two paired trials reversed the execution order, yielding
+264 foreground observations per arm at each delay. The harness checked
+output equality on every trace.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/async_speedup.pdf}
+  \caption{Demand-only time divided by asynchronous time at each simulated
+  service delay. Foreground percentiles measure waiting at the call site.
+  Elapsed time includes the intervals available for prefetching.}
+  \label{fig:kernel-async}
+\end{figure}
+
+At a $20$\,ms delay, the foreground 95th percentile fell from
+$20.888$ to $0.160$\,ms. The asynchronous arm served 256 of 264 demands
+from cache, compared with 48 under demand-only caching. Across the
+$5$, $10$, $20$ and $50$\,ms delays, elapsed speedups ranged from
+$1.63$ to $1.65$ times (Figure~\ref{fig:kernel-async}). The trace favors
+overlap and generated no cancellations. It leaves the cost of contention
+during real compilation and frequent misprediction unmeasured.
+
+\subsection{Coverage on a stream of unsupported claims}
+
+We define coverage as the fraction of labeled unsupported cases on which
+the gate abstains. A higher score indicates stronger support. For a fixed
+calibration sample of $n$ unsupported scores in ascending order, the gate
+accepts strictly above the score at rank
+\[
+  r_t=n+1-\lfloor(n+1)\alpha_t\rfloor .
+\]
+Rank $n+1$ forces abstention. With a fixed level and exchangeable scores,
+the marginal probability of accepting a new unsupported case is at most
+that level. The fraction of unsupported cases among accepted claims is a
+different quantity.
+
+For immediate feedback, let $e_t$ indicate acceptance of the current
+unsupported case. Following adaptive conformal inference~\cite{gibbs2021adaptive},
+initialize $\alpha_1=\alpha$ and update
+\[
+  \alpha_{t+1}=\alpha_t+\gamma(\alpha-e_t).
+\]
+For $\alpha_t\leq 0$ the gate abstains on every score. For
+$\alpha_t\geq 1$ it accepts every score. These endpoint rules keep the
+level in $[-\gamma,1+\gamma]$ without clipping. Summing the updates gives
+the pathwise bound
+\[
+ \left|\frac{1}{T}\sum_{t=1}^{T} e_t-\alpha\right|
+ =\frac{|\alpha_1-\alpha_{T+1}|}{T\gamma}
+ \leq\frac{\max(\alpha,1-\alpha)+\gamma}{T\gamma}.
+\]
+This controls the average on the feedback stream. Selective or delayed
+review changes the interpretation of that stream.
+
+To resume after $N$ observations and $E$ errors, the kernel reconstructs
+$\alpha+\gamma(N\alpha-E)$ using the original calibration and the shortest
+round-trip decimal representations of both parameters. It takes the floor
+before rounding the level for display. Against an independent integer
+oracle with 1,999 calibration scores, the kernel recorded zero mismatches
+in 78,696 restored states and 260,000 streaming comparisons.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/aci_shift.pdf}
+  \caption{Abstention frequency among unsupported cases in disjoint
+  windows of 256 observations. The target is $90\%$. Both gates receive
+  the same realized scores, including in the adversarial experiment.}
+  \label{fig:kernel-aci}
+\end{figure}
+
+We used 999 uniform calibration scores, $\alpha=0.10$ and $\gamma=0.02$.
+Each stream supplied 8,192 unsupported scores. Under stationary sampling
+the adaptive gate accepted 819 cases versus 690 for the fixed gate.
+When the score distribution switched midway from uniform on $[0,1)$
+to uniform on $[0.8,1)$, the adaptive count was 823 versus 2,223.
+Increasing the lower endpoint gradually yielded 823 versus 1,419.
+The adversarial stream alternated extreme scores in response to the
+adaptive level. Both gates accepted 795 cases, with window coverage
+ranging from $79.30\%$ to $100\%$ (Figure~\ref{fig:kernel-aci}).
+The long-run target thus coexisted with substantial local error bursts.

@@ -1,0 +1,68 @@
+% SPDX-License-Identifier: MIT
+% Copyright (c) 2026 Eljo Mustafaj <mustafajeljo@gmail.com>
+\section{Information flow and signed evidence}
+\label{sec:kernel-security}
+
+\paragraph{Authorization follows the value.}
+A permitted destination can still receive a secret through a query string,
+header or branch condition. Let a value carry the label $(P,u,c)$, where
+$P$ is a set of contributing principals, $u$ indicates untrusted influence
+and $c$ orders confidentiality from public through internal to secret.
+For data and control dependencies the join is
+\[
+  (P,u,c)\sqcup(Q,v,d)
+  = (P\cup Q,\ u\lor v,\ \max(c,d)).
+\]
+Delegation intersects the requested domains with the sender's grant.
+For a holder $p$, the egress guard requires every field and the control
+label to have $P=\{p\}$, trusted integrity and public confidentiality.
+It checks the destination and request syntax before returning a detached
+request for transport. This rule depends on the host labeling inputs
+and recording control dependencies, including the choice to send a
+constant payload.
+
+The register bytecode policy verifier checks operand initialization,
+forward jumps and termination. The interpreter checks subject, expiry
+and operation rights against the corresponding tool or syscall mask.
+Exhausting the instruction budget denies the operation. Four rules took
+a median of $26.24$\,ns per request across timed trials
+(Figure~\ref{fig:kernel-latency}). Linux process confinement separately
+restricts system calls, filesystem access and resource use.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/ifc_matrix.pdf}
+  \caption{Egress decisions with one labeled request component varied at a
+  time. Each cell reports the percentage of 64 requests denied. Clean controls test
+  that the guard can still transmit permitted data.}
+  \label{fig:kernel-ifc}
+\end{figure}
+
+The field experiment in Figure~\ref{fig:kernel-ifc} isolates label placement.
+In a separate seeded experiment involving transfers, mixed provenance
+and implicit flows, the guard blocked all 51,437 attack cases and admitted
+all 7,955 controls. These counts address the tested paths through the guard.
+The host must also prevent unmediated transport.
+
+\paragraph{What a signature establishes.}
+The original interface emits an execution digest. The signed extension
+uses Ed25519~\cite{rfc8032}. It signs the domain
+\texttt{SwarmOS/receipt/v2}, a kind byte, a Unix timestamp in
+milliseconds, the payload length and the payload. Both integer fields
+use unsigned 64-bit big-endian encoding. Distinct kinds bind verified
+execution, refuted execution, a claim bundle or a checkpoint root.
+
+The signed execution path accepts exit code zero for verification and
+42 for refutation. It signs the transcript digest covering the executable,
+policy, arguments, timeout, output and termination. For a claim bundle,
+the kernel checks the full source digest and quoted UTF-8 byte range,
+then signs the original request bytes. A verifier can recompute the
+decision from that request. For a checkpoint, verified restore authenticates
+the raw manifest digest before changing the workspace.
+
+The verifier rejected all 17,232 single-bit mutations and accepted all
+20 controls. We varied payloads, span hashes and offsets, roots,
+timestamps, signatures, public keys and kind bytes. The verifier needs an
+independently trusted key and a policy for freshness and replay. A signature
+attributes bytes to a key. The application still has to justify the source,
+the executable test and the interpretation of its exit code.

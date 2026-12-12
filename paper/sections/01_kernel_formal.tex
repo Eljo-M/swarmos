@@ -1,0 +1,73 @@
+% SPDX-License-Identifier: MIT
+% Copyright (c) 2026 Eljo Mustafaj <mustafajeljo@gmail.com>
+\section{Kernel state and bounded verification}
+\label{sec:kernel-formal}
+
+A worker can finish a task while its evidence remains disputed. SwarmOS
+therefore records scheduling, workspace identity and evidential support
+separately. The C++20 kernel runs in the host process. Its C interface
+preserves the original synchronous calls and adds explicit entry points for
+signed operations and adaptive decisions. The host supplies authenticated
+identities, accounts for physical resource use and controls external effects.
+
+\paragraph{Execution and recovery.}
+A virtual clock orders releases, deadlines and budget replenishments on a
+logical processor. The scheduler selects the earliest eligible deadline.
+Weighted service breaks ties among accounts with remaining CPU and token
+budgets. An earlier eligible deadline can interrupt the current quantum.
+Bounded rings transfer values and their labels together. With multiple
+producers, a producer constructs the message before atomically publishing its
+descriptor. A stalled producer can retain staging space without exposing an
+incomplete message.
+
+The write-ahead log checks frame boundaries and CRC32C checksums. Recovery
+can truncate an incomplete tail and rejects a malformed complete frame.
+A separate copy-on-write store identifies each snapshot by the SHA-256 digest
+of a manifest over immutable content. Restore stages the tree before an
+atomic directory exchange. The host must quiesce writers and reconcile any
+external effects. A workspace rollback cannot retract a delivered message.
+The storage simulations exercised 48 torn writes and 64 journal rollbacks.
+
+\paragraph{Combining edits and claims.}
+Given a common base and $N$ revisions, the structural merger matches scoped
+declarations and statements, combines independent changes and reparses the
+result. Ambiguous matches and incompatible edits produce conflict records
+with the affected symbol and competing variants. The test suite compiled or
+ran merged examples in C++, Go, Python and JavaScript. Across 10,752 variant
+permutations it recorded 6,144 merges and 4,608 conflicts. A successful
+structural merge still requires language-level validation.
+
+For claims, let $u\to v$ mean that $v$ requires $u$. Invalidating a set $I$
+removes its forward closure in this acyclic support graph. A separate
+symmetric incompatibility relation may contain cycles. Any surviving
+incompatible pair witnesses a contradiction. For general clauses, the
+solver seeks a minimal unsatisfiable subset $M$ such that deleting any
+$c\in M$ restores satisfiability. This definition permits distinct cores of
+different sizes. On the odd-cycle benchmark the median solve took
+$0.455$\,ms and all 102 single-clause deletions restored satisfiability.
+A resource limit leaves the question unresolved.
+
+\paragraph{Measurement scope.}
+We report timings from
+\texttt{results/}\allowbreak\texttt{kernel\_benchmarks.json}.
+The run used GCC 13.3 on Linux x86-64 with 16 available logical processors.
+The IPC experiment pooled 229,376 messages per ring across seven timed
+trials. From first enqueue attempt to dequeue, the single-producer median
+was $1.815\,\mu\mathrm{s}$ and its 99th percentile was
+$2.216\,\mu\mathrm{s}$. Four producers yielded a lower median
+($0.592\,\mu\mathrm{s}$) and a longer tail ($6.168\,\mu\mathrm{s}$).
+These intervals include waiting and retries.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/latency_cdf.pdf}
+  \caption{Latency distributions sampled at nearest-rank percentiles.
+  Each queue observation is a message. Each policy observation is the
+  mean time per request in a batch of 64, which smooths individual outliers.}
+  \label{fig:kernel-latency}
+\end{figure}
+
+Independent finite-domain models supplied 28,329 comparisons for information
+flow, support invalidation, structural edits and score ranks. These checks
+complement the seeded simulations and leave other input domains and thread
+interleavings open.
