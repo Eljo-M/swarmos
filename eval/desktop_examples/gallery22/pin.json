@@ -1,0 +1,13 @@
+{
+  "anchor": {
+    "v": 1,
+    "run": "68421403d3b12df3c127c7e44a61b1d7",
+    "nonce": "0de06211169bade9cf206d2d2b9beb7f34ff2ed7247157204eb1831e8a47a3d1",
+    "public_key": "5d3ea2e958bb217972d3fb0cdbdfc8ad6b2464d908f33812815ff105a77fefa0",
+    "final_hash": "9595d184fff8d0b8aa568bfeaf39c12ba2c242e99efcf85e9764975d67081118",
+    "count": 23
+  },
+  "plan_hash": "b3decbc30af872c7d313c3c3c3d52b242c0e3766b40706c581a8b4dc10c5bc55",
+  "candidates_hash": "9fa1dc0a913ec0c4063d4e000c80aeb2ec3eb8a80a4bc1f6a8aba30eb40d23bb",
+  "photos_hash": "e95eab0f9b3c5284db0416877dfdd93125941e0ac6c2106d34e3411a1fb71a7a"
+}
