@@ -997,14 +997,64 @@ static partial class Host {
             }finally{foreach(var lane in lanes)lane.Dispose();}
         }
     }
-    static AutomationElement Find(AutomationElement root,string id){
-        return root.FindFirst(TreeScope.Descendants,new PropertyCondition(AutomationElement.AutomationIdProperty,id));
+    // Calculator UIA strings contain a localized prompt. A pending decimal
+    // has a separate spoken suffix, even when the display still looks like 0.
+    // See microsoft/calculator src/Calculator/Resources/*/Resources.resw,
+    // Format_CalculatorResults, Format_CalculatorResults_Decimal.
+    static readonly string[][] CalculatorLabels={
+        new[]{"Display is ","Expression is "},
+        new[]{"Die Anzeige lautet ","Der Ausdruck lautet "},
+        new[]{"L’affichage est ","L’expression est "},
+        new[]{"Lo schermo è ","L'espressione è "},
+        new[]{"La pantalla muestra ","La expresión es "},
+        new[]{"A exibição é ","Expression é "},
+        new[]{"显示为 ","表达式为 "},
+        new[]{"表示は ","式は "},
+    };
+    static bool EmptyExpression(string raw){
+        return raw==""||CalculatorLabels.Any(v=>raw==v[1]||raw==v[1].TrimEnd(' '));
     }
-    static string Number(AutomationElement root){
-        var item=Find(root,"CalculatorResults");
-        Ensure(item!=null);
-        string raw=item.Current.Name.Replace('\u2212','-');
-        return Regex.Replace(raw,"[^0-9-]","");
+    static string CalculatorInteger(string raw,NumberFormatInfo fmt){
+        if(String.IsNullOrEmpty(raw)||raw.Length>100||fmt==null)return null;
+        foreach(var names in CalculatorLabels){
+            if(!raw.StartsWith(names[0],StringComparison.Ordinal))continue;
+            raw=raw.Substring(names[0].Length);
+            if(names[0]=="表示は "){
+                if(!raw.EndsWith(" です",StringComparison.Ordinal))return null;
+                raw=raw.Substring(0,raw.Length-3);
+            }
+            break;
+        }
+        bool negative=raw.StartsWith("-",StringComparison.Ordinal)||raw.StartsWith("\u2212",StringComparison.Ordinal);
+        if(negative)raw=raw.Substring(1);
+        string group=fmt.NumberGroupSeparator,decimalMark=fmt.NumberDecimalSeparator;
+        if(String.IsNullOrEmpty(decimalMark)||raw.Contains(decimalMark))return null;
+        // Normalize NBSP width variants used by Windows and .NET. Never infer
+        // a locale from the value or silently drop punctuation/decimal marks.
+        if(group=="\u00a0"||group=="\u202f"){
+            if(decimalMark=="\u00a0"||decimalMark=="\u202f")return null;
+            raw=raw.Replace('\u00a0',group[0]).Replace('\u202f',group[0]);
+        }
+        string digits=raw;
+        if(!String.IsNullOrEmpty(group)&&raw.Contains(group)){
+            if(group.Length!=1||",.'\u2019 \u00a0\u202f\u066c".IndexOf(group[0])<0)return null;
+            digits=raw.Replace(group,"");
+        }
+        if(!Regex.IsMatch(digits,@"\A(?:0|[1-9][0-9]{0,11})\z")||(negative&&digits=="0"))return null;
+        if(raw!=digits&&raw!=long.Parse(digits,CultureInfo.InvariantCulture).ToString("N0",fmt))return null;
+        return negative?"-"+digits:digits;
+    }
+    static AutomationElement Find(AutomationElement root,string id,int pid){
+        var matches=root.FindAll(TreeScope.Descendants,new PropertyCondition(AutomationElement.AutomationIdProperty,id));
+        if(matches.Count==0)return null;
+        Ensure(matches.Count==1&&matches[0].Current.ProcessId==pid&&!matches[0].Current.IsPassword);
+        return matches[0];
+    }
+    static string Number(AutomationElement root,int pid){
+        var item=Find(root,"CalculatorResults",pid);
+        Ensure(item!=null&&!item.Current.IsOffscreen);
+        string parsed=CalculatorInteger(item.Current.Name,CultureInfo.CurrentCulture.NumberFormat);
+        Ensure(parsed!=null);return parsed;
     }
     static string Key(char c){
         if(Char.IsDigit(c))return "num"+c+"Button";
@@ -1016,20 +1066,105 @@ static partial class Host {
         Ensure(!r.IsEmpty && r.Width>5 && r.Height>5);
         return new Point((int)(r.Left+r.Width/2),(int)(r.Top+r.Height/2));
     }
-    static Process[] Calculators(){
-        return Process.GetProcessesByName("CalculatorApp").Concat(Process.GetProcessesByName("Calculator")).Where(p=>p.SessionId==Process.GetCurrentProcess().SessionId).ToArray();
+    static Process SingleCalculator(){
+        Process result=null;
+        int session;
+        using(var me=Process.GetCurrentProcess())session=me.SessionId;
+        var all=Process.GetProcessesByName("CalculatorApp").Concat(Process.GetProcessesByName("Calculator")).ToArray();
+        try{
+            var found=all.Where(p=>p.SessionId==session).SingleOrDefault();
+            if(found!=null)Ensure(found.StartTime!=DateTime.MinValue&&!found.HasExited);
+            result=found;return found;
+        }finally{foreach(var p in all)if(p!=result)p.Dispose();}
     }
-    static AutomationElement CalculatorWindow(int pid){
-        var frames=AutomationElement.RootElement.FindAll(TreeScope.Children,new OrCondition(
-            new PropertyCondition(AutomationElement.ClassNameProperty,"ApplicationFrameWindow"),
-            new PropertyCondition(AutomationElement.ProcessIdProperty,pid)));
-        foreach(AutomationElement frame in frames){
-            if(frame.Current.IsOffscreen)continue;
-            if(frame.Current.ProcessId!=pid && frame.Current.Name!="Calculator")continue;
-            var digit=Find(frame,"num1Button");
-            if(digit!=null && digit.Current.ProcessId==pid)return frame;
+    // Reuse the native client with verified AutoSetFocus(false). Only this
+    // calculator path is extended; no new generic UIA action is exposed.
+    static partial class Access {
+        [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr root,Visitor visit,IntPtr data);
+        static bool CalculatorImage(string family,string full,string location,string image,string apps){
+            return family=="Microsoft.WindowsCalculator_8wekyb3d8bbwe"&&
+                Regex.IsMatch(full,@"\AMicrosoft\.WindowsCalculator_[0-9]+(?:\.[0-9]+){3}_(?:x86|x64|arm64|arm|neutral)__8wekyb3d8bbwe\z")&&
+                Same(location,Path.Combine(apps,full))&&Same(image,Path.Combine(location,"CalculatorApp.exe"));
         }
-        return null;
+        public static void VerifyCalculator(Process process){
+            var family=new StringBuilder(256);var full=new StringBuilder(256);var root=new StringBuilder(1024);
+            uint a=256,b=256,c=1024;
+            string apps=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"WindowsApps");
+            IntPtr handle=OpenProcess(0x1000,false,process.Id);
+            Ensure(handle!=IntPtr.Zero);
+            try{
+                Ensure(!process.HasExited&&GetPackageFamilyName(handle,ref a,family)==0&&
+                    GetPackageFullName(handle,ref b,full)==0&&GetPackagePathByFullName(full.ToString(),ref c,root)==0&&
+                    CalculatorImage(family.ToString(),full.ToString(),root.ToString(),process.MainModule.FileName,apps));
+            }finally{CloseHandle(handle);}
+        }
+        static bool CalculatorFrame(string klass,bool direct,bool systemHost){
+            return direct?(klass=="Windows.UI.Core.CoreWindow"||klass=="WinUIDesktopWin32WindowClass"):
+                (klass=="ApplicationFrameWindow"&&systemHost);
+        }
+        static bool OneRoot(int count,IntPtr actual,IntPtr expected){
+            return count==1&&actual!=IntPtr.Zero&&(expected==IntPtr.Zero||actual==expected);
+        }
+        // A single packaged PID can back several top-level windows. Resolve
+        // by Win32 ownership before reading any UIA text. Never use titles.
+        public static AutomationElement CalculatorWindow(int pid,IntPtr expected){
+            int count=0;IntPtr candidate=IntPtr.Zero;
+            bool valid=true;
+            bool complete=EnumWindows(delegate(IntPtr h,IntPtr unused){
+                try{
+                    int owner=Pid(h);
+                    bool direct=owner==pid;
+                    bool systemHost=false;
+                    if(!direct){
+                        var name=new StringBuilder(128);
+                        if(GetClassName(h,name,name.Capacity)==0||name.ToString()!="ApplicationFrameWindow")return true;
+                        bool child=false;
+                        EnumChildWindows(h,delegate(IntPtr w,IntPtr context){if(Pid(w)==pid)child=true;return !child;},IntPtr.Zero);
+                        if(!child)return true;
+                        using(var host=Process.GetProcessById(owner))
+                            systemHost=Same(host.MainModule.FileName,Path.Combine(Environment.SystemDirectory,"ApplicationFrameHost.exe"));
+                    }else if(!IsWindowVisible(h)&&Class(h)!="Windows.UI.Core.CoreWindow"&&Class(h)!="WinUIDesktopWin32WindowClass"){
+                        // Non-document thread dispatcher/helper windows.
+                        return true;
+                    }
+                    if(!CalculatorFrame(Class(h),direct,systemHost)){valid=false;return false;}
+                    count++;candidate=h;
+                    return count<2;
+                }catch{valid=false;return false;}
+            },IntPtr.Zero);
+            Ensure(complete&&valid);
+            if(count==0&&expected==IntPtr.Zero)return null;
+            Ensure(OneRoot(count,candidate,expected));
+            // A newly created frame can still be cloaked or have no content.
+            // Allow startup to finish before the first bind only.
+            if(expected==IntPtr.Zero){
+                int cloak;Bounds r;
+                if(!IsWindowVisible(candidate)||!IsWindowEnabled(candidate)||IsIconic(candidate)
+                    ||DwmGetWindowAttribute(candidate,14,out cloak,4)!=0||cloak!=0
+                    ||!GetWindowRect(candidate,out r)||r.Rect().Width<100||r.Rect().Height<60)return null;
+            }
+            Visible(candidate);
+            var root=AutomationElement.FromHandle(candidate);
+            if(expected==IntPtr.Zero&&root.Current.IsOffscreen)return null;
+            Ensure(!root.Current.IsOffscreen&&root.Current.NativeWindowHandle==candidate.ToInt32());
+            return root;
+        }
+        public static IntPtr Foreground(){return GetForegroundWindow();}
+        public static bool ExposedButton(IntPtr window,int pid,AutomationElement button,Point point){
+            var hit=WindowFromPoint(point);
+            if(hit==IntPtr.Zero||GetAncestor(hit,2)!=window)return false;
+            int owner=Pid(hit);if(owner!=pid&&owner!=Pid(window))return false;
+            var element=AutomationElement.FromPoint(new System.Windows.Point(point.X,point.Y));
+            return element!=null&&element.Current.ProcessId==pid&&Automation.Compare(element,button);
+        }
+        public static Action CalculatorInvoke(AutomationElement button,Point point){
+            var client=BackgroundClient();
+            var invoke=(InvokeAction)Pattern(client,point,button,InvokePattern.Pattern);
+            return delegate{
+                int focus;client.GetAutoSetFocus(out focus);
+                Ensure(focus==0);invoke.Invoke();
+            };
+        }
     }
     static int Calculate(bool explicitDisplay){
         string expr=Console.ReadLine();
@@ -1039,77 +1174,93 @@ static partial class Host {
         char op=parts.Groups[2].Value[0];
         long total=op=='+'?a+b:op=='-'?a-b:a*b;
         var display=DisplayTarget.Select(explicitDisplay);
-        bool open=Calculators().Any(p=>CalculatorWindow(p.Id)!=null);
-
-        if(!open&&explicitDisplay)return 11;
-        display.Check();
-        if(!open) Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"calc.exe")){UseShellExecute=false});
-        var wait=Stopwatch.StartNew();
-        Process target=null;
-        AutomationElement root=null;
-        while(wait.ElapsedMilliseconds<10000){
-            Wait(150);
-            var list=Calculators();
-
-            if(list.Length==0)continue;
-            Ensure(list.Length==1);
-            target=list[0];
-
-            string prefix=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"WindowsApps","Microsoft.WindowsCalculator_");
-            string image=target.MainModule.FileName;
-            Ensure(image.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)
-                && image.EndsWith(@"__8wekyb3d8bbwe\CalculatorApp.exe",StringComparison.OrdinalIgnoreCase));
-            root=CalculatorWindow(target.Id);
-            if(root!=null && Find(root,"CalculatorResults")!=null&&Find(root,"num1Button")!=null)break;
-            root=null;
-        }
-        if(root==null)return 9;
-        Wait(900);
-        target.Refresh();
-
-        root=CalculatorWindow(target.Id);
-        int id=target.Id;
-        if(root==null)return 9;var window=root.Current.NativeWindowHandle;
-        display.CheckCalculator(root,null);
-        var initial=root.Current.BoundingRectangle;
-        if(Number(root)!="0" || Find(root,"CalculatorExpression")==null||Regex.IsMatch(Find(root,"CalculatorExpression").Current.Name,"[0-9]"))return 9;
-        string prior="0",digits="";
-        using(var cursor=new Beacon("Calculator",0)){
-            Event(0,"open",ButtonPoint(Find(root,"num1Button"),id),"0");
-            foreach(char c in expr+"="){
-                string key=Key(c);
-                var button=Find(root,key);
-                var point=ButtonPoint(button,id);
-                display.CheckCalculator(root,point);
-                if(GetAncestor(WindowFromPoint(point),2)!=new IntPtr(window))return 10;
-                cursor.MoveTo(point);
-                display.CheckCalculator(root,point);
-                if(GetAncestor(WindowFromPoint(point),2)!=new IntPtr(window))return 10;
-                target.Refresh();
-                Ensure(!target.HasExited&&root.Current.NativeWindowHandle==window && root.Current.BoundingRectangle==initial && Number(root)==prior);
-                Ensure(ButtonPoint(button,id)==point&&button.Current.AutomationId==key);
-                var invoke=(InvokePattern)button.GetCurrentPattern(InvokePattern.Pattern);
-                display.CheckCalculator(root,point);
-                invoke.Invoke();
-                if(Char.IsDigit(c))digits+=c;
-                string expected=Char.IsDigit(c)?digits:c=='='?total.ToString(CultureInfo.InvariantCulture):prior;
-                if(!Char.IsDigit(c))digits="";
-                var clock=Stopwatch.StartNew();
-                do{Wait(40);}while(Number(root)!=expected&&clock.ElapsedMilliseconds<1500);
-                Ensure(Number(root)==expected);
-                display.CheckCalculator(root,point);
-                if(c==op){
-                    var expression=Find(root,"CalculatorExpression");
-                    Ensure(expression!=null&&!String.IsNullOrWhiteSpace(expression.Current.Name));
+        var target=SingleCalculator();
+        try{
+            var start=DateTime.UtcNow;
+            bool launched=target==null;
+            if(launched){
+                if(explicitDisplay)return 11;
+                display.Check();
+                using(var launcher=Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"calc.exe")){UseShellExecute=false})){
+                    Ensure(launcher!=null);
                 }
-                prior=expected;
-                Event(0,key,point,prior);
-                cursor.Checked(0);Frame();
             }
-            Ensure(Number(root)==total.ToString(CultureInfo.InvariantCulture));
-            Wait(520);
-        }
-        return 0;
+            var wait=Stopwatch.StartNew();
+            AutomationElement root=null;
+            while(wait.ElapsedMilliseconds<10000){
+                Wait(150);display.Check();
+                if(target==null)target=SingleCalculator();
+                if(target==null)continue;
+                if(launched)Ensure(target.StartTime.ToUniversalTime()>=start);
+                Access.VerifyCalculator(target);
+                root=Access.CalculatorWindow(target.Id,IntPtr.Zero);
+                if(root!=null&&Find(root,"CalculatorResults",target.Id)!=null&&Find(root,"num1Button",target.Id)!=null)break;
+                root=null;
+            }
+            if(root==null)return 9;
+            Wait(900);
+            int id=target.Id;
+            var window=new IntPtr(root.Current.NativeWindowHandle);
+            var original=Access.Foreground();
+            Ensure(original!=IntPtr.Zero&&!target.HasExited);
+            root=Access.CalculatorWindow(id,window);
+            display.CheckCalculator(root,null);
+            var initial=root.Current.BoundingRectangle;
+            var expression=Find(root,"CalculatorExpression",id);
+            if(Number(root,id)!="0"||expression==null||!EmptyExpression(expression.Current.Name))return 9;
+            string prior="0",digits="";bool startedOperand=false;
+            using(var cursor=new Beacon("Calculator",0)){
+                var first=Find(root,"num1Button",id);
+                var origin=ButtonPoint(first,id);
+                display.CheckCalculator(root,origin);
+                if(!Access.ExposedButton(window,id,first,origin))return 10;
+                Event(0,"open",origin,"0");
+                foreach(char c in expr+"="){
+                    string key=Key(c);
+                    var button=Find(root,key,id);
+                    var point=ButtonPoint(button,id);
+                    display.CheckCalculator(root,point);
+                    if(Access.Foreground()!=original||!Access.ExposedButton(window,id,button,point))return 10;
+                    cursor.MoveTo(point);
+                    if(!Access.ExposedButton(window,id,button,point))return 10;
+                    var invoke=Access.CalculatorInvoke(button,point);
+                    target.Refresh();
+                    using(var current=SingleCalculator()){
+                        Ensure(current!=null&&!target.HasExited&&current.Id==id&&current.StartTime==target.StartTime);
+                    }
+                    var now=Access.CalculatorWindow(id,window);
+                    Ensure(Automation.Compare(now,root)&&now.Current.BoundingRectangle==initial&&Number(now,id)==prior);
+                    Ensure(Automation.Compare(button,Find(now,key,id))&&ButtonPoint(button,id)==point);
+                    if(!startedOperand&&!EmptyExpression(Find(now,"CalculatorExpression",id).Current.Name))return 9;
+                    display.CheckCalculator(now,point);
+                    if(!Access.ExposedButton(window,id,button,point)||Access.Foreground()!=original)return 10;
+                    if(GetAsyncKeyState(27)<0)return 5;
+                    invoke();
+                    startedOperand=true;
+                    if(Char.IsDigit(c))digits+=c;
+                    string expected=Char.IsDigit(c)?digits:c=='='?total.ToString(CultureInfo.InvariantCulture):prior;
+                    if(!Char.IsDigit(c))digits="";
+                    var clock=Stopwatch.StartNew();
+                    do{
+                        Wait(40);
+                        if(Access.Foreground()!=original)return 10;
+                    }while(Number(root,id)!=expected&&clock.ElapsedMilliseconds<1500);
+                    Ensure(Number(root,id)==expected);
+                    display.CheckCalculator(root,point);
+                    if(c==op){
+                        var active=Find(root,"CalculatorExpression",id);
+                        Ensure(active!=null&&!String.IsNullOrWhiteSpace(active.Current.Name)&&!EmptyExpression(active.Current.Name));
+                    }
+                    if(!Access.ExposedButton(window,id,button,point)||Access.Foreground()!=original)return 10;
+                    prior=expected;
+                    Event(0,key,point,prior);
+                    cursor.Checked(0);Frame();
+                }
+                Ensure(Number(root,id)==total.ToString(CultureInfo.InvariantCulture));
+                Wait(520);
+            }
+            return 0;
+        }finally{if(target!=null)target.Dispose();}
     }
     [STAThread] static int Main(string[] args){
         try{
