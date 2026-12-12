@@ -1,0 +1,16 @@
+{
+  "id": "7d4c8c8904b7da69f31f3502f59e34b1",
+  "model": "Qwen2.5-0.5B-Instruct-Q4_K_M",
+  "prompt": "What is 2 plus 3? Reply with one digit only.",
+  "analysis": null,
+  "agents": [],
+  "answer": "5",
+  "anchor": {
+    "v": 1,
+    "run": "7d4c8c8904b7da69f31f3502f59e34b1",
+    "nonce": "ab753da3026eeff9b54ed98d7ceff366c06232a2c5db1fdff3af04bfebf5b71a",
+    "public_key": "044b219a35c477fc35e94377551d6ccf47b5a76c389cbde6c27e3b3abb3c0c7eb40f3aaaaae1aeb66926ec64fc06db8fe5e0a7bcb94584b9c6fb968bcd001d48cc",
+    "final_hash": "53090026f7d6251496befcee7da192620e751e2bb5104fbf4d5a095cc3d4d642",
+    "count": 2
+  }
+}

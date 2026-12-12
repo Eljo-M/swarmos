@@ -1,0 +1,3 @@
+*.json -text
+evidence/*.json -text whitespace=cr-at-eol
+evidence/*.jsonl -text

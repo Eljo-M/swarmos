@@ -1,0 +1,19 @@
+{
+  "schema": "swarmos.solo-chat.v1",
+  "anchor": {
+    "v": 1,
+    "run": "7d4c8c8904b7da69f31f3502f59e34b1",
+    "nonce": "ab753da3026eeff9b54ed98d7ceff366c06232a2c5db1fdff3af04bfebf5b71a",
+    "public_key": "044b219a35c477fc35e94377551d6ccf47b5a76c389cbde6c27e3b3abb3c0c7eb40f3aaaaae1aeb66926ec64fc06db8fe5e0a7bcb94584b9c6fb968bcd001d48cc",
+    "final_hash": "53090026f7d6251496befcee7da192620e751e2bb5104fbf4d5a095cc3d4d642",
+    "count": 2
+  },
+  "model": {
+    "id": "f4300eaa8c903e2803752974de7bd2c1bed79175a2e199bcd873522f50a2e023",
+    "label": "Qwen2.5-0.5B-Instruct-Q4_K_M",
+    "provider": "Local API"
+  },
+  "prompt_sha256": "12722d3080f7faf067a84b4badccb0ece3bf8ed008ea9819d391c9acdf15270a",
+  "guidance_sha256": "d8d3a2209b14db47c026455f35f7baa8b649617ef12af3577e64720ec75a9023",
+  "system": "Answer the request accurately and concisely. Avoid unnecessary introductions. Only produce text. Do not claim to have used tools, verified facts, or changed the computer. Follow the current request's language and output format. Otherwise respond in the user's language."
+}
