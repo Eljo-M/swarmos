@@ -11,6 +11,9 @@ import sqlite3
 import sys
 
 from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 if __package__:
     from .audit import Audit
@@ -98,14 +101,39 @@ class Frontier:
         return current
 
 
-def verify(stream, *, public_key, nonce, final_hash, run, count, v, audit_plan=None):
+def signature_checker(algorithm, public_key):
+    if algorithm == "Ed25519-SW":
+        trusted = binary(public_key, 32)
+        check_point(trusted)
+        key = Ed25519PublicKey.from_public_bytes(trusted)
+
+        def check_ed(signature, raw):
+            check_point(signature[:32])
+            key.verify(signature, DOMAIN + raw)
+        return check_ed
+
+    require(algorithm == "ES256-TPM-PCP", "unsupported algorithm")
+    point = binary(public_key, 65)
+    require(point[0] == 4, "uncompressed point required")
+    try:
+        key = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), point)
+    except ValueError as exc:
+        raise Rejected("invalid P-256 key") from exc
+
+    def check_p256(signature, raw):
+        r = int.from_bytes(signature[:32], "big")
+        s = int.from_bytes(signature[32:], "big")
+        key.verify(encode_dss_signature(r, s), DOMAIN + raw, ec.ECDSA(hashes.SHA256()))
+    return check_p256
+
+
+def verify(stream, *, public_key, nonce, final_hash, run, count, v, audit_plan=None,
+           algorithm="Ed25519-SW"):
     require(type(v) is int and v == 1, "invalid anchor version")
     require(type(count) is int and 0 < count <= MAX_RECORDS, "invalid anchor count")
     require(text(run) and re.fullmatch("[A-Za-z0-9_-]{1,96}", run), "invalid run identifier")
     expected = count
-    trusted = binary(public_key, 32)
-    check_point(trusted)
-    key = Ed25519PublicKey.from_public_bytes(trusted)
+    check = signature_checker(algorithm, public_key)
     binary(nonce, 32)
     binary(final_hash, 32)
     previous = "0" * 64
@@ -124,15 +152,14 @@ def verify(stream, *, public_key, nonce, final_hash, run, count, v, audit_plan=N
         require(len(line) <= MAX_LINE and total <= MAX_BYTES and count < expected,
                 "receipt stream exceeds limits")
         envelope = parse(line, {"alg", "public_key", "signature", "body"})
-        require(envelope["alg"] == "Ed25519-SW", "unexpected signing algorithm")
+        require(envelope["alg"] == algorithm, "unexpected signing algorithm")
         require(envelope["public_key"] == public_key, "untrusted signer")
         require(type(envelope["body"]) is str and len(envelope["body"]) <= 32768,
                 "body exceeds limit")
         raw = binary(envelope["body"])
         signature = binary(envelope["signature"], 64)
-        check_point(signature[:32])
         try:
-            key.verify(signature, DOMAIN + raw)
+            check(signature, raw)
         except InvalidSignature as exc:
             raise Rejected("signature mismatch") from exc
 
@@ -166,7 +193,8 @@ def verify(stream, *, public_key, nonce, final_hash, run, count, v, audit_plan=N
 
     require(count == expected, "incomplete receipt stream")
     require(previous == final_hash, "final digest mismatch")
-    return dict(verified=True, run=run, records=count, plan_hash=plan, final_hash=previous,
+    return dict(verified=True, algorithm=algorithm, hardware_attested=False,
+                run=run, records=count, plan_hash=plan, final_hash=previous,
                 merkle_root=root, initial_state=first, final_state=last, last_status=body["status"],
                 **(audit.result() if audit else {}))
 
@@ -193,6 +221,8 @@ def main():
     parser.add_argument("--nonce", required=True, help="challenge issued before the run")
     parser.add_argument("--consume-in", type=Path, help="trusted local SQLite file for one-time acceptance")
     parser.add_argument("--audit-plan", type=Path, help="exact workspace audit plan for file-scoped readbacks")
+    parser.add_argument("--algorithm", choices=["Ed25519-SW", "ES256-TPM-PCP"], default="Ed25519-SW",
+                        help="pin the expected algorithm independently of the envelope")
     args = parser.parse_args()
     try:
         with args.anchor.open("rb") as source:
@@ -205,7 +235,7 @@ def main():
             with args.audit_plan.open("rb") as source:
                 plan = source.read(MAX_LINE + 1)
         with args.file.open("rb") as stream:
-            report = verify(stream, audit_plan=plan, **pin)
+            report = verify(stream, audit_plan=plan, algorithm=args.algorithm, **pin)
         if args.consume_in:
             consume(args.consume_in.resolve(), args.nonce, report["final_hash"])
         report["consumed"] = bool(args.consume_in)

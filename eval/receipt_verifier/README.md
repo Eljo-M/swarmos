@@ -34,3 +34,23 @@ The first published challenge uses `l1-anchor.json`. Its plan digest covers the 
 By default, every pre-state must match the preceding post-state. For a completed workspace import, organization and rollback audit, pass the original plan with the --audit-plan option. Its exact SHA-256 must match every signed plan digest. The audit checks consecutive paired imports, the signed snapshot boundaries, each indexed file readback against its plan assertions, paired moves, reverse restores and removal of the recorded empty folders. Only the readbacks inside that snapshot group use file scope. The final workspace must equal the post-import checkpoint. These checks cover signed observations, not independent reads from a remote disk.
 
 Run all tests with Python unittest discovery from this directory using python3 -B -m unittest discover.
+
+### A refused restore
+
+The audit profile numbers selected files from zero without gaps. It requires one policy digest across the run and the Snapshot rollback pointer from snapshot preparation onwards. A blocked observation is permitted only after workspace verification and before preparing the first restore. It must have identical before and after hashes, different from the committed root for that scope. Use rollback.check for a workspace conflict and rollback.snapshot.check for a snapshot conflict. These readings never replace either committed root.
+
+After one or more refusals, the producer must verify the original snapshot in rollback.snapshot.recheck and then the organized workspace in rollback.recheck. Each reading is a verified, read-only observation of its own committed root. The next record must prepare the first reverse move. A valid completed audit reports the number of blocked observations. Neither the identity of the outside editor nor the intermediate edits are proven. The plain chain profile still rejects any discontinuity.
+
+## Windows platform signing
+
+Use Windows with TPM 2.0 for this local measurement. The producer asks the Microsoft Platform Crypto Provider for an unnamed ECDSA P-256 key, checks the hardware provider flag and zero export policy, and signs a readback of verify.py. It releases the handle when done. Missing hardware or a denied request ends the operation. The command has no software retry.
+
+```powershell
+$challenge = python -c "import secrets; print(secrets.token_hex(32))"
+python -B platform_key.py observation --nonce $challenge
+python -B verify.py observation/receipt.jsonl --anchor observation/anchor.json --nonce $challenge --algorithm ES256-TPM-PCP
+```
+
+The verifier defaults to Ed25519-SW. Set the expected profile independently. The P-256 profile uses an uncompressed SEC1 public point, SHA-256 over the v1 domain and original body bytes, and fixed-width unsigned big-endian r and s, 32 bytes each. The signed policy digest covers the sorted compact JSON provider report without its trailing newline.
+
+The vectors directory contains a recorded observation for offline regression. Its challenge is spent. The producer reports local checks only. A remote verifier cannot infer key residency from the signature or the provider report. It returns hardware_attested=false even for a valid signature. If independent device attestation is required, deny authorization until a separate trusted attestation binds the key and challenge. The desktop software key and this measurement key are separate identities.
