@@ -202,6 +202,131 @@ pub fn candidate(goal: &str) -> bool {
             )
         })
 }
+// A small model sometimes returns a paraphrase or an empty argument for a
+// local search. Recover only an unambiguous literal noun phrase. No path is
+// derived, the user must still choose the folder and review the query.
+fn local_phrase(goal: &str) -> Option<&str> {
+    fn strip<'a>(s: &'a str, prefixes: &[&str]) -> Option<&'a str> {
+        prefixes
+            .iter()
+            .filter(|p| {
+                s.get(..p.len())
+                    .is_some_and(|head| head.eq_ignore_ascii_case(p))
+            })
+            .max_by_key(|p| p.len())
+            .map(|p| &s[p.len()..])
+    }
+    let raw = goal.trim().trim_end_matches(['.', '?', '!']);
+    let polite = strip(
+        raw,
+        &[
+            "could you ",
+            "can you ",
+            "will you ",
+            "would you ",
+            "would you mind ",
+            "please ",
+            "i need you to ",
+            "help me ",
+        ],
+    )
+    .unwrap_or(raw);
+    let clause = strip(polite, &["please ", "help me "]).unwrap_or(polite);
+    let rest = strip(
+        clause,
+        &[
+            "hunting down ",
+            "hunt down ",
+            "track down ",
+            "tracking down ",
+            "locate ",
+            "locating ",
+            "find ",
+            "finding ",
+            "look for ",
+            "looking for ",
+            "search for ",
+            "searching for ",
+            "dig up ",
+            "pull up ",
+        ],
+    )?;
+    let rest = strip(
+        rest,
+        &[
+            "the ", "my ", "our ", "those ", "these ", "all the ", "all my ",
+        ],
+    )
+    .unwrap_or(rest);
+    let lower = rest.to_ascii_lowercase();
+    let boundary = [" in ", " on ", " from ", " under "]
+        .iter()
+        .filter_map(|p| lower.find(p))
+        .min()?;
+    let location = &lower[boundary..];
+    if !location.split_whitespace().any(|w| {
+        matches!(
+            w,
+            "folder"
+                | "folders"
+                | "directory"
+                | "drive"
+                | "desktop"
+                | "downloads"
+                | "computer"
+                | "machine"
+                | "laptop"
+                | "pc"
+                | "documents"
+                | "files"
+        )
+    }) || location
+        .split_whitespace()
+        .any(|w| matches!(w, "or" | "then" | "and" | "except" | "without"))
+        || location.contains(['/', '\\', ':', '@'])
+    {
+        return None;
+    }
+    let phrase = rest[..boundary].trim().trim_matches(['"', '“', '”']);
+    let words: Vec<_> = phrase.split_whitespace().collect();
+    if words.is_empty()
+        || words.len() > 8
+        || phrase.chars().count() > 100
+        || !phrase
+            .chars()
+            .all(|c| c.is_alphanumeric() || " -_.'’".contains(c))
+        || !phrase.starts_with(char::is_alphanumeric)
+        || !phrase.chars().any(char::is_alphabetic)
+        || words.iter().any(|s| {
+            matches!(
+                s.to_ascii_lowercase().as_str(),
+                "and"
+                    | "or"
+                    | "then"
+                    | "except"
+                    | "files"
+                    | "file"
+                    | "folders"
+                    | "folder"
+                    | "duplicates"
+                    | "stuff"
+                    | "something"
+                    | "everything"
+                    | "password"
+                    | "passphrase"
+                    | "token"
+                    | "secret"
+                    | "credentials"
+                    | "email"
+                    | "emails"
+                    | "ignore"
+            )
+        })
+    {
+        return None;
+    }
+    Some(phrase)
+}
 fn clean(goal: &str, raw: &str) -> Option<Choice> {
     if raw.len() > 2600 {
         return None;
@@ -358,6 +483,11 @@ fn clean(goal: &str, raw: &str) -> Option<Choice> {
       matches!(tool,"control"|"launch")&&!s.chars().all(|c|c.is_alphanumeric()||" +._-".contains(c)){
         choice.subject.clear()
     }
+    if tool == "local" && choice.subject.is_empty() {
+        if let Some(value) = local_phrase(goal) {
+            choice.subject = value.to_owned();
+        }
+    }
     Some(choice)
 }
 fn payload(conn: &Connection, goal: &str, source: &Model) -> Value {
@@ -416,6 +546,40 @@ mod tests {
         assert!(candidate("Could you dig up seven photos of buses?"));
         assert!(candidate("Encuentra cinco fotos de tortugas."));
         assert!(result("Encuentra cinco fotos de tortugas.", "photos", "tortugas").is_some());
+    }
+    #[test]
+    fn local_review_recovers_only_literal_and_unambiguous_terms() {
+        for (q, term) in [
+            (
+                "Would you mind hunting down those invoices in a folder on this machine?",
+                "invoices",
+            ),
+            (
+                "Could you help me find the Q3 reports in my downloads?",
+                "Q3 reports",
+            ),
+            ("Look for “Red fox” in this directory.", "Red fox"),
+            (
+                "Please track down lake_2026.pdf on my desktop",
+                "lake_2026.pdf",
+            ),
+        ] {
+            let proposal = result(q, "local", "a different term").unwrap();
+            assert_eq!(proposal.subject, term);
+            assert!(q.contains(&proposal.subject));
+        }
+        for q in [
+            "Find the files in this folder",
+            "Find red or blue on my PC",
+            "Find everything on my desktop",
+            "Find /other/path in the folder",
+            "Find backups in my folder then copy them",
+            "Find password in files",
+            "Find backups on https://example.test/folder",
+            "Look for cats in Zürich",
+        ] {
+            assert!(local_phrase(q).is_none(), "{q}")
+        }
     }
     #[test]
     fn proposals_only_copy_user_text() {

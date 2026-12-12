@@ -219,7 +219,7 @@ pub(crate) fn verify_selection(m: &Model) -> Result<()> {
     const STALE: &str = "Model files changed or became unavailable. Refresh the model library.";
     const ENDPOINT: &str = "Invalid loopback endpoint. Refresh the local server catalog.";
     if m.provider == "Ollama API" {
-        // chat::connect uses the fixed 127.0.0.1:11434 endpoint.
+        // The explicit endpoint registry owns the port. Model supplies no path.
         return m
             .path
             .as_os_str()
@@ -449,18 +449,20 @@ pub fn discover() -> Vec<Model> {
 pub fn browse(folder: bool, stop: &std::sync::atomic::AtomicBool) -> Result<Vec<Model>> {
     let mut out = vec![];
     if folder {
-        if let Some(dir) = crate::windows::focus::pick(stop, || rfd::FileDialog::new()
-            .set_title("Locate the Ollama models folder or a GGUF library")
-            .pick_folder())?
-        {
+        if let Some(dir) = crate::windows::focus::pick(stop, || {
+            rfd::FileDialog::new()
+                .set_title("Locate the Ollama models folder or a GGUF library")
+                .pick_folder()
+        })? {
             crate::audit::directory(&dir)?;
             ollama(&dir, &mut out);
             gguf(&dir, 6, "Folder", &mut out, &mut 512);
         }
-    } else if let Some(file) = crate::windows::focus::pick(stop, || rfd::FileDialog::new()
-        .add_filter("GGUF", &["gguf"])
-        .pick_file())?
-    {
+    } else if let Some(file) = crate::windows::focus::pick(stop, || {
+        rfd::FileDialog::new()
+            .add_filter("GGUF", &["gguf"])
+            .pick_file()
+    })? {
         let parent = file.parent().ok_or("Pick a local model")?;
         crate::audit::directory(parent)?;
         if directory(parent) {

@@ -63,6 +63,7 @@ impl Conversation {
 }
 pub(crate) struct Connection {
     online: Option<crate::online::Route>,
+    server: Option<crate::endpoints::Route>,
     url: String,
     key: String,
     pub(crate) model: String,
@@ -77,6 +78,7 @@ pub(crate) fn connect(
         return Ok((
             Connection {
                 online: Some(crate::online::connect(source)?),
+                server: None,
                 url: String::new(),
                 key: String::new(),
                 model: source.label.clone(),
@@ -86,31 +88,15 @@ pub(crate) fn connect(
         ));
     }
     crate::library::verify_selection(source)?;
-    if source.provider == "Ollama API" {
+    if crate::endpoints::is_server(source) {
         return Ok((
             Connection {
                 online: None,
-                url: "http://127.0.0.1:11434/api/chat".into(),
+                server: Some(crate::endpoints::connect(source, stop)?),
+                url: String::new(),
                 key: String::new(),
                 model: source.label.clone(),
-                ollama: true,
-            },
-            None,
-        ));
-    }
-    if source.provider == "Local API" {
-        let port = source
-            .path
-            .to_string_lossy()
-            .parse::<u16>()
-            .map_err(|_| "Invalid endpoint")?;
-        return Ok((
-            Connection {
-                online: None,
-                url: format!("http://127.0.0.1:{port}/v1/chat/completions"),
-                key: String::new(),
-                model: source.label.clone(),
-                ollama: false,
+                ollama: source.provider == "Ollama API",
             },
             None,
         ));
@@ -163,6 +149,7 @@ pub(crate) fn connect(
     Ok((
         Connection {
             online: None,
+            server: None,
             url: format!("http://127.0.0.1:{port}/v1/chat/completions"),
             key,
             model: "local".into(),
@@ -171,59 +158,21 @@ pub(crate) fn connect(
         Some(server),
     ))
 }
-pub fn server_models(port: u16, ollama: bool) -> Result<Vec<Model>> {
-    if ollama {
-        let data = planner::response(
-            planner::client()?
-                .get("http://127.0.0.1:11434/api/tags")
-                .timeout(Duration::from_secs(4))
-                .send()
-                .map_err(|_| {
-                    "Ollama is not listening on port 11434. You can also select its models folder."
-                })?,
-        )?;
-        let mut models = vec![];
-        for v in data["models"]
-            .as_array()
-            .ok_or("Catalog unavailable")?
-            .iter()
-            .take(100)
-        {
-            let label = v["name"].as_str().unwrap_or_default();
-            if label.is_empty()
-                || label.len() > 180
-                || label.contains("cloud")
-                || v.get("remote_host").is_some()
-                || label.chars().any(char::is_control)
-            {
-                continue;
-            }
-            models.push(Model {
-                id: hash(format!("ollama:{label}")),
-                label: label.into(),
-                provider: "Ollama API".into(),
-                parts: 1,
-                bytes: v["size"].as_u64().unwrap_or_default(),
-                path: PathBuf::new(),
-            });
-        }
-        return Ok(models);
-    }
-    Ok(planner::catalog(port)?
-        .into_iter()
-        .map(|label| Model {
-            id: hash(format!("local:{port}:{label}")),
-            label,
-            provider: "Local API".into(),
-            parts: 1,
-            bytes: 0,
-            path: PathBuf::from(port.to_string()),
-        })
-        .collect())
-}
 pub(crate) fn call(conn: &Connection, request: Value, stop: &AtomicBool) -> Result<String> {
+    if request["messages"].as_array().is_some_and(|rows| {
+        rows.iter().any(|row| {
+            row["content"]
+                .as_str()
+                .is_some_and(crate::online::sensitive)
+        })
+    }) {
+        return Err("Remove credentials from the task.".into());
+    }
     if let Some(route) = &conn.online {
         return crate::online::call(route, request, stop);
+    }
+    if let Some(route) = &conn.server {
+        return crate::endpoints::call(route, request, stop);
     }
     let mut builder = planner::client()?
         .post(&conn.url)
@@ -254,7 +203,12 @@ pub(crate) fn call(conn: &Connection, request: Value, stop: &AtomicBool) -> Resu
                     &v["choices"][0]["message"]["content"]
                 };
                 let result = s.as_str().unwrap_or_default().trim();
-                if result.is_empty() || result.len() > 16000 || result.contains('\0') {
+                if result.is_empty()
+                    || result.len() > 16000
+                    || result.contains('\0')
+                    || crate::online::sensitive(result)
+                    || (!conn.key.is_empty() && result.contains(&conn.key))
+                {
                     return Err("Model returned no usable text.".into());
                 }
                 return Ok(result.to_owned());
@@ -864,6 +818,9 @@ pub fn ask(
     if prompt.trim().is_empty() || prompt.chars().count() > 2400 {
         return Err("Enter a request up to 2,400 characters.".into());
     }
+    if crate::online::sensitive(prompt) {
+        return Err("Remove credentials from the message.".into());
+    }
     let id = token();
     let dir = base.join(format!("chat-{id}"));
     fs::create_dir(&dir).map_err(|e| e.to_string())?;
@@ -903,7 +860,7 @@ pub fn ask(
             &current,
             c.turns.last(),
             model_id,
-            crate::online::is_online(&source.provider),
+            crate::online::is_online(&source.provider) || crate::endpoints::is_server(source),
         )
     };
     let translate = wants_translation(goal);
@@ -925,8 +882,8 @@ pub fn ask(
     };
     emit("Model", "connecting", &source.label);
     let (conn, guard) = connect(source, swarm, stop)?;
-    if let Some(host)=&guard{
-        emit("Runtime","ready",host.device.as_deref().unwrap_or("CPU"));
+    if let Some(host) = &guard {
+        emit("Runtime", "ready", host.device.as_deref().unwrap_or("CPU"));
     }
     let messages = |role: &str, system: &str, extra: &str, limit: usize| {
         let m = [
@@ -948,13 +905,16 @@ pub fn ask(
     // No quoted material, previous chat, files or tool output is a source of
     // authority for a proposal. Reuse the loaded model for a plain reply.
     if consider && analysis.is_none() && checked.is_none() && !translate && !continuation(goal) {
-        emit("Coordinator","routing","");
-        let choice=crate::router::consider(&conn,goal,source,stop,&mut log)?;
-        if let Some(choice)=choice{
-            verify(&fs::read(dir.join("receipts.jsonl")).map_err(|e|e.to_string())?,&chain.anchor)?;
-            create(&dir.join("anchor.json"),&bytes(&chain.anchor)?)?;
-            emit("Coordinator","proposal","");
-            return Ok(choice.finish(goal,source,chain.anchor))
+        emit("Coordinator", "routing", "");
+        let choice = crate::router::consider(&conn, goal, source, stop, &mut log)?;
+        if let Some(choice) = choice {
+            verify(
+                &fs::read(dir.join("receipts.jsonl")).map_err(|e| e.to_string())?,
+                &chain.anchor,
+            )?;
+            create(&dir.join("anchor.json"), &bytes(&chain.anchor)?)?;
+            emit("Coordinator", "proposal", "");
+            return Ok(choice.finish(goal, source, chain.anchor));
         }
     }
     let mut agents = vec![];

@@ -85,7 +85,7 @@ fn other_service(s: &str) -> bool {
     .any(|p| s.starts_with(p))
         || (s.starts_with("eyJ") && s.matches('.').count() >= 2)
 }
-fn exposed_token(text: &str) -> bool {
+pub(crate) fn exposed_token(text: &str) -> bool {
     // Catch pasted authorization lines even when the underlying key is
     // opaque or the provider is currently locked. Never echo the input.
     let lowered = text.to_ascii_lowercase();
@@ -144,6 +144,8 @@ fn check_key(provider: &str, key: &str) -> Result<()> {
         false
     };
     if mismatch
+        || key.starts_with("sk-unsloth-")
+        || crate::endpoints::contains_secret(key)
         || other_service(key)
         || !(16..=1024).contains(&key.len())
         || !key
@@ -198,11 +200,13 @@ fn accepts_id(provider: &str, id: &str) -> bool {
         _ => false,
     }
 }
-fn sensitive(text: &str) -> bool {
-    exposed_token(text)
-        || keys()
-            .map(|store| store.values().any(|k| text.contains(k.as_str())))
-            .unwrap_or(true)
+pub(crate) fn active_secret(text: &str) -> bool {
+    keys()
+        .map(|store| store.values().any(|k| text.contains(k.as_str())))
+        .unwrap_or(true)
+}
+pub(crate) fn sensitive(text: &str) -> bool {
+    exposed_token(text) || active_secret(text) || crate::endpoints::contains_secret(text)
 }
 pub fn model(provider: &str, id: &str) -> Result<Model> {
     if !accepts_id(provider, id) || sensitive(id) {

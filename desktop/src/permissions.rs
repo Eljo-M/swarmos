@@ -54,6 +54,9 @@ pub fn confirm_model(
     limit: usize,
     stop: &AtomicBool,
 ) -> Result<()> {
+    if crate::endpoints::is_server(model) {
+        return crate::endpoints::confirm(app, model, purpose, limit, stop);
+    }
     if !online::is_online(&model.provider) {
         return Ok(());
     }

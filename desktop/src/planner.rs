@@ -139,6 +139,7 @@ pub(crate) fn client() -> Result<Client> {
         .timeout(Duration::from_secs(35))
         .connect_timeout(Duration::from_millis(750))
         .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
         .no_proxy()
         .build()
         .map_err(|e| e.to_string())
@@ -159,7 +160,7 @@ pub fn catalog(port: u16) -> Result<Vec<String>> {
         .ok_or("Incompatible model catalog")?
         .iter()
         .filter_map(|v| v["id"].as_str())
-        .filter(|s| !s.is_empty() && s.len() <= 160 && !s.chars().any(|c| c.is_control()))
+        .filter(|s| crate::endpoints::safe_model_id(s))
         .take(80)
         .map(str::to_owned)
         .collect();
@@ -239,7 +240,7 @@ pub fn suggest(
     custom: Option<PathBuf>,
     stop: &AtomicBool,
 ) -> Result<Proposal> {
-    if request.trim().is_empty() || request.len() > 600 {
+    if request.trim().is_empty() || request.len() > 600 || crate::online::sensitive(request) {
         return Err("Enter a short selection request.".into());
     }
     let local = port == 0;

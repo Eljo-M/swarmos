@@ -9,6 +9,7 @@ mod code_diff;
 mod code_review;
 mod compute;
 mod dispatch;
+mod endpoints;
 mod fabrication;
 mod gallery;
 mod grounding;
@@ -174,16 +175,18 @@ async fn choose(state: State<'_, Session>, sample: bool) -> Result<Option<Previe
             }
             files
         } else {
-            let Some(files) = windows::focus::pick(stop, || rfd::FileDialog::new()
-                .set_title("Choose local files to audit")
-                .add_filter(
-                    "Local files",
-                    &[
-                        "txt", "md", "csv", "tsv", "pdf", "xlsx", "docx", "rtf", "pptx", "json",
-                        "png", "jpeg", "jpg", "webp",
-                    ],
-                )
-                .pick_files())?
+            let Some(files) = windows::focus::pick(stop, || {
+                rfd::FileDialog::new()
+                    .set_title("Choose local files to audit")
+                    .add_filter(
+                        "Local files",
+                        &[
+                            "txt", "md", "csv", "tsv", "pdf", "xlsx", "docx", "rtf", "pptx",
+                            "json", "png", "jpeg", "jpg", "webp",
+                        ],
+                    )
+                    .pick_files()
+            })?
             else {
                 return Ok(None);
             };
@@ -337,10 +340,16 @@ async fn reveal(app: tauri::AppHandle, state: State<'_, Session>, kind: String) 
     .await
 }
 #[tauri::command]
-async fn models(port: u16) -> Result<Vec<String>> {
-    tauri::async_runtime::spawn_blocking(move || planner::catalog(port))
-        .await
-        .map_err(|_| "Catalog interrupted".to_string())?
+async fn models(
+    app: tauri::AppHandle,
+    state: State<'_, Session>,
+    port: u16,
+) -> Result<Vec<String>> {
+    work(state, move |_, stop| {
+        endpoints::approve_legacy(&app, port, None, stop)?;
+        planner::catalog(port)
+    })
+    .await
 }
 #[tauri::command]
 async fn propose(
@@ -357,23 +366,32 @@ async fn propose(
             .as_ref()
             .ok_or("Select files before asking the planner.")?
             .preview;
+        if port != 0 && pick {
+            return Err("Choose one model source for the selection request.".into());
+        }
         let file = if pick {
             Some(
-                windows::focus::pick(stop, || rfd::FileDialog::new()
-                    .set_title("Open a trusted local chat model")
-                    .add_filter("GGUF", &["gguf"])
-                    .pick_file())?
-                    .ok_or("Model selection canceled.")?,
+                windows::focus::pick(stop, || {
+                    rfd::FileDialog::new()
+                        .set_title("Open a trusted local chat model")
+                        .add_filter("GGUF", &["gguf"])
+                        .pick_file()
+                })?
+                .ok_or("Model selection canceled.")?,
             )
         } else {
             None
         };
+        if port != 0 {
+            endpoints::approve_legacy(&app, port, Some(&id), stop)?;
+        }
         planner::suggest(plan, &root(&app)?, &request, port, &id, file, stop)
     })
     .await
 }
 #[tauri::command]
 async fn inventory(
+    app: tauri::AppHandle,
     state: State<'_, Session>,
     mode: String,
     port: u16,
@@ -383,11 +401,26 @@ async fn inventory(
         let items = match mode.as_str() {
             "scan" => library::discover(),
             "file" | "folder" => library::browse(mode == "folder", stop)?,
-            "ollama" => chat::server_models(11434, true)?,
-            "server" => chat::server_models(port, false)?,
+            "ollama" | "server" => {
+                let (kind, target) = if mode == "ollama" {
+                    ("ollama", 11434)
+                } else {
+                    ("openai", port)
+                };
+                return Ok(endpoints::probe(
+                    &app,
+                    t,
+                    kind,
+                    target,
+                    zeroize::Zeroizing::new(String::new()),
+                    stop,
+                )?
+                .models);
+            }
             _ => return Err("Unknown library".into()),
         };
         if mode == "scan" {
+            endpoints::clear()?;
             t.chat.library.retain(|m| online::is_online(&m.provider))
         }
         t.chat.pin(items.clone());
@@ -720,9 +753,11 @@ async fn work_source(state: State<'_, Session>) -> Result<Option<source_tool::Pr
     work(state, move |t, stop| {
         t.code.pending = None;
         t.desk.pending = None;
-        let Some(path) = windows::focus::pick(stop, || rfd::FileDialog::new()
-            .set_title("Choose a local UTF-8 source or document · up to 256 KiB")
-            .pick_file())?
+        let Some(path) = windows::focus::pick(stop, || {
+            rfd::FileDialog::new()
+                .set_title("Choose a local UTF-8 source or document · up to 256 KiB")
+                .pick_file()
+        })?
         else {
             return Ok(None);
         };
@@ -910,6 +945,8 @@ fn main() {
             studio_review,
             displays,
             inventory,
+            endpoints::endpoint_probe,
+            endpoints::endpoint_disconnect,
             converse,
             queue::queue_plan,
             queue::handoff::queue_revision,
