@@ -100,6 +100,12 @@ def verify_replay(replay, project, roles, chains, heads, outputs, columns):
     for i, role in enumerate(roles):
         raw = read(project / f"{i+1:02d}-{role}.txt", 16000)
         require(_digest(raw) == outputs[i+1] and b"\0" not in raw, "specialist export mismatch")
+        # The editor signs the original submission plus its final LF. Compare
+        # the numbered seat before applying Windows note normalization.
+        agent = f"agent{i+1}"
+        if agent in chains:
+            require(chains[agent][-1]["post_state_hash"] == _digest(raw + b"\n"),
+                    "editor report does not match specialist export")
         note = raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
         text = note.decode("utf-8")
         payload.extend([role.encode(), b64encode(note)])

@@ -136,10 +136,16 @@ function settle(seconds) {
   if (!aim && influence<.0001) influence=velocity=0;
 }
 function clearPointer() {aim=null;influence=velocity=0;}
-let yaw = 0, tilt = 0, held = null, loop = true;
+let yaw = 0, tilt = 0, held = null, loop = false;
 const shape = find('#shape');
 shape.onclick = () => {
   loop = !loop;
+  // The two forms share the same shell once folded. Reveal the chosen
+  // form immediately, including when the viewer has paused mid-transition.
+  if (progress>.01) {
+    stage.scrollIntoView({block:'start',behavior:'instant'});
+    resetScene();
+  }
   shape.textContent = loop?'Try knot':'Try loop';
   shape.setAttribute('aria-label',shape.textContent);
   find('#resetSpin').click();
@@ -164,7 +170,7 @@ canvas.addEventListener('pointermove',e=>{
 });
 canvas.addEventListener('pointerleave',()=>{aim=null;});
 canvas.addEventListener('lostpointercapture',()=>{held=null;aim=null;});
-find('#resetSpin').onclick=()=>{clearPointer();yaw=tilt=clock=0;arrival=1;resize();};
+find('#resetSpin').onclick=()=>{clearPointer();yaw=tilt=clock=0;resize();};
 canvas.onkeydown=e=>{
   const moves={ArrowLeft:[-.18,0],ArrowRight:[.18,0],ArrowUp:[0,-.18],ArrowDown:[0,.18]};
   if (e.key==='Home'){e.preventDefault();find('#resetSpin').click();}
@@ -179,7 +185,7 @@ const stage=find('.stageWrap'), cue=find('.scrollCue span');
 const springs=Array.from({length:12},()=>({x:0,v:0}));
 const clamp=x=>Math.min(1,Math.max(0,x));
 const ease=x=>clamp(x)**2*(3-2*clamp(x));
-let arrival=reduced.matches ? 1 : 0, progress=0;
+let progress=0;
 function advance(seconds){
   const runway=stage.offsetHeight-find('.hero').offsetHeight;
   const target=reduced.matches || !runway ? 0 : clamp((64-stage.getBoundingClientRect().top)/(runway+64));
@@ -189,12 +195,10 @@ function advance(seconds){
     s.v=(s.v-rate*slope*seconds)*decay;
   }
   progress=springs[5].x;
-  arrival=clamp(arrival+seconds/1.65);
-  const label=progress<.22?'Scroll to assemble':progress<.64?'Scroll to unfold':'Inspect the recorded result';
+  const label=progress<.22?'Scroll to explore':progress<.64?'Scroll to unfold':'Inspect the recorded result';
   if(cue.textContent!==label)cue.textContent=label;
 }
 function resetScene(){
-  arrival=1;
   progress=0;
   for (const s of springs) {s.x=0;s.v=0;}
 }
@@ -203,19 +207,59 @@ function render() {
   ctx.clearRect(0,0,w,h);
   if (!w || !h) return;
   const small=canvas.clientWidth<610, mid=canvas.clientWidth<935;
-  const scale=Math.min(w*(small ? .90:mid ? .82:.69)/8.4,h/5.85);
+  const scale=Math.min(w*(small ? .94:mid ? .86:.74)/7.4,h/5.35);
   const lanes=small?3:5, count=small?30:43, total=lanes*count;
   const orb=ease((progress-.045)/.36)*(1-ease((progress-.6)/.34));
   const azimuth=yaw+.245*sin(clock*.55),pitch=tilt+.15*sin(clock*.77);
   const cy=cos(azimuth), sy=sin(azimuth), ct=cos(pitch), st=sin(pitch);
-  const roll=-.2+.035*sin(clock*.63)-.23*orb;
+  const roll=(loop?-.15:-.33)+.035*sin(clock*.63)-.23*orb;
   const cr=cos(roll),sr=sin(roll);
-  const items=[];
+  const items=[], lights=[];
+  // Fit the fully projected geometry, including the back of the extruded
+  // cursors. A single ratio keeps the knot rigid as the camera turns.
+  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+  function include(p,r){
+    left=Math.min(left,p.x-r);right=Math.max(right,p.x+r);
+    top=Math.min(top,p.y-r);bottom=Math.max(bottom,p.y+r);
+  }
   const project=(x,y,z)=>{
     const a=cy*x+sy*z,b=cy*z-sy*x,depth=b*ct-y*st,c=y*ct+st*b;
     const k=scale*15/(15-depth);
     return {x:w*.5+k*(a*cr-c*sr),y:h*.5+k*(a*sr+c*cr),depth};
   };
+  // The luminous surface and cursor tracks share the same moving frame.
+  // Offset rings along its normal, with a three-lobed twist around the tube.
+  function section(t){
+    const x=loop?3.37*sin(t):sin(t)+2*sin(2*t);
+    const y=loop?1.58*sin(2*t):cos(t)-2*cos(2*t);
+    const dx=loop?3.37*cos(t):cos(t)+4*cos(2*t);
+    const dy=loop?3.16*cos(2*t):-sin(t)+4*sin(2*t);
+    const length=Math.hypot(dx,dy);
+    const band=.51+.20*cos(3*t-.8)+.05*sin(5*t+clock);
+    return {x:1.11*x,y:.95*y,z:loop ? .82*cos(t) : -sin(3*t),dx,dy,nx:dy/length,ny:-dx/length,band};
+  }
+  const dissolve=ease((progress-.02)/.39);
+  const rings=small?128:208, across=small?18:28;
+  if(dissolve<1)for(let i=0;i<rings;i++){
+    const t=tau*i/rings+clock*.042;
+    const f=section(t);
+    for(let j=0;j<across;j++){
+      const a=tau*j/across+3*t+clock*.18;
+      const r=f.band*(1+.20*cos(3*a+4*t)+.10*cos(5*a+clock));
+      const lateral=r*cos(a);
+      const z=f.z+r*sin(a);
+      const x=f.x+f.nx*lateral, y=f.y+f.ny*lateral+.39*z;
+      // Draw the surface inward as it fades so its vanishing outline
+      // cannot change the camera framing at the end of the transition.
+      const shrink=1-.82*dissolve;
+      const p=project(shrink*x,shrink*y,shrink*z);
+      const glint=Math.max(0,cos(3*t-clock*1.8+.5*cos(a)))**10;
+      const light=clamp(.42+.22*p.depth+.17*cos(a+2*t)+.28*glint);
+      const radius=Math.max(.49,scale*(.008+.013*light+.003*sin(3*a)));
+      lights.push({...p,light,radius});
+      include(p,radius);
+    }
+  }
   // A golden-angle shell distributes the pointers at nearly equal solid angles.
   // Closer to the viewer the same cursor subtends a larger angle.
   for(let j=0;j<total;j++){
@@ -226,13 +270,9 @@ function render() {
     const t=tau*(i+lane*.435)/count+clock*.37;
     const phase=lane*tau/(lanes-1)+t*2+clock*.66;
     const r=lane===0?0:.39+.085*sin(t*4);
-    const baseX=loop?3.35*sin(t):.81*(sin(t)+2*sin(2*t));
-    const baseY=loop?1.46*sin(2*t):.81*(cos(t)-2*cos(2*t));
-    const dx=loop?3.35*cos(t):cos(t)+4*cos(2*t);
-    const dy=loop?2.92*cos(2*t):-sin(t)+4*sin(2*t);
-    const span=Math.hypot(dx,dy);
-    const radial=r*cos(phase)/span;
-    const X=baseX+dy*radial,Y=baseY-dx*radial,Z=(loop ? .9*cos(t):-sin(3*t))+r*sin(phase);
+    const f=section(t), {dx,dy}=f;
+    const Z=f.z+r*sin(phase);
+    const X=f.x+f.nx*r*cos(phase),Y=f.y+f.ny*r*cos(phase)+.39*Z;
     const lat=1-(j+.5)*2/total;
     const az=seed+clock*.62+gather*2.9;
     const radius=2.15+.045*sin(3*clock+j*.61);
@@ -241,10 +281,9 @@ function render() {
     const strand=j%2, along=(j-strand)/total;
     const twist=along*tau*1.55-clock*.92+strand*Math.PI;
     const sweep=sin(Math.PI*unfold);
-    const early=1-ease((arrival-.16*(1+cos(seed)))/.68);
     const lift=sin(gather*Math.PI);
-    const angle=seed*7+early*1.45+speed*.1;
-    const spread=early*(2.5+3*cos(seed)**2)+lift*(.7+.35*sin(seed))+sweep*.65;
+    const angle=seed*7+speed*.1;
+    const spread=lift*(.7+.35*sin(seed))+sweep*.65;
     let x=((1-gather)*X+gather*ring*cos(az))*(1-unfold)+unfold*7.1*(along-.5);
     let y=((1-gather)*Y+gather*radius*lat)*(1-unfold)+unfold*(.87*sin(twist)+.75*(along-.5));
     let z=((1-gather)*Z+gather*ring*sin(az))*(1-unfold)+unfold*1.4*cos(twist);
@@ -253,21 +292,32 @@ function render() {
     z+=spread*sin(seed)*.87;
     const p=project(x,y,z);
     const ox=p.x, oy=p.y;
-    const rx=p.x-cursor[0]*w,ry=p.y-cursor[1]*h;
-    const glow=influence*Math.max(0,1-(rx*rx+ry*ry)/(scale*scale*2.6))**2;
-    p.x+=glow*(.45*rx-.18*ry);
-    p.y+=glow*(.45*ry+.18*rx);
     const tangent=project(x+.03*dx,y+.03*dy,z);
     const direction=Math.atan2(tangent.y-oy,tangent.x-ox);
     const orbitAngle=seed+gather*2.9+Math.PI/2;
     const spin=direction+gather*(orbitAngle-direction)*(1-unfold)+unfold*(twist+clock*.92-direction)
-               +3*early+gather*(1-unfold)*.45*sin(clock*.62+seed);
-    items.push({...p,angle:spin+.97,lane,bank:.84*sin(phase+seed*.16)+.3*sin(az)*orb,shine:cos(phase-.5),glow,early});
+               +gather*(1-unfold)*.45*sin(clock*.62+seed);
+    const size=scale*(small ? .55:.455)*(lane===0?1.22:.92)*(1+.27*orb)*15/(15-p.depth);
+    include(p,size);
+    items.push({...p,angle:spin+.97,size,lane,bank:.84*sin(phase+seed*.16)+.3*sin(az)*orb,shine:cos(phase-.5)});
+  }
+  const fit=Math.min(1.16,.91*w/(right-left),.91*h/(bottom-top));
+  const unit=scale*fit;
+  function locate(p,radius){
+    p.x=w/2+(p.x-(left+right)/2)*fit;
+    p.y=h/2+(p.y-(top+bottom)/2)*fit;
+    const u=p.x-cursor[0]*w,v=p.y-cursor[1]*h;
+    const edge=Math.min(p.x,w-p.x,p.y,h-p.y)-radius;
+    // Taper the vortex near the rim rather than clipping displaced particles.
+    const force=influence*clamp(1-(u*u+v*v)/(unit*unit*3.1))**2*ease(edge/(unit*.8));
+    p.x+=(.56*u-.24*v)*force;
+    p.y+=(.56*v+.24*u)*force;
+    return force;
   }
   // Soft illumination behind the shell and a contact glow beneath it.
   ctx.save();
   ctx.translate(w/2,h/2);
-  ctx.scale(scale,scale);
+  ctx.scale(unit,unit);
   const halo=ctx.createRadialGradient(0,0,.35,0,0,4.8);
   halo.addColorStop(0,'rgba(64,156,255,'+(.14+.27*orb)+')');
   halo.addColorStop(.63,'rgba(21,98,210,.07)');
@@ -283,14 +333,31 @@ function render() {
   ctx.fillStyle=pool;
   ctx.fillRect(-4,-4,8,8);
   ctx.restore();
+  if(lights.length){
+    const colors=['#103a74','#145796','#137ccc','#289bec','#53c5ff','#96e7ff','#e3fcff','#ffffff'];
+    const paths=colors.map(()=>new Path2D());
+    for(const p of lights){
+      const force=locate(p,p.radius*fit*1.5);
+      const r=p.radius*fit*(1+.5*force);
+      const path=paths[Math.round(7*clamp(p.light+.58*force))];
+      path.moveTo(p.x+r,p.y);
+      path.arc(p.x,p.y,r,0,tau);
+    }
+    ctx.save();
+    ctx.globalAlpha=1-dissolve;
+    paths.forEach((path,i)=>{ctx.fillStyle=colors[i];ctx.fill(path);});
+    ctx.restore();
+  }
   items.sort((a,b)=>a.depth-b.depth);
   for (const p of items){
-    const light=clamp(.43+p.depth*.21+p.shine*.17+p.glow);
-    const size=scale*(small ? .55:.455)*(p.lane===0?1.22:.92)*(1+.27*orb)*15/(15-p.depth);
+    if(p.lane!==0 && !dissolve)continue;
+    const size=p.size*fit*(.61+.39*dissolve);
+    const glow=locate(p,size);
+    const light=clamp(.43+p.depth*.21+p.shine*.17+glow);
     const edge=Math.sin(p.bank);
     const spec=Math.max(0,Math.cos(p.bank*2.2+p.angle-.9))**8;
     ctx.save();
-    ctx.globalAlpha=(1-.24*p.early)*(.66+.34*light);
+    ctx.globalAlpha=(p.lane===0?1:dissolve)*(.66+.34*light);
     ctx.translate(p.x,p.y);
     ctx.rotate(p.angle);
     ctx.scale(size*Math.cos(p.bank),size);
@@ -343,7 +410,7 @@ function tick(now) {
 function update(){
   cancelAnimationFrame(frame);
   if (!animate) cue.textContent='Paused · Drag to turn';
-  canvas.setAttribute('aria-label','Cursor sculpture. '+(animate && !reduced.matches?'Scroll to assemble it. ':'')+
+  canvas.setAttribute('aria-label','Cursor sculpture. '+(animate && !reduced.matches?'Scroll to unfold it. ':'')+
     'Drag or use the arrow keys to turn. Home resets the angle.');
   if (!animate || document.hidden || !visible || reduced.matches) {clearPointer();render();}
   motion.setAttribute('aria-label', animate?'Pause animation':'Play animation');
