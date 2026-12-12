@@ -16,6 +16,11 @@ import (
 const initMessage = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"test","version":"1"},"capabilities":{},"protocolVersion":"2025-11-25"}}`
 
 func TestFlags(t *testing.T) {
+	for _, args := range [][]string{{"-demo", "-workspace", "."}, {"-demo", "-scenario"}, {"-demo", "-stdio"}, {"-demo", "-unix", "x"}} {
+		if _, err := parse(args, io.Discard); err == nil {
+			t.Errorf("accepted %q", args)
+		}
+	}
 	for _, args := range [][]string{{"-listen", ":0"}, {"-listen", "0.0.0.0:88"}, {"-listen", "example.org:443"}, {"-listen", "[::]:3001"}, {"-stdio", "-scenario"}, {"-stdio", "-unix", "x"}, {"unexpected"}} {
 		if _, err := parse(args, io.Discard); err == nil {
 			t.Errorf("accepted %q", args)

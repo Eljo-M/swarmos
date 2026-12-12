@@ -6,12 +6,12 @@ NODE ?= node
 JOBS ?= 4
 override ENGINE_BUILD := engine/build
 
-.PHONY: test test-mirror test-portable vet kernel test-kernel test-native verify test-sanitize test-python test-formal test-web check-native
+.PHONY: test test-mirror test-portable vet kernel test-kernel test-native verify test-sanitize test-python test-formal test-web check-native demo
 
 test: test-mirror
 
 # The race detector needs a host C compiler even when the bridge is pure Go.
-test-mirror test-native: export CGO_ENABLED = 1
+test-mirror test-native demo: export CGO_ENABLED = 1
 test-mirror:
 	$(GO) -C controlplane test -tags=nocgo -race ./...
 
@@ -29,6 +29,12 @@ kernel: check-native
 	$(CMAKE) -S engine -B "$(ENGINE_BUILD)" -DCMAKE_BUILD_TYPE=Release -DSWARMOS_SANITIZE=OFF -DBUILD_TESTING=ON
 	$(CMAKE) --build "$(ENGINE_BUILD)" --config Release --parallel $(JOBS)
 
+# Relink after building the external kernel archive. Run from the repository
+# root so optional SWARMOS_TRACE_OUT paths resolve from the invoking directory.
+demo: kernel
+	$(GO) -C controlplane build -a -o "../$(ENGINE_BUILD)/swarmd" ./cmd/swarmd
+	"$(ENGINE_BUILD)/swarmd" -demo -web web/index.html
+
 test-kernel: kernel
 	$(CTEST) --test-dir "$(ENGINE_BUILD)" -C Release -LE '^simulation$$' --output-junit units.xml --output-on-failure --no-tests=error
 	$(CTEST) --test-dir "$(ENGINE_BUILD)" -C Release -L '^simulation$$' --output-on-failure --no-tests=error
@@ -44,7 +50,7 @@ test-sanitize: check-native
 
 test-python:
 	$(PYTHON) contracts/verify.py
-	$(PYTHON) -m pytest -q eval/research_ablation
+	$(PYTHON) -m pytest -q eval/research_ablation eval/unsloth_bridge
 
 test-formal: test-kernel
 	$(PYTHON) -B eval/kernel_formal/run.py --check-report results/kernel_benchmarks.json

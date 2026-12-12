@@ -4,12 +4,48 @@ package kernelbridge
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
 )
+
+func TestSignedJailedExecution(t *testing.T) {
+	h, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	seed := make([]byte, 32)
+	key, err := PublicKey(seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for code, want := range map[int]ReceiptKind{0: VerifiedExec, 42: RefutedExec, 1: 0} {
+		req := fmt.Sprintf(`{"argv":["/usr/bin/python3","-I","-B","-S","-c","raise SystemExit(%d)"],"timeout_ms":5000}`, code)
+		raw, r, err := h.CallSigned(Exec, []byte(req), seed, receiptTS)
+		if want == 0 {
+			if err != ErrDenied || raw != nil || r.Signature != nil {
+				t.Fatal(r, err)
+			}
+			continue
+		}
+		var result struct {
+			Code    *int `json:"exit_code"`
+			Receipt string
+		}
+		if err != nil || r.Kind != want || json.Unmarshal(raw, &result) != nil || result.Code == nil || *result.Code != code {
+			t.Fatal(string(raw), r, err)
+		}
+		digest, err := hex.DecodeString(result.Receipt)
+		if err != nil || Verify(key, digest, r) != nil {
+			t.Fatal(result, err)
+		}
+	}
+}
 
 func TestNativeWorkspaceOwnership(t *testing.T) {
 	parent := t.TempDir()

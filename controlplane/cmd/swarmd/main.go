@@ -24,12 +24,15 @@ import (
 	"github.com/Eljo-M/swarmos/controlplane/internal/api"
 	kb "github.com/Eljo-M/swarmos/controlplane/internal/kernelbridge"
 	"github.com/Eljo-M/swarmos/controlplane/internal/mcp"
+	"github.com/Eljo-M/swarmos/controlplane/internal/router/showcase"
 	"github.com/Eljo-M/swarmos/controlplane/internal/workflow"
 )
 
 type options struct {
+	desktopMode                  bool
+	companion                    string
 	listen, workspace, web, unix string
-	scenario, stdio              bool
+	scenario, demo, stdio        bool
 }
 
 func parse(args []string, stderr io.Writer) (options, error) {
@@ -45,6 +48,9 @@ func parse(args []string, stderr io.Writer) (options, error) {
 	f.StringVar(&o.workspace, "workspace", "", "dedicated kernel workspace directory (temporary by default)")
 	f.StringVar(&o.web, "web", "", "serve this single HTML file at /")
 	f.BoolVar(&o.scenario, "scenario", false, "run the synthetic contradiction scenario once at startup")
+	f.BoolVar(&o.demo, "demo", false, "run the signed native demonstration in a fresh temporary workspace")
+	f.BoolVar(&o.desktopMode, "desktop", false, "enable local model selection and private swarm jobs")
+	f.StringVar(&o.companion, "native-bridge", "", "explicitly launch a trusted Windows desktop companion with -desktop")
 	f.BoolVar(&o.stdio, "stdio", false, "serve only the tool gateway on standard input/output")
 	f.StringVar(&o.unix, "unix", "", "serve only the tool gateway on this private Unix socket")
 	if err := f.Parse(args); err != nil {
@@ -52,6 +58,12 @@ func parse(args []string, stderr io.Writer) (options, error) {
 	}
 	if f.NArg() != 0 || o.stdio && o.unix != "" || (o.stdio || o.unix != "") && (o.web != "" || o.scenario) {
 		return o, errors.New("unexpected arguments or incompatible transport options")
+	}
+	if o.demo && (o.workspace != "" || o.scenario || o.stdio || o.unix != "") {
+		return o, errors.New("-demo requires temporary storage and a dedicated HTTP scenario")
+	}
+	if o.companion != "" && !o.desktopMode || o.desktopMode && (o.stdio || o.unix != "" || o.web == "") {
+		return o, errors.New("native bridge requires -desktop and desktop mode requires -web over HTTP")
 	}
 	addr, err := netip.ParseAddrPort(o.listen)
 	if err != nil || !addr.Addr().IsLoopback() || addr.Addr().Zone() != "" {
@@ -262,6 +274,28 @@ func run(ctx context.Context, o options, token string, in io.Reader, out, stderr
 		return err
 	}
 	defer ln.Close()
+	if o.demo || o.desktopMode {
+		access := token
+		if access == "" {
+			var nonce [16]byte
+			if _, err := rand.Read(nonce[:]); err != nil {
+				return err
+			}
+			access = hex.EncodeToString(nonce[:])
+			fmt.Fprintf(stderr, "Private desktop code (enter locally, do not share): %s\n", access)
+		}
+		var cleanup func()
+		handler, cleanup, err = desktop(ctx, access, o.companion, events.Publish, handler)
+		if err != nil {
+			return err
+		}
+		defer cleanup()
+	}
+	if o.demo {
+		if err := showcase.Run(ctx, h, o.workspace, events.Publish, stderr); err != nil {
+			return fmt.Errorf("demo: %w", err)
+		}
+	}
 	if o.scenario {
 		if _, err := workflow.Scenario(ctx, h, events.Publish); err != nil {
 			return fmt.Errorf("scenario: %w", err)
@@ -281,6 +315,12 @@ func main() {
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	if o.desktopMode && os.Getenv("SWARMOS_DESKTOP_STDIN") == "1" {
+		go func() {
+			_, _ = io.Copy(io.Discard, os.Stdin)
+			stop()
+		}()
+	}
 	err = run(ctx, o, os.Getenv("SWARMOS_TOKEN"), os.Stdin, os.Stdout, os.Stderr)
 	stop()
 	if err != nil && !errors.Is(err, context.Canceled) {

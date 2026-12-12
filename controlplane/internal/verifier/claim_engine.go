@@ -83,11 +83,12 @@ type Calibration struct {
 }
 
 type Decision struct {
-	Verdict     kernelbridge.Verdict `json:"verdict"`
-	Invalidated []string             `json:"invalidated"`
-	MUS         []string             `json:"mus"`
-	Rank        int                  `json:"rank"`
-	Threshold   *float64             `json:"threshold"`
+	Verdict     kernelbridge.Verdict    `json:"verdict"`
+	Invalidated []string                `json:"invalidated"`
+	MUS         []string                `json:"mus"`
+	Rank        int                     `json:"rank"`
+	Threshold   *float64                `json:"threshold"`
+	ACI         *kernelbridge.ACIResult `json:"aci,omitempty"`
 }
 
 func validReferences(ids []string, valid func(string) bool) bool {
@@ -303,21 +304,46 @@ func dispatchGate(h kernelbridge.Handle, q Calibration, d *Decision) error {
 
 // Verify treats a graph as one research question. An invalidated target
 // abstains and a surviving conflict blocks verification across this graph.
-// A rank of zero means the statistical gate was never reached.
+// The static gate reports rank zero when it was never reached.
 func Verify(h kernelbridge.Handle, g Graph, target string, gate Calibration) (Decision, error) {
 	fail := Decision{Verdict: kernelbridge.Abstain}
-	if err := ValidateGraph(g); err != nil {
+	if err := validateTarget(g, target); err != nil {
 		return fail, err
-	}
-	if !slices.ContainsFunc(g.Claims, func(c Claim) bool { return c.ID == target }) {
-		return fail, ErrGraph
 	}
 	if !validCalibration(gate) {
 		return fail, ErrCalibration
 	}
-	var raw map[string]json.RawMessage
-	if err := kernelbridge.Invoke(h, kernelbridge.Claims, wireGraph(g), &raw); err != nil {
+	request, err := json.Marshal(wireGraph(g))
+	if err != nil {
 		return fail, err
+	}
+	return decide(h, request, g, target, func(d *Decision) error { return dispatchGate(h, gate, d) })
+}
+
+func validateTarget(g Graph, target string) error {
+	if err := ValidateGraph(g); err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(g.Claims, func(c Claim) bool { return c.ID == target }) {
+		return ErrGraph
+	}
+	return nil
+}
+
+// Always validate the certificate locally, including when the input graph
+// carries a valid signature. Only uncontested live targets reach a gate.
+func decide(h kernelbridge.Handle, request []byte, g Graph, target string, gate func(*Decision) error) (Decision, error) {
+	fail := Decision{Verdict: kernelbridge.Abstain}
+	if h == nil {
+		return fail, kernelbridge.ErrInvalid
+	}
+	response, err := h.Call(kernelbridge.Claims, request)
+	if err != nil {
+		return fail, err
+	}
+	var raw map[string]json.RawMessage
+	if kernelbridge.ValidateObject(response) != nil || json.Unmarshal(response, &raw) != nil {
+		return fail, ErrCertificate
 	}
 	d := fail
 	if len(raw) != 2 || json.Unmarshal(raw["invalidated"], &d.Invalidated) != nil || json.Unmarshal(raw["mus"], &d.MUS) != nil || !validateClosure(g, d) {
@@ -330,7 +356,7 @@ func Verify(h kernelbridge.Handle, g Graph, target string, gate Calibration) (De
 		d.Verdict = kernelbridge.Contested
 		return d, nil
 	}
-	if err := dispatchGate(h, gate, &d); err != nil {
+	if err := gate(&d); err != nil {
 		return fail, err
 	}
 	return d, nil

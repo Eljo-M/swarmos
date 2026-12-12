@@ -22,7 +22,7 @@ type portable struct {
 
 var workspaces sync.Map
 
-func Open(workspace string) (Handle, error) {
+func Open(workspace string) (SignedHandle, error) {
 	if !validName(workspace) {
 		return nil, ErrInvalid
 	}
@@ -92,6 +92,10 @@ func (p *portable) Call(op Operation, b []byte) ([]byte, error) {
 	if p.closed {
 		return nil, ErrClosed
 	}
+	return p.call(op, b)
+}
+
+func (p *portable) call(op Operation, b []byte) ([]byte, error) {
 	if err := ValidateObject(b); err != nil {
 		return nil, err
 	}
