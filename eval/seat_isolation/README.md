@@ -1,5 +1,7 @@
 # Independent Linux seat checks
 
+Run `python3 -B eval/seat_isolation/desktop_profile.py desktop/guest` from a combined checkout to check the disposable desktop profile. The test compares the packaged arguments to the independent runtime allowlist with the history bind removed. It checks an active host listener, mount limits, absence of history, namespace separation and invalid requests before launching two editors with the maximum number of anonymous descriptors. Each reported size is metadata. No large input files are allocated. Captured PNGs, frame order, typed text and final editor readbacks are checked locally. The test uses the packaged worker only after checking its digest. It does not start a Windows application or load a model.
+
 This harness exercises the reviewed inventory and duplicate report workers. It uses two actual Xvfb displays, editors and temporary job directories. It never connects to the host display. It cannot run arbitrary agent programs. A different guest revision requires review and a new source digest. The executable passed as the volume helper must be built locally from trusted source.
 
 Use a non-root account with user namespaces enabled on x86-64 Ubuntu 24.04. Install bubblewrap, xvfb, xterm, xfonts-base, python3-xlib, python3-pil, nano, g++ and libssl-dev in the guest. From the repository root, with the matching desktop checkout available, use these commands.

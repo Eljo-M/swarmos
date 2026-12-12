@@ -30,12 +30,22 @@ def inspect():
     status = dict(line.split(":", 1) for line in Path("/proc/self/status").read_text().splitlines())
     check(int(status["CapEff"], 16) == 0 and int(status["CapBnd"], 16) == 0, "capabilities retained")
     check(int(status["NoNewPrivs"]) == 1, "privilege escalation allowed")
-    check(os.statvfs(history).f_flag & os.ST_RDONLY, "writable history")
-    try:
-        with (history / "not-allowed").open("xb"):
-            raise RuntimeError("history file created")
-    except OSError as exc:
-        check(exc.errno in (errno.EROFS, errno.EACCES), "unexpected write error")
+    if sys.argv[3:] == ["disposable"]:
+        check(not os.path.lexists(history), "unexpected history mount")
+        check(not os.listdir("."), "unexpected workspace files")
+        for path, limit in [("/tmp", 64 << 20), ("/home/agent", 16 << 20)]:
+            volume = os.statvfs(path)
+            check(0 < volume.f_blocks * volume.f_frsize <= limit, "unexpected volume limit")
+        files = {}
+    else:
+        check(len(sys.argv) == 3, "invalid probe mode")
+        check(os.statvfs(history).f_flag & os.ST_RDONLY, "writable history")
+        try:
+            with (history / "not-allowed").open("xb"):
+                raise RuntimeError("history file created")
+        except OSError as exc:
+            check(exc.errno in (errno.EROFS, errno.EACCES), "unexpected write error")
+        files = {p.name: sha256(p.read_bytes()).hexdigest() for p in history.iterdir()}
     check({name for _, name in socket.if_nameindex()} == {"lo"}, "external interface")
     with socket.socket() as connection:
         connection.settimeout(1)
@@ -43,7 +53,6 @@ def inspect():
               (errno.ECONNREFUSED, errno.ENETUNREACH), "reached host-local listener")
     names = ["user", "mnt", "net", "pid", "ipc", "uts", "cgroup"]
     namespaces = {n: os.readlink("/proc/self/ns/" + n) for n in names}
-    files = {p.name: sha256(p.read_bytes()).hexdigest() for p in history.iterdir()}
     return dict(namespaces=namespaces, files=files)
 
 
