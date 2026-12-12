@@ -91,6 +91,53 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(self.inspect(self.steps),
                          dict(file_readbacks=1, restored_snapshot=digest("base"), blocked_observations=0))
 
+    def test_offline_plan_cannot_gain_a_connection(self):
+        # Recompute the plan and policy hashes for each change. A matching
+        # digest alone cannot authorize a different execution profile.
+        original = self.plan
+
+        def rejected(path, *values):
+            for value in values:
+                self.plan = deepcopy(original)
+                target = self.plan
+                for key in path[:-1]:
+                    target = target[key]
+                target[path[-1]] = value
+                with self.subTest(path=path, value=value), self.assertRaises(Rejected):
+                    self.inspect(self.steps)
+
+        nodes = original["nodes"]
+        for i, node in enumerate(nodes):
+            for j in range(len(node["actions"])):
+                action = ("nodes", i, "actions", j)
+                rejected(action + ("tool",), "mcp_call", "external_send", "cloud", "stdio")
+                rejected(action + ("target",), "model_1", "server_a", "server_b")
+                rejected(action + ("critical",), True, 0, 1, None)
+                rejected(action + ("connection",), "server_a")
+                rejected(action + ("schema_hash",), digest("schema"))
+                rejected(action + ("grant_id",), "one")
+            for dep in [n["id"] for n in nodes] + ["absent"]:
+                rejected(("nodes", i, "needs"), node["needs"] + [dep])
+            for other in nodes:
+                if other != node:
+                    rejected(("nodes", i, "agent"), other["agent"])
+        rejected(("grant", "apps"), ["excel"], ["desktop"])
+        rejected(("grant", "domains"), ["example.org"], ["localhost"])
+        rejected(("grant", "critical"), [], ["mcp_call"], ["payment"])
+        rejected(("grant", "tools"), original["grant"]["tools"] + ["mcp_call"])
+        rejected(("grant", "cost_micros"), None, False, True, -1, 0.0, 1, "0", 2**53)
+        for field in original["grant"]:
+            self.plan = deepcopy(original)
+            del self.plan["grant"][field]
+            with self.subTest(missing=field), self.assertRaises(Rejected):
+                self.inspect(self.steps)
+
+    def test_offline_receipts_reject_external_invocations(self):
+        for i, (operation, *_) in enumerate(self.steps):
+            for tools in (["mcp_call"], [operation, "mcp_call"]):
+                with self.subTest(index=i, tools=tools), self.assertRaises(Rejected):
+                    self.inspect(self.steps, {i: {"tool_invocations": tools}})
+
     blocked = ("rollback.check", "blocked", "external", "external")
     snapshot = ("rollback.snapshot.check", "blocked", "changed", "changed")
     checks = [("rollback.snapshot.recheck", "verified", "base", "base"),
