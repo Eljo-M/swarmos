@@ -129,8 +129,7 @@ pub async fn work_critique(
             status,
             "none",
         )?;
-        verify(&dispatch::read_output(&path, 64 * 1024)?, &chain.anchor)?;
-        create(&dir.join("anchor.json"), &bytes(&chain.anchor)?)?;
+        let anchor = seal_review(&dir, chain)?;
         let text = result?;
         if stop.load(Ordering::SeqCst) {
             return Err("Review stopped.".into());
@@ -141,8 +140,91 @@ pub async fn work_critique(
             model: m.label,
             excerpted,
             text,
-            anchor: chain.anchor,
+            anchor,
         })
     })
     .await
+}
+
+fn seal_review(dir: &std::path::Path, chain: Chain) -> Result<Anchor> {
+    // The strict reader shares read access only. Release our writer before
+    // opening it, while retaining the trusted in-memory anchor for comparison.
+    let anchor = chain.anchor.clone();
+    drop(chain);
+    let log = dispatch::read_output(&dir.join("receipts.jsonl"), 64 * 1024)?;
+    let rows = verify(&log, &anchor)?;
+    if rows.len() != 2
+        || rows[0].tool_invocations != ["review.request"]
+        || rows[0].status != "prepared"
+        || rows[1].tool_invocations != ["review.answer"]
+        || !matches!(rows[1].status.as_str(), "observed" | "failed")
+        || rows[1].pre_state_hash != rows[0].post_state_hash
+        || rows[0].plan_hash != rows[1].plan_hash
+        || rows.iter().any(|row| row.policy_proof != hash(POLICY))
+    {
+        return Err("This review has no complete matching receipt.".into());
+    }
+    create(&dir.join("anchor.json"), &bytes(&anchor)?)?;
+    Ok(anchor)
+}
+
+#[cfg(test)]
+#[test]
+fn review_closes_writer_and_denies_tampered_or_mismatched_receipts() -> Result<()> {
+    for case in ["observed", "failed", "tampered", "mismatch"] {
+        let run = token();
+        let dir = std::env::temp_dir().join(format!("swarm-review-test-{run}"));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("receipts.jsonl");
+        let saved = dir.join("anchor.json");
+        let key = ed25519_dalek::SigningKey::from_bytes(&[21; 32]);
+        let plan = hash("draft");
+        let policy = hash(POLICY);
+        let req = hash("request");
+        let mut c = Chain::new(&path, &run, &hash("test-nonce"), key)?;
+        c.record(
+            &plan,
+            &policy,
+            &hash("source"),
+            &req,
+            "review.request",
+            "prepared",
+            "none",
+        )?;
+        let before = if case == "mismatch" {
+            hash("other")
+        } else {
+            req.clone()
+        };
+        let (state, after) = if case == "failed" {
+            ("failed", req)
+        } else {
+            ("observed", hash("answer"))
+        };
+        c.record(
+            &plan,
+            &policy,
+            &before,
+            &after,
+            "review.answer",
+            state,
+            "none",
+        )?;
+        if case == "tampered" {
+            fs::write(&path, b"{}\n").unwrap();
+        }
+        let result = seal_review(&dir, c);
+        if matches!(case, "observed" | "failed") {
+            let a = result?;
+            assert_eq!(a.count, 2);
+            assert_eq!(dispatch::read_output(&saved, 4096)?, bytes(&a)?);
+            fs::remove_file(saved).unwrap();
+        } else {
+            assert!(result.is_err());
+            assert!(!saved.exists());
+        }
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
+    Ok(())
 }
