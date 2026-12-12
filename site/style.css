@@ -37,7 +37,7 @@ h1{font-size:clamp(74px,8.4vw,130px);line-height:1;font-weight:600;letter-spacin
 .field{position:relative;margin:0 0 0 5%}
 .visual{position:relative;aspect-ratio:1.29;background:radial-gradient(#cbd1dc 0.72px,transparent .91px) center / 18px 18px}
 canvas{position:absolute;width:110%;height:112%;left:-5%;top:-6%}
-.cross{font:18px/1 var(--mono);position:absolute;color:#8a97ab}
+.cross{font:18px/1 var(--mono);position:absolute;color:#606d83}
 .c1,.c2{top:-9px}.c3,.c4{bottom:-9px}.c1,.c3{left:-5px}.c2,.c4{right:-5px}
 .field figcaption{justify-content:flex-end;font-size:11px;gap:14px;color:#48576c;margin-top:16px}
 #motion{display:grid;place-items:center;width:33px;height:33px;border-radius:50%;border:1px solid #a8b2bf}
