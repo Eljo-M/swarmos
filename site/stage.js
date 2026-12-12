@@ -14,9 +14,7 @@
   shell.classList.toggle('contact',!!event);
  }
  function mode(full){
-  const label=full?'Switch to minimal view':usable&&hands&&animate?'Show interactive hands':'Show dark stage';
   document.body.classList.toggle('cinematic',full);
-  toggle.title=label;toggle.setAttribute('aria-label',label);
   cinema=full;
   find('meta[name="theme-color"]').content=full?'#050a14':dark.matches?'#081122':'#f8f9f6';
   if(full&&!hands){
@@ -32,8 +30,11 @@
   light?.setProgress(Number(full));
   resize();update();
  }
- function keyboardSupport(enabled){
-  if(cinema&&hands&&enabled&&usable){
+ function syncControls(enabled){
+  const interactive=usable&&hands&&enabled;
+  const label=cinema?'Switch to minimal view':interactive?'Show interactive hands':'Show dark stage';
+  toggle.title=label;toggle.setAttribute('aria-label',label);
+  if(cinema&&interactive){
    shell.tabIndex=0;
    shell.setAttribute('role','group');
    shell.setAttribute('aria-label','Pointing hands. Hover over a hand or use left and right arrows to light the knot. Escape releases it.');
@@ -43,10 +44,10 @@
    shell.removeAttribute('aria-label')
   }
  }
- handsCanvas.addEventListener('webglcontextlost',()=>{usable=false;keyboardSupport(false);illuminate(null);light?.setProgress(0)});
- handsCanvas.addEventListener('webglcontextrestored',()=>{usable=true;keyboardSupport(animate);light?.setProgress(Number(cinema))});
+ handsCanvas.addEventListener('webglcontextlost',()=>{usable=false;syncControls(false);illuminate(null);light?.setProgress(0)});
+ handsCanvas.addEventListener('webglcontextrestored',()=>{usable=true;syncControls(animate);light?.setProgress(Number(cinema))});
  window.onStageMotion=enabled=>{
-  keyboardSupport(enabled);
+  syncControls(enabled);
   hands?.setPaused(!enabled);light?.setPaused(!enabled);
   if(!enabled)illuminate(null)
  };

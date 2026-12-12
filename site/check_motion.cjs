@@ -246,12 +246,74 @@ async function exercise(browser, width, height, reduced, full) {
       start:start.slice(0,12),idle:idle?.[1].slice(0,12),mid:mid.slice(0,12)}));
   } finally { await p.close(); }
 }
+// Exercise the real motion preference and WebGL context events on a landscape
+// phone. The minimal view stays open between transitions.
+async function stageLabels(browser,webgl) {
+  const page=await browser.newPage({viewport:{width:844,height:390},offline:local,
+    reducedMotion:'no-preference',serviceWorkers:'block'});
+  const errors=[];
+  page.setDefaultTimeout(6000);
+  page.on('pageerror',e=>errors.push(e.message));
+  try {
+    await page.route('**/*',route=>{
+      const url=new URL(route.request().url());
+      return (local?url.protocol==='file:'&&!url.hostname:url.origin===target.origin)
+        ?route.continue():route.abort();
+    });
+    await page.goto(target.href);
+    const stage=page.locator('#stageStyle'),motion=page.locator('#motion');
+    const check=async expected=>{
+      const labels=await stage.evaluate(b=>[b.title,b.getAttribute('aria-label')]);
+      assert.deepEqual(labels,[expected,expected]);
+    };
+    const full='Switch to minimal view',dark='Show dark stage';
+    const playing=webgl?'Show interactive hands':dark;
+    assert.equal(await page.evaluate(()=>!!document.querySelector('.handLayer').getContext('webgl2')),webgl);
+    await check(full);
+    await stage.click();
+    await check(playing);
+    await motion.click();
+    await check(dark);
+    await motion.click();
+    await check(playing);
+    for(const reduce of [true,false]){
+      await page.emulateMedia({reducedMotion:reduce?'reduce':'no-preference'});
+      await page.waitForFunction(label=>document.querySelector('#motion').getAttribute('aria-label')===label,
+        reduce?'Play animation':'Pause animation');
+      await check(reduce?dark:playing);
+    }
+    if(webgl){
+      for(const lost of [true,false]){
+        await page.evaluate(lost=>{
+          const canvas=document.querySelector('.handLayer');
+          window.transitionSeen=false;
+          canvas.addEventListener(lost?'webglcontextlost':'webglcontextrestored',()=>{window.transitionSeen=true},{once:true});
+          if(lost){
+            window.loss=canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
+            window.loss.loseContext();
+          }else window.loss.restoreContext();
+        },lost);
+        await page.waitForFunction(()=>window.transitionSeen);
+        await check(lost?dark:playing);
+      }
+    }
+    await stage.click();
+    await check(full);
+    assert.deepEqual(errors,[]);
+    console.log('Stage labels passed at 844x390 with WebGL2 '+(webgl?'enabled':'disabled'));
+  }finally{await page.close()}
+}
 (async () => {
+  const fallbackBrowser=await chromium.launch({headless:true,chromiumSandbox:true,
+    executablePath:process.env.CHROMIUM,args:['--disable-background-networking','--disable-webgl']});
+  try{await stageLabels(fallbackBrowser,false)}finally{await fallbackBrowser.close()}
   const browser = await chromium.launch({headless:true,chromiumSandbox:true,
     executablePath:process.env.CHROMIUM,
     args:['--disable-background-networking','--disable-accelerated-2d-canvas']});
   let failures = 0;
   try {
+    await stageLabels(browser,true);
+    if(process.argv.includes('--labels-only'))return;
     for (const [w,h] of [[1440,900],[390,844],[320,740]]) {
       for (const reduced of [false,true]) for(const full of [true,false]){
         try { await exercise(browser,w,h,reduced,full); }
