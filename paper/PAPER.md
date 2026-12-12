@@ -2,7 +2,7 @@
 
 **Eljo Mustafaj and Frensis (Frensissss)** · December 2026 · [MIT license](../LICENSE)
 
-[Full paper (PDF)](swarmos_paper.pdf) · [Source](swarmos_paper.tex) · [References](references.bib) · [Benchmark guide](../BENCHMARKS.md)
+[Offline project site](../site/index.html) · [Full paper (PDF)](swarmos_paper.pdf) · [Source](swarmos_paper.tex) · [References](references.bib) · [Benchmark guide](../BENCHMARKS.md)
 
 Two scouts find records supporting a release. Another agent finds a correction. Every task can finish, the release claim can remain `CONTESTED`, and a local audit entry can still commit while policy blocks publication. SwarmOS lets an operator inspect all three outcomes.
 
@@ -17,6 +17,10 @@ The verified demonstration follows a separate path. An operator can replay the m
 For native editing, the optional Windows companion displays the acting role in an overlay. It queues UI Automation requests for focus one at a time, asks for approval of each append and rechecks the editor before applying it. Escape stops the session. Already approved edits remain.
 
 ## What the system checks
+
+![Separate paths for a denied export and a verified local assertion](figures/evidence_flow.png)
+
+A receipt authenticates bytes under a key. For evidence that a check ran, restrict that key to the validating execution path. A caller with unrestricted access to the signing key could sign an arbitrary well-formed digest.
 
 - **Collection and conflict.** The [blind pool](../controlplane/internal/verifier/blind_pool.go) closes all scout slots before releasing evidence. The verifier checks source hashes and quote bytes. An incompatible pair can witness a minimal conflict in the surviving claim graph. A faithful quotation can still come from an unreliable document.
 - **Authority.** The [MCP gateway](../controlplane/internal/mcp/) checks the invocation and the return path. Labels travel with results. A failed external write may require compensation even after a successful local restore.
@@ -67,6 +71,12 @@ The conservative gate still exceeded 10% error in 53 of 117,510 windows of width
 
 In a learned cycle with simulated service and review delays, asynchronous prefetching yielded 1.63 to 1.65 times elapsed speedup over demand-only caching. A separate zero-I/O trace showed 1.24% overhead. The trace with delays favored predictable overlap. A real build with competing workers and frequent cancellations could behave differently.
 
+## Reconstruct the comparisons
+
+Run `python3 paper/reproduce.py` from the project root. It reads the two measurement files without rerunning the workloads. The ratio of median times on the serial trace hides variation. Of 40 pairs, 16 exceeded 2% overhead. In the concurrent trace, all 208 background computations at each delay produced useful results. The total count remained 216 in both arms.
+
+The application timing manifest predates two later changes to desktop lifecycle and optional local authorization. The measurements describe that earlier build. See the appendix for the pairing rules and version boundaries.
+
 ## Rebuild the manuscript
 
 The checked-in figures are sufficient to compile from this directory with pdfLaTeX and BibTeX.
@@ -78,4 +88,4 @@ pdflatex -halt-on-error swarmos_paper.tex
 pdflatex -halt-on-error swarmos_paper.tex
 ```
 
-To regenerate figures from the two measurement files with Python and Matplotlib, run `python3 plot_e2e.py` and `python3 figures/kernel_plots.py` here. The [kernel source](sections/01_kernel_formal.tex), [security analysis](sections/02_security_ifc_ed25519.tex) and [adaptive experiments](sections/03_speculator_aci_eval.tex) are included directly in the manuscript.
+To regenerate figures from the two measurement files with Python and Matplotlib, run `python3 plot_e2e.py`, `python3 figures/kernel_plots.py` and `python3 figures/evidence_flow.py` here. The [kernel source](sections/01_kernel_formal.tex), [security analysis](sections/02_security_ifc_ed25519.tex) and [adaptive experiments](sections/03_speculator_aci_eval.tex) are included directly in the manuscript.

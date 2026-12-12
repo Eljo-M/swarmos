@@ -23,15 +23,19 @@ without waiting for the forecast.
 
 On a zero-I/O trace of 8,192 requests per trial, the gate scheduled no
 work. Over 40 paired trials, median times were $12.599$\,ms for demand
-only and $12.756$\,ms with the gate, an overhead of $1.24\%$.
+only and $12.756$\,ms with the gate, a ratio of medians giving $1.24\%$ overhead.
+The median of the paired overheads was $1.12\%$. In 16 of 40 pairs
+the overhead exceeded $2\%$. The aggregate therefore describes typical
+cost without bounding individual runs.
 For the concurrent experiment, four agents followed a learned cycle of
-compile, test and scan operations. We simulated each service delay and
+compile, test and scan operations. Each lane first ran six untimed
+cycles. The next revision was known when scheduling a forecast. We simulated each service delay and
 gave both arms a review interval of $1.25$ times that delay between
 requests. Two paired trials reversed the execution order, yielding
 264 foreground observations per arm at each delay. The harness checked
 output equality on every trace.
 
-\begin{figure}[tbp]
+\begin{figure}[!ht]
   \centering
   \includegraphics[width=\linewidth]{figures/async_speedup.pdf}
   \caption{Demand-only time divided by asynchronous time at each simulated
@@ -44,8 +48,11 @@ At a $20$\,ms delay, the foreground 95th percentile fell from
 $20.888$ to $0.160$\,ms. The asynchronous arm served 256 of 264 demands
 from cache, compared with 48 under demand-only caching. Across the
 $5$, $10$, $20$ and $50$\,ms delays, elapsed speedups ranged from
-$1.63$ to $1.65$ times (Figure~\ref{fig:kernel-async}). The trace favors
-overlap and generated no cancellations. It leaves the cost of contention
+$1.63$ to $1.65$ times (Figure~\ref{fig:kernel-async}). At each delay, demand-only caching
+required 216 computations. Prefetching shifted 208 of these into the
+background and left eight on the foreground path. All 208 warmed results
+were useful. The elapsed gain came from overlap at equal computation
+count. This trace generated no cancellations. It leaves the cost of contention
 during real compilation and frequent misprediction unmeasured.
 
 \subsection{Coverage on a stream of unsupported claims}
@@ -87,9 +94,11 @@ before rounding the level for display. Against an independent integer
 oracle with 1,999 calibration scores, the kernel recorded zero mismatches
 in 78,696 restored states and 260,000 streaming comparisons.
 
-\begin{figure}[tbp]
+\clearpage
+\subsection{What happens immediately after a change?}
+\begin{figure}[!ht]
   \centering
-  \includegraphics[width=\linewidth]{figures/aci_shift.pdf}
+  \includegraphics[width=.94\linewidth]{figures/aci_shift.pdf}
   \caption{Abstention frequency among unsupported cases in disjoint
   windows of 256 observations. The target is $90\%$. Both gates receive
   the same realized scores, including in the adversarial experiment.}
@@ -106,3 +115,25 @@ The adversarial stream alternated extreme scores in response to the
 adaptive level. Both gates accepted 795 cases, with window coverage
 ranging from $79.30\%$ to $100\%$ (Figure~\ref{fig:kernel-aci}).
 The long-run target thus coexisted with substantial local error bursts.
+
+\begin{table}[!ht]
+\centering\small
+\begin{tabular*}{.96\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+\textbf{Interval} & \textbf{Cases} & \textbf{Fixed errors} & \textbf{Adaptive errors}\\
+\midrule
+First window after change & 256 & 121 & 30\\
+All cases after change & 4,096 & 1,877 & 414\\
+Entire stream & 8,192 & 2,223 & 823\\
+\bottomrule
+\end{tabular*}
+\caption{Nested intervals in the abrupt-shift trace. An error is acceptance of
+an unsupported claim. The first window belongs to both longer intervals.}
+\label{tab:post}
+\end{table}
+
+Table~\ref{tab:post} separates immediate response from aggregate recovery.
+Even after dropping the initial stationary half, the adaptive rule admitted
+414 of 4,096 unsupported claims. The first changed window alone exceeded the
+nominal rate. To assess the cost on supported inputs we need a different
+experiment, which we report in Section~\ref{sec:probe}.

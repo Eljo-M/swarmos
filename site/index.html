@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="description" content="Explore the SwarmOS local multi-agent kernel, replay a recorded run, and inspect the measured results.">
+<title>SwarmOS / Local agent systems</title>
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script defer src="measurements.js"></script>
+<script defer src="site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="wrap">
+<a class="brand" href="#main"><img alt="" src="mark.svg" width="38" height="38">SwarmOS</a>
+<nav aria-label="Sections"><a href="#system">Architecture</a><a href="#results">Benchmarks</a><a href="#paper">Research</a></nav>
+<a class="repo" href="https://github.com/Eljo-M/swarmos">GitHub <span aria-hidden="true">↗</span></a>
+</header>
+<main id="main">
+<section class="hero wrap" aria-labelledby="name">
+<div class="intro">
+<p class="eyebrow"><i></i> Local-first systems research</p>
+<h1 id="name">SwarmOS</h1>
+<h2>A shared workspace for agents you can inspect.</h2>
+<p class="desc">Run agents on your machine. Follow their decisions, check the evidence and control what leaves the workspace.</p>
+<div class="actions"><a class="primary" href="../web/index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1 14 8 3 15Z" fill="currentColor"/></svg>Explore replay</a>
+<a class="secondary" href="../paper/swarmos_paper.pdf">Read paper <span aria-hidden="true">↗</span></a></div>
+</div>
+<figure class="field">
+<div class="visual">
+<canvas aria-hidden="true"></canvas>
+<span class="cross c1" aria-hidden="true">+</span><span class="cross c2" aria-hidden="true">+</span>
+<span class="cross c3" aria-hidden="true">+</span><span class="cross c4" aria-hidden="true">+</span>
+</div>
+<figcaption><span>Fig. 01 &nbsp; / &nbsp; Swarm field</span>
+<button id="motion" type="button" aria-label="Pause animation"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2h3v12H4zm5 0h3v12H9Z"/></svg></button></figcaption>
+</figure>
+</section>
+<div class="band">
+<div class="metrics wrap">
+<div><small>Execution receipts</small><strong id="mutations"></strong><p>single-bit mutations rejected</p></div>
+<div><small>Evidence pooling</small><strong id="pool"></strong><p>accuracy on synthetic profiles</p></div>
+<div><small>Async prefetch</small><strong id="speed"></strong><p>elapsed speedup at 20 ms simulated delay</p></div>
+</div>
+</div>
+<section id="system" class="wrap block">
+<div class="heading"><p class="eyebrow">01 / Architecture</p><h2>When agents disagree</h2></div>
+<div class="split">
+<div>
+<p class="lead">Two records support a release. A correction contradicts them. The work is finished. Should the release go ahead?</p>
+<p class="muted">Follow the decisions in the recorded research workflow. Each step answers a different question about the same workspace.</p>
+<a class="lineLink" href="../web/index.html">Open the Observatory <span aria-hidden="true">↗</span></a>
+</div>
+<div class="flow">
+<div class="switch" role="group" aria-label="Decision step"><button aria-pressed="true">01 &nbsp; Collect</button><button aria-pressed="false">02 &nbsp; Verify</button><button aria-pressed="false">03 &nbsp; Act</button></div>
+<div class="flowbody" aria-live="polite"><div id="trail"></div><h3 id="decision"></h3><p id="explain"></p></div>
+</div></div>
+</section>
+<section id="results" class="wrap block">
+<div class="heading"><p class="eyebrow">02 / Benchmarks</p><h2>Where the time goes</h2></div>
+<div class="split">
+<div>
+<p class="lead">How much time does prefetching save when the next tool call is predictable?</p>
+<p class="muted">Four agents cycle through simulated compile, test and scan calls. Review time between requests gives the workers time to prefetch. Choose a delay to compare the same workload.</p>
+<div class="switch delays" role="group" aria-label="Simulated tool delay"></div>
+</div>
+<figure class="chart">
+<figcaption class="eyebrow">Elapsed time / both trials</figcaption>
+<div id="bars" aria-live="polite"></div>
+<p id="ratio"></p>
+</figure>
+</div>
+<details><summary>Method and limitations</summary>
+<p>Each setting has two paired trials in opposite orders, with 264 foreground requests per mode. The review interval lasts 1.25 times the tool delay. There were no cancellations. The trace favors overlap and leaves performance with frequent mispredictions open.</p>
+<p>In a separate zero-I/O run, the ratio of medians gave 1.24% overhead. In 16 of 40 individual pairs the overhead exceeded 2%. The paper explains both statistics.</p>
+<a class="lineLink" href="../results/kernel_benchmarks.json">Kernel measurements ↗</a> &nbsp; &nbsp; <a class="lineLink" href="../results/e2e_benchmarks.json">Application measurements ↗</a>
+</details>
+</section>
+<section id="paper" class="wrap block">
+<div class="heading"><p class="eyebrow">03 / Research paper</p></div>
+<div class="paper">
+<div><h2>Evidence and authority in a shared agent workspace</h2>
+<p>Eljo Mustafaj &amp; Frensis (Frensissss) &nbsp; / &nbsp; December 2026</p></div>
+<a class="primary" href="../paper/swarmos_paper.pdf">Read the PDF <span aria-hidden="true">↗</span></a></div>
+</section>
+</main>
+<footer class="wrap"><a class="brand" href="#main"><img src="mark.svg" alt="" width="32" height="32">SwarmOS</a><span>v1.0.0 &nbsp; / &nbsp; MIT license</span><a href="#main">Back to top ↑</a></footer>
+</body>
+</html>

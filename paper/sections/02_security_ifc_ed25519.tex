@@ -3,7 +3,17 @@
 \section{Information flow and signed evidence}
 \label{sec:kernel-security}
 
+\begin{figure}[!ht]
+  \centering
+  \includegraphics[width=\linewidth]{figures/evidence_flow.pdf}
+  \caption{Two decisions from the demonstration. The guard rejects a request
+  to a delegated destination. In a separate call the verifier authenticates a
+  local test result. That receipt grants no authority to send data.}
+  \label{fig:flow}
+\end{figure}
+
 \paragraph{Authorization follows the value.}
+Figure~\ref{fig:flow} shows why the destination alone is insufficient.
 A permitted destination can still receive a secret through a query string,
 header or branch condition. Let a value carry the label $(P,u,c)$, where
 $P$ is a set of contributing principals, $u$ indicates untrusted influence
@@ -29,9 +39,9 @@ a median of $26.24$\,ns per request across timed trials
 (Figure~\ref{fig:kernel-latency}). Linux process confinement separately
 restricts system calls, filesystem access and resource use.
 
-\begin{figure}[tbp]
+\begin{figure}[!ht]
   \centering
-  \includegraphics[width=\linewidth]{figures/ifc_matrix.pdf}
+  \includegraphics[width=.94\linewidth]{figures/ifc_matrix.pdf}
   \caption{Egress decisions with one labeled request component varied at a
   time. Each cell reports the percentage of 64 requests denied. Clean controls test
   that the guard can still transmit permitted data.}
@@ -61,8 +71,15 @@ decision from that request. For a checkpoint, verified restore authenticates
 the raw manifest digest before changing the workspace.
 
 The verifier rejected all 17,232 single-bit mutations and accepted all
-20 controls. We varied payloads, span hashes and offsets, roots,
+20 controls. The controls check the same originals before and after
+mutation. These related negative cases exercise the encoding and verifier.
+They cannot estimate a cryptographic forgery probability. We varied payloads, span hashes and offsets, roots,
 timestamps, signatures, public keys and kind bytes. The verifier needs an
 independently trusted key and a policy for freshness and replay. A signature
-attributes bytes to a key. The application still has to justify the source,
+attributes bytes to a key.
+
+The host can also call \texttt{swarmos\_receipt\_sign} directly on a
+well-shaped payload. Its signature is indistinguishable from one produced
+by \texttt{swarmos\_call\_signed} after validation. For execution provenance,
+the host must restrict use of the trusted key to the validating path. The application still has to justify the source,
 the executable test and the interpretation of its exit code.

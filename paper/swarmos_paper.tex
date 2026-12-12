@@ -81,7 +81,7 @@ properties survive a replay or a change of implementation? The experiments isola
 questions because a faster tool call, a valid signature and an accurate answer require
 different evidence.
 
-\section{Related work and competitive taxonomy}
+\section{Related work and design choices}
 Stasser and Titus found that discussion can overrepresent shared information
 \cite{stasser1985pooling}. We isolate one mechanism by varying the multiplicity of a
 common observation while holding private observations fixed. Conformal ranks
@@ -95,23 +95,30 @@ The operator needs to know which text can leave the workspace and which edits re
 after the original task is canceled.
 
 \newpage
-\noindent The comparison below groups alternatives by the work a user delegates. A single
-system can span several classes. The final column gives an observable criterion for a
-comparison on common inputs. We did not benchmark competing implementations.
+\noindent COWL assigns labels to browser contexts and confines scripts from
+different origins~\cite{cowl}. In SwarmOS, a host attaches labels to values and
+decisions. An untrusted branch condition can influence even a message with constant text.
 
-\begin{center}
-\small\begin{tabularx}{\linewidth}{@{}p{.27\linewidth}p{.27\linewidth}X@{}}
+The in-toto framework relates signed steps to a prescribed software supply
+chain~\cite{intoto}. A SwarmOS receipt has narrower scope. It authenticates one
+record under a key. A release review requires several records (Table~\ref{tab:objects}).
+
+\begin{table}[ht]
+\small
+\centering
+\begin{tabularx}{\linewidth}{@{}p{.22\linewidth}*{2}{>{\raggedright\arraybackslash}X}@{}}
 \toprule
-\textbf{System class} & \textbf{Delegated work} & \textbf{Question for the operator}\\
+\textbf{Question} & \textbf{Observable evidence} & \textbf{Remaining assumption}\\
 \midrule
-Hosted software agent & Resolve an issue & Which revision passed which checks?\\
-Terminal coding agent & Edit and run locally & Who authorized the command?\\
-General desktop agent & Operate an application & Can the user inspect the target first?\\
-Open agent runtime & Coordinate workers & Which inputs crossed role boundaries?\\
-Research service & Synthesize sources & Which evidence would reverse the answer?\\
+Did the task run? & Task state and exit status & The test encodes the intended property.\\
+Is there support? & Source bytes and surviving claims & The source is trustworthy and current.\\
+Who signed? & Typed transcript and public key & The authorized producer controls the key.\\
+May we send? & Field labels and delegated rights & All effects pass through the guard.\\
 \bottomrule
 \end{tabularx}
-\end{center}
+\caption{Evidence an operator can inspect after a disputed release.}
+\label{tab:objects}
+\end{table}
 
 \section{Control plane and shared desktop}
 \subsection{Two paths through the same workspace}
@@ -146,10 +153,8 @@ failure. The live desktop uses no such substitution.
 The Model Context Protocol (MCP) gateway binds a catalog and input label to a session.
 It checks invocation authority and validates arguments before dispatch, joins input and
 result labels, then checks return authority. This applies the lattice approach to
-information flow \cite{denning1976lattice} at explicit boundaries. The host must still
-supply correct labels, validators and trustworthy tool implementations.
+information flow \cite{denning1976lattice} at explicit boundaries. The host supplies the labels, validators and tools.
 
-\newpage
 \subsection{Blind collection and contested decisions}
 A scout submits to its own write-only slot. The pool releases copies in roster order
 once every slot closes. This removes a path by which an early submission could influence
@@ -199,6 +204,7 @@ it for further work.
 
 \clearpage
 \input{sections/01_kernel_formal}
+\newpage
 \input{sections/02_security_ifc_ed25519}
 \input{sections/03_speculator_aci_eval}
 \clearpage
@@ -310,6 +316,7 @@ acceptance reached 50.85\%. A risk target must specify the denominator.
 
 \newpage
 \section{Distribution shift and the price of recovery}
+\label{sec:probe}
 For each of ten seeds we froze 1,999 uniform calibration scores. After 1,000
 baseline trials, unsupported scores switched from a single uniform draw to the
 maximum of eight draws for 12,000 trials. Each trial also presented an independent
@@ -375,8 +382,43 @@ cost in useful answers. Replay conserved mistakes. Together, these results favor
 workspace where the operator can ask independently who acted, what evidence
 survived review and what change was authorized.
 
+\appendix
+\section{Reproducing the comparisons}
+\label{sec:reproduction}
+Start with the two JSON files in \texttt{results/}. Run
+\texttt{python3 paper/reproduce.py} at the repository root to reconstruct
+the paired contrasts, elapsed ratios and post-change totals using the standard
+library. This step analyzes retained observations. Performing new measurements
+also requires rebuilding the native targets and recreating the workloads.
+
+\paragraph{Timing and pairing.}
+The serial trace alternates which arm runs first. For trial $i$, let $b_i$ denote
+demand time and $a_i$ gated time. Report both
+$\mathrm{median}(a_i)/\mathrm{median}(b_i)-1$ and
+$\mathrm{median}(a_i/b_i-1)$. Only the second statistic preserves pairing
+inside each ratio. The concurrent trace instead divides sums of elapsed times.
+It records foreground waits separately. A percentile of foreground waits cannot
+predict the time to finish a workflow that also includes review intervals.
+
+\paragraph{Unit of analysis.}
+In the vote experiment, compare both rules on the same profile. Pooling
+corrected 298 baseline errors and lost 74 correct answers. The other 1,628
+outcomes agreed on correctness. The net gain is therefore
+$(298-74)/2000=11.20\%$ of cases. Applying the same contrast to unrelated
+prompt sets would discard the control for case difficulty.
+
+\paragraph{Version boundary.}
+The end-to-end timings describe the source hashes in the application report.
+Two Go files subsequently changed for desktop lifecycle management and
+optional authorization on the local model connection. The archived timings
+remain specific to the earlier build. The kernel report has its own source
+digests. Compare each run against its own manifest before using a timing
+difference to diagnose a regression.
+
+\clearpage
 \begingroup
 \small
+\raggedright
 \bibliographystyle{unsrt}
 \bibliography{references}
 \endgroup
