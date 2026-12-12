@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Fixed, one-use COM operations. The browser selects existing signed sources
 //! or supplies a plain brief. No executable, filename or formula comes from it.
-use super::{display, displays, executable, job::Job, revisions, Completed, Display};
+use super::{display, displays, executable, revisions, worker::Worker, Completed, Display};
 use crate::{
     audit::{directory, token},
     dispatch::read_output,
@@ -14,12 +14,8 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs,
     io::{BufRead, BufReader, Read, Write},
-    os::windows::{
-        io::AsRawHandle,
-        process::{ChildExt, CommandExt},
-    },
     path::{Path, PathBuf},
-    process::{ChildStdin, Command, Stdio},
+    process::{ChildStdin, Command},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc,
@@ -27,7 +23,6 @@ use std::{
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use windows_sys::Win32::System::Threading::{ResumeThread, CREATE_NO_WINDOW, CREATE_SUSPENDED};
 
 const TTL: u64 = 300_000;
 const APPS: [&str; 2] = ["Excel", "Word"];
@@ -530,20 +525,11 @@ pub(super) fn supervise(
 ) -> Result<()> {
     let broken = "Invalid Windows companion response.";
     let started = Instant::now();
-    let job = Job::new()?;
     if stop.load(Ordering::SeqCst) {
         return Err(failure(Some(5)));
     }
-    let mut child = cmd
-        .creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| "Could not start the Windows adapter.")?;
-    job.bind(&mut child)?;
-    let mut writer = child.stdin.take().ok_or(broken)?;
-    let mut reader = BufReader::new(child.stdout.take().ok_or(broken)?);
+    let (mut child, mut writer, reader) = Worker::spawn(&mut cmd, 1)?;
+    let mut reader = BufReader::new(reader);
     let (send, recv) = mpsc::sync_channel(8);
     let tx = send.clone();
     let (ready, wait) = mpsc::sync_channel(1);
@@ -584,13 +570,10 @@ pub(super) fn supervise(
     });
     let mut channel: Option<ChildStdin> = None;
     let result = (|| -> Result<()> {
-        // SAFETY: The handle is borrowed from our newly created suspended
-        // companion, already assigned to this operation's job.
-        if stop.load(Ordering::SeqCst)
-            || unsafe { ResumeThread(child.main_thread_handle().as_raw_handle()) } != 1
-        {
+        if stop.load(Ordering::SeqCst) {
             return Err(failure(Some(5)));
         }
+        child.resume(stop)?;
         let mut eof = false;
         let mut replied = false;
         loop {
@@ -641,10 +624,8 @@ pub(super) fn supervise(
                 thread::sleep(Duration::from_millis(20));
             }
         }
-        if matches!(child.try_wait(), Ok(None)) {
-            let _ = child.kill();
-        }
     }
+    drop(child);
     result
 }
 

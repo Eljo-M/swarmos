@@ -8,6 +8,7 @@ pub(crate) mod notepad;
 pub(crate) mod office;
 pub mod replay;
 mod revisions;
+pub(crate) mod worker;
 use crate::{
     audit::{directory, token},
     chat::Turn,
@@ -19,10 +20,10 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::{BufRead, BufReader, Read, Write},
-    os::windows::process::CommandExt,
+    io::{BufRead, BufReader, Read},
+    os::windows::fs::{MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Command,
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc,
@@ -86,18 +87,42 @@ fn calculation(input: &str) -> Result<(String, Vec<(String, String)>)> {
     Ok((result, checks))
 }
 pub(crate) fn executable() -> Result<PathBuf> {
+    pinned_companion().map(|(path, _)| path)
+}
+fn pinned_companion() -> Result<(PathBuf, fs::File)> {
+    use windows_sys::Win32::Storage::FileSystem::*;
+    const UNSAFE_ATTRIBUTES: u32 = FILE_ATTRIBUTE_OFFLINE
+        | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
+        | FILE_ATTRIBUTE_RECALL_ON_OPEN
+        | FILE_ATTRIBUTE_REPARSE_POINT
+        | FILE_ATTRIBUTE_UNPINNED;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let dir = exe.parent().ok_or("No runtime folder")?.join("runtime");
     directory(&dir)?;
     let path = dir.join("SwarmActions.exe");
     let expected =
         option_env!("SWARM_HOST_SHA256").ok_or("This build has no Windows companion.")?;
-    if path.is_symlink()
-        || hash(fs::read(&path).map_err(|_| "Missing Windows companion")?) != expected
+    // Hold the exact checked file, denying writes and deletion until exit.
+    // Open reparse points themselves and reject offline or recalled data.
+    let mut pin = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_OPEN_NO_RECALL)
+        .open(&path)
+        .map_err(|_| "Missing or busy Windows companion.")?;
+    let meta = pin
+        .metadata()
+        .map_err(|_| "Cannot inspect the Windows companion.")?;
+    let mut data = Vec::new();
+    if !meta.is_file()
+        || meta.file_attributes() & UNSAFE_ATTRIBUTES != 0
+        || meta.len() > 16 * 1024 * 1024
+        || pin.read_to_end(&mut data).is_err()
+        || hash(data) != expected
     {
         return Err("Windows companion integrity check failed.".into());
     }
-    Ok(path)
+    Ok((path, pin))
 }
 
 fn project_files(rows: &[[String; 4]]) -> Result<(String, String, String)> {
@@ -394,25 +419,10 @@ pub fn run(
         display: target.clone(),
         events: Vec::new(),
     };
-    let guard = job::Job::new()?;
-    let mut child = cmd
-        .current_dir(&path)
-        .creation_flags(0x08000000)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    guard.bind(&mut child)?;
+    let (mut child, writer, output) = worker::Worker::spawn(cmd.current_dir(&path), 1)?;
     let mut changes: Vec<(usize, String)> = Vec::new();
     let result = (|| -> Result<()> {
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(input.as_bytes())
-            .map_err(|_| "Input refused")?;
-        let output = child.stdout.take().unwrap();
+        let transfer = worker::Transfer::begin(writer, input)?;
         let (tx, rx) = mpsc::sync_channel(8);
         thread::spawn(move || {
             for line in BufReader::new(output.take(409601)).lines() {
@@ -421,11 +431,13 @@ pub fn run(
                 }
             }
         });
+        child.resume(stop)?;
         let mut index = 0;
         let mut states = [0; 4];
         let mut counts = [0usize; 2];
         let mut progress: [NoteProgress; 4] = Default::default();
         let timer = Instant::now();
+        let mut exited = None;
         let mut received = 0;
         loop {
             let reviewing = products.is_some() && states[..targets.len()].iter().all(|s| *s == 3);
@@ -436,7 +448,22 @@ pub fn run(
             }
             let event = match rx.recv_timeout(Duration::from_millis(50)) {
                 Ok(v) => v.map_err(|_| "Could not read Windows event")?,
-                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    if child
+                        .try_wait()
+                        .map_err(|_| "Lost Windows worker.")?
+                        .is_some()
+                    {
+                        // A retained descendant could still hold the pipe open.
+                        // Closing the job bounds the wait without killing the target app.
+                        if exited.get_or_insert_with(Instant::now).elapsed()
+                            > Duration::from_millis(500)
+                        {
+                            return Err("Windows review output was interrupted.".into());
+                        }
+                    }
+                    continue;
+                }
                 Err(_) => {
                     if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
                         if status.success() {
@@ -580,6 +607,7 @@ pub fn run(
             emit(&sample);
             history.events.push(sample);
         }
+        transfer.verify()?;
         if index != checks.len() || states[..targets.len()].iter().any(|v| *v != 3) {
             return Err("Incomplete Windows action".into());
         }
@@ -595,10 +623,9 @@ pub fn run(
         Ok(())
     })();
     if result.is_err() {
-        let _ = child.kill();
         let _ = chain.record(&plan, &policy, &last, &last, "host.stop", "failed", "none");
     }
-    let _ = child.wait();
+    drop(child);
     verify(
         &fs::read(path.join("receipts.jsonl")).map_err(|e| e.to_string())?,
         &chain.anchor,

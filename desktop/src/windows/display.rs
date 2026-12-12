@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! Bind a host operation to the approved work area in physical screen coordinates.
-use super::{executable, Result};
+use super::{executable, worker::Worker, Result};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
     io::Read,
-    os::windows::process::CommandExt,
-    process::{Command, Stdio},
+    process::Command,
+    sync::{atomic::AtomicBool, mpsc},
     thread,
     time::{Duration, Instant},
 };
@@ -72,20 +72,16 @@ pub fn select(list: &[Display], requested: Option<&Display>) -> Result<Display> 
 /// Bound both its output and its lifetime if the desktop becomes inaccessible.
 pub fn inventory() -> Result<Vec<Display>> {
     const LIMIT: u64 = 16 * 1024;
-    let mut child = Command::new(executable()?)
-        .arg("displays")
-        .creation_flags(0x08000000)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| "Windows display inventory unavailable.")?;
-    drop(child.stdin.take());
-    let mut input = child.stdout.take().unwrap().take(LIMIT + 1);
-    let reader = thread::spawn(move || {
+    let (mut child, writer, output) =
+        Worker::spawn(Command::new(executable()?).arg("displays"), 1)?;
+    drop(writer);
+    let mut input = output.take(LIMIT + 1);
+    let (send, recv) = mpsc::sync_channel(1);
+    thread::spawn(move || {
         let mut v = Vec::new();
-        input.read_to_end(&mut v).map(|_| v)
+        let _ = send.send(input.read_to_end(&mut v).map(|_| v));
     });
+    child.resume(&AtomicBool::new(false))?;
     let started = Instant::now();
     loop {
         match child.try_wait() {
@@ -97,14 +93,13 @@ pub fn inventory() -> Result<Vec<Display>> {
                 thread::sleep(Duration::from_millis(12))
             }
             _ => {
-                let _ = child.kill();
-                let _ = child.wait();
                 return Err("Windows display discovery interrupted.".into());
             }
         }
     }
-    let output = reader
-        .join()
+    drop(child);
+    let output = recv
+        .recv_timeout(Duration::from_millis(500))
         .ok()
         .and_then(|r| r.ok())
         .filter(|v| v.len() <= LIMIT as usize)

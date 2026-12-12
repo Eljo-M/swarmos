@@ -2,11 +2,15 @@
 //! Operate on a separate in-memory review of previously verified project bytes.
 //! No file paths or commands are accepted from the webview or the companion.
 use super::*;
-use crate::windows::{self, display, job::Job, replay::Sample, Completed, Display};
+use crate::windows::{
+    self, display,
+    replay::Sample,
+    worker::{Transfer, Worker},
+    Completed, Display,
+};
 use std::{
-    io::{BufRead, BufReader, Write},
-    os::windows::process::CommandExt,
-    process::{Command, Stdio},
+    io::{BufRead, BufReader},
+    process::Command,
     time::{Duration, Instant},
 };
 
@@ -91,7 +95,6 @@ pub fn inspect(
         screen.id
     );
     let exe = windows::executable()?;
-    let guard = Job::new()?;
     if stop.load(Ordering::SeqCst) {
         return Err("Review cancelled.".into());
     }
@@ -123,26 +126,20 @@ pub fn inspect(
         "prepared",
         "none",
     )?;
-    let mut child = Command::new(exe)
-        .args(["studio", "--display"])
-        .current_dir(&dir)
-        .env(
-            "SWARM_APPROVED_DISPLAY",
-            serde_json::to_string(&screen).map_err(|_| "Invalid monitor selection.")?,
-        )
-        .creation_flags(0x08000000)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| "Windows review unavailable.")?;
-    guard.bind(&mut child)?;
+    let (mut child, writer, output) = Worker::spawn(
+        Command::new(exe)
+            .args(["studio", "--display"])
+            .current_dir(&dir)
+            .env(
+                "SWARM_APPROVED_DISPLAY",
+                serde_json::to_string(&screen).map_err(|_| "Invalid monitor selection.")?,
+            ),
+        1,
+    )?;
     let mut changed = false;
     let mut samples = Vec::new();
     let result = (|| -> Result<()> {
-        let mut input = child.stdin.take().ok_or("Unable to start the review.")?;
-        let write = thread::spawn(move || input.write_all(payload.as_bytes()));
-        let output = child.stdout.take().ok_or("Unable to read the review.")?;
+        let transfer = Transfer::begin(writer, payload)?;
         let (tx, rx) = mpsc::sync_channel(8);
         thread::spawn(move || {
             for line in BufReader::new(output.take(128 * 1024)).lines() {
@@ -151,6 +148,7 @@ pub fn inspect(
                 }
             }
         });
+        child.resume(stop)?;
         let mut steps = [0usize; 3];
         let mut edited = None;
         let start = Instant::now();
@@ -207,10 +205,7 @@ pub fn inspect(
             emit(&e);
             samples.push(e);
         }
-        write
-            .join()
-            .map_err(|_| "Review input unavailable.")?
-            .map_err(|_| "Could not transfer project.")?;
+        transfer.verify()?;
         if steps != [2, 1, 2] || stop.load(Ordering::SeqCst) {
             return Err("Incomplete review.".into());
         }
@@ -246,10 +241,7 @@ pub fn inspect(
         }
         Ok(())
     })();
-    if result.is_err() {
-        let _ = child.kill();
-    }
-    let _ = child.wait();
+    drop(child);
     let complete = result.is_ok();
     chain.record(
         &plan,

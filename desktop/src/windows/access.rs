@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! One expressly approved UI Automation operation. Only the pinned companion
 //! sees process handles. The webview gets short-lived random references.
-use super::{display, displays, executable, job::Job, Display};
+use super::{display, displays, executable, worker::Worker, Display};
 use crate::{
     audit::{directory, token},
     dispatch::read_output,
@@ -15,13 +15,8 @@ use std::{
     collections::HashSet,
     fs,
     io::{Read, Write},
-    os::windows::{
-        fs::OpenOptionsExt,
-        io::AsRawHandle,
-        process::{ChildExt, CommandExt},
-    },
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Command,
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc,
@@ -29,7 +24,6 @@ use std::{
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use windows_sys::Win32::System::Threading::{ResumeThread, CREATE_NO_WINDOW, CREATE_SUSPENDED};
 use zeroize::Zeroizing;
 
 const INVALID: &str = "Windows returned an unsupported or incomplete response.";
@@ -586,15 +580,6 @@ fn exchange_scoped<T: DeserializeOwned>(
         return Err(INVALID.into());
     }
     let path = executable()?;
-    // Keep the verified executable open without sharing writes or deletion until exit.
-    let _pin = fs::OpenOptions::new()
-        .read(true)
-        .share_mode(1)
-        .open(&path)
-        .map_err(|_| INVALID)?;
-    if executable()? != path {
-        return Err(INVALID.into());
-    }
     let mut cmd = Command::new(&path);
     cmd.current_dir(path.parent().ok_or(INVALID)?).env_clear();
     for name in ["SystemRoot", "WINDIR", "TMP", "TEMP"] {
@@ -602,22 +587,11 @@ fn exchange_scoped<T: DeserializeOwned>(
             cmd.env(name, value);
         }
     }
-    let job = Job::split(workers)?;
-    let mut child = cmd
-        .args([verb, "--display"])
-        .env(
-            "SWARM_APPROVED_DISPLAY",
-            serde_json::to_string(d).map_err(|_| INVALID)?,
-        )
-        .creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| "Windows access could not start.")?;
-    job.bind(&mut child)?;
-    let mut writer = child.stdin.take().ok_or(INVALID)?;
-    let reader = child.stdout.take().ok_or(INVALID)?;
+    cmd.args([verb, "--display"]).env(
+        "SWARM_APPROVED_DISPLAY",
+        serde_json::to_string(d).map_err(|_| INVALID)?,
+    );
+    let (mut child, mut writer, reader) = Worker::spawn(&mut cmd, workers)?;
     let (tx, rx) = mpsc::sync_channel(1);
     thread::spawn(move || {
         let mut output = Vec::new();
@@ -636,10 +610,7 @@ fn exchange_scoped<T: DeserializeOwned>(
         if stop.load(Ordering::SeqCst) {
             return Err(STOP.into());
         }
-        // SAFETY: Only resume our own suspended process after binding its job.
-        if unsafe { ResumeThread(child.main_thread_handle().as_raw_handle()) } != 1 {
-            return Err(INVALID.into());
-        }
+        child.resume(stop)?;
         writer.write_all(input.as_bytes()).map_err(|_| INVALID)?;
         loop {
             if stop.load(Ordering::SeqCst) || started.elapsed() > limit {
@@ -676,9 +647,7 @@ fn exchange_scoped<T: DeserializeOwned>(
             thread::sleep(Duration::from_millis(12));
         }
     })();
-    if outcome.is_err() {
-        let _ = child.kill();
-    }
+    drop(child);
     outcome
 }
 fn checked_targets(targets: Vec<Target>) -> Result<Vec<Target>> {
@@ -1179,7 +1148,8 @@ fn perform(
     const UNVERIFIED:&str="The action may have completed, but the receipt could not be verified. Check the app before trying again.";
     let outcome = complete(audit, c, &p.text, result).map_err(|_| UNVERIFIED)?;
     if outcome.status == "verified" && !stop.load(Ordering::SeqCst) {
-        t.handoffs.control(&w.app, &c.role, &c.label, &c.action, &outcome.anchor);
+        t.handoffs
+            .control(&w.app, &c.role, &c.label, &c.action, &outcome.anchor);
     }
     Ok(outcome)
 }

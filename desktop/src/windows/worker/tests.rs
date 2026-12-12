@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: MIT
+//! Only launch copies of this test binary as noninteractive fixtures.
+use super::*;
+use std::{io::Read, os::windows::io::AsHandle};
+use windows_sys::Win32::Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT};
+
+const FIXTURE: &str = "SWARM_TEST_WORKER_FIXTURE";
+
+#[test]
+fn quiet_child() {
+    let Ok(mode) = std::env::var(FIXTURE) else {
+        return;
+    };
+    if mode == "echo" {
+        let mut input = Vec::new();
+        io::stdin().take(300_000).read_to_end(&mut input).unwrap();
+        assert_eq!(input, vec![b'x'; 256 * 1024]);
+        println!("worker-echo-confirmed");
+    } else {
+        assert_eq!(mode, "hold");
+        println!("worker-holding");
+        io::stdout().flush().unwrap();
+        thread::sleep(Duration::from_secs(8));
+    }
+}
+
+fn fixture(mode: &str, workers: usize) -> (Worker, ChildStdin, ChildStdout) {
+    let path = std::env::current_exe().unwrap();
+    let mut cmd = Command::new(&path);
+    cmd.args([
+        "--exact",
+        "windows::worker::tests::quiet_child",
+        "--nocapture",
+    ])
+    .env(FIXTURE, mode);
+    Worker::suspend(&mut cmd, workers, File::open(&path).unwrap()).unwrap()
+}
+
+fn await_marker(output: ChildStdout, marker: &'static str) {
+    let (tx, rx) = mpsc::sync_channel(1);
+    thread::spawn(move || {
+        let mut data = Vec::new();
+        for byte in io::BufReader::new(output).bytes().take(4096) {
+            let Ok(byte) = byte else { break };
+            data.push(byte);
+            if data.ends_with(marker.as_bytes()) {
+                let _ = tx.send(true);
+                return;
+            }
+        }
+    });
+    assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(true));
+}
+
+#[test]
+fn cancellation_preserves_suspension_and_reaps_only_that_worker() {
+    let (mut first, _, _) = fixture("hold", 2);
+    let (mut second, _, output) = fixture("hold", 2);
+    let handle = first.child.as_handle().try_clone_to_owned().unwrap();
+    assert!(first.job.as_ref().unwrap().verify(&second.child).is_err());
+    assert!(first.resume(&AtomicBool::new(true)).is_err());
+    assert!(!first.started);
+    assert_eq!(
+        unsafe { WaitForSingleObject(handle.as_raw_handle(), 40) },
+        WAIT_TIMEOUT
+    );
+    drop(first);
+    assert_eq!(
+        unsafe { WaitForSingleObject(handle.as_raw_handle(), 2000) },
+        WAIT_OBJECT_0
+    );
+    second.resume(&AtomicBool::new(false)).unwrap();
+    await_marker(output, "worker-holding");
+    assert!(second.try_wait().unwrap().is_none());
+    assert!(second.resume(&AtomicBool::new(false)).is_err());
+    let handle = second.child.as_handle().try_clone_to_owned().unwrap();
+    drop(second);
+    assert_eq!(
+        unsafe { WaitForSingleObject(handle.as_raw_handle(), 2000) },
+        WAIT_OBJECT_0
+    );
+}
+
+#[test]
+fn real_jobs_for_batch_sizes_one_through_four() {
+    assert!(Job::split(0).is_err());
+    assert!(Job::split(5).is_err());
+    for count in 1..=4 {
+        let (worker, _, _) = fixture("hold", count);
+        worker.job.as_ref().unwrap().verify(&worker.child).unwrap();
+    }
+}
+
+#[test]
+fn startup_orders_limits_and_io_before_the_first_instruction() {
+    let (mut worker, writer, output) = fixture("echo", 1);
+    let transfer = Transfer::begin(writer, "x".repeat(256 * 1024)).unwrap();
+    assert_eq!(
+        transfer.0.recv_timeout(Duration::from_millis(100)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    );
+    worker.resume(&AtomicBool::new(false)).unwrap();
+    await_marker(output, "worker-echo-confirmed");
+    transfer.verify().unwrap();
+}
+
+#[test]
+fn an_inherited_compatible_job_remains_in_effect() {
+    let (mut worker, _, _) = fixture("hold", 1);
+    let inner = Job::new().unwrap();
+    inner.bind(&mut worker.child).unwrap();
+    worker.job.as_ref().unwrap().verify(&worker.child).unwrap();
+    inner.verify(&worker.child).unwrap();
+    drop(inner);
+    assert_eq!(
+        unsafe { WaitForSingleObject(worker.child.as_raw_handle(), 2000) },
+        WAIT_OBJECT_0
+    );
+}
+
+#[test]
+fn stalled_input_cannot_keep_a_cancelled_worker_alive() {
+    let (worker, writer, _) = fixture("hold", 1);
+    let transfer = Transfer::begin(writer, "x".repeat(256 * 1024)).unwrap();
+    drop(worker);
+    assert!(transfer.verify().is_err());
+}
