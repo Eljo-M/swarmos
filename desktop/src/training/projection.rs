@@ -334,6 +334,7 @@ pub(super) fn prepare(
     }
     let preview = Preview {
         approval: hash(bytes(&manifest)?),
+        folder: format!("training-{}", manifest.run),
         expires_utc_ms,
         rows,
         train,

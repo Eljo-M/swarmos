@@ -198,6 +198,7 @@ pub(super) fn export(
     let folder = format!("training-{}", m.run);
     let target = base.join(&folder);
     let preview = &p.preview;
+    check(preview.folder == folder)?;
     let notice=format!("Create {folder} in the local SwarmOS workspace?\n\n{} training and {} held-out examples. {} contain your edits.\nUse only for local planner training and evaluation. No training, model loading, network or upload.\n\nI have reviewed all text, removed private information and have the right to reuse it. Exported files are plain text.\n\nReview fingerprint\n{}\n\nCreate this copy once?",preview.train,preview.holdout,preview.rows.iter().filter(|r|r.edited).count(),preview.approval);
     p.live(stop)?;
     authorize(&notice)?;

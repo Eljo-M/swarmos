@@ -53,7 +53,7 @@ async function check(browser,width,height,light){
       {role:'user',content:s.prompt},{role:'assistant',content:JSON.stringify({jobs})}]}
     })
     const train=rows.filter(r=>r.split==='train').length,holdout=rows.length-train
-    const data={approval,expires_utc_ms:Date.now()+600000,rows,train,holdout,warnings:[
+    const data={approval,folder:'training-'+run,expires_utc_ms:Date.now()+600000,rows,train,holdout,warnings:[
      'Check these edits before using them.','Keep evaluation separate.','<img src="https://swarm.test/example">']}
     async function expected(split){
      let file=''

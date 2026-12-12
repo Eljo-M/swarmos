@@ -36,7 +36,8 @@
  }
  function validReview(p,chosen){
   const time=Date.now()
-  return digest(p?.approval)&&Number.isSafeInteger(p.expires_utc_ms)&&p.expires_utc_ms>time&&p.expires_utc_ms<=time+601000&&
+  return digest(p?.approval)&&typeof p.folder==='string'&&/^training-[a-f0-9]{32}$/.test(p.folder)&&
+   Number.isSafeInteger(p.expires_utc_ms)&&p.expires_utc_ms>time&&p.expires_utc_ms<=time+601000&&
    Array.isArray(p.warnings)&&p.warnings.length>0&&p.warnings.length<=12&&p.warnings.every(w=>bounded(w,600))&&
    p.train===chosen.filter(d=>d.split==='train').length&&p.train>0&&p.holdout===chosen.length-p.train&&
    Array.isArray(p.rows)&&p.rows.length===chosen.length&&p.rows.every((r,i)=>{
@@ -48,7 +49,7 @@
    })
  }
  function validSummary(s,ref){
-  return id(s?.run)&&s.folder==='training-'+s.run&&s.anchor?.run===s.run&&s.anchor.v===1&&
+  return id(s?.run)&&s.folder==='training-'+s.run&&s.folder===ref.folder&&s.anchor?.run===s.run&&s.anchor.v===1&&
    s.train===ref.train&&s.holdout===ref.holdout&&s.anchor.count===(s.holdout?4:3)&&
    receiptFields(s.anchor)&&digest(s.hash)&&(s.holdout?digest(s.holdout_hash):s.holdout_hash===null)&&
    (!ref.anchor||s.hash===ref.hash&&s.holdout_hash===ref.holdout_hash&&fingerprint(s.anchor)===fingerprint(ref.anchor))
@@ -293,7 +294,8 @@
    for(const m of r.messages)row.append(node('small',m.role==='user'?'User request':'Assistant plan'),node('pre',m.content))
    main.append(row)
   }
-  main.append(node('small','Review fingerprint · SHA-256'),node('code',p.approval))
+  main.append(node('small','New local folder'),node('code',p.folder),
+   node('small','Review fingerprint · SHA-256'),node('code',p.approval))
   status(count(p.train,p.holdout)+' · Review expires in 10 minutes')
   const save=btn('Review in Windows…',()=>publish(p,hashes),'trainingExport',true)
   buttons.append(btn('Edit examples',()=>revoke(editor),'trainingEdit'),save)

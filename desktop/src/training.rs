@@ -91,6 +91,7 @@ struct Row {
 #[derive(Serialize, Clone)]
 pub struct Preview {
     approval: String,
+    folder: String,
     expires_utc_ms: u64,
     rows: Vec<Row>,
     train: usize,
