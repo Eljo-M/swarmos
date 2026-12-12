@@ -160,7 +160,7 @@ func TestEscapeAndChildFailure(t *testing.T) {
 				io.WriteString(f.stdout, "!\n")
 			}
 			take(t, f.done)
-			if f.Armed() || take(t, first) != ErrDisarmed || take(t, second) != ErrDisarmed || len(f.requests) != 0 {
+			if f.Running() || f.Armed() || take(t, first) != ErrDisarmed || take(t, second) != ErrDisarmed || len(f.requests) != 0 {
 				t.Fatal("failed to revoke focus and reject pending work")
 			}
 			if err := f.Submit(context.Background(), "rows", "#abcdef", "hi"); err != ErrDisarmed {

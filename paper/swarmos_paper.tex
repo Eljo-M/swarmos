@@ -1,0 +1,383 @@
+% SPDX-License-Identifier: MIT
+% Copyright (c) 2026 Eljo Mustafaj <mustafajeljo@gmail.com>
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage[margin=1in,headheight=15pt,headsep=16pt,footskip=28pt]{geometry}
+\usepackage{amsmath,amssymb,graphicx,booktabs,array,tabularx}
+\usepackage{xcolor,caption,fancyhdr}
+\definecolor{ink}{HTML}{18334C}
+\definecolor{sea}{HTML}{007268}
+\definecolor{muted}{HTML}{456175}
+\usepackage[colorlinks,linkcolor=sea,citecolor=sea,urlcolor=sea,
+ pdftitle={SwarmOS: Evidence and authority in a shared agent workspace},
+ pdfauthor={Eljo Mustafaj and Frensis (Frensissss)}]{hyperref}
+\captionsetup{font=small,labelfont={bf,sf,color=sea},labelsep=period}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\sffamily\small\bfseries\color{ink}SwarmOS}
+\fancyhead[R]{\sffamily\small\color{muted}Evidence and authority in a shared agent workspace}
+\fancyfoot[L]{\sffamily\footnotesize\color{muted}Mustafaj and Frensis \enspace / \enspace 2026}
+\fancyfoot[R]{\sffamily\small\bfseries\color{sea}\thepage}
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{0pt}{-2.4ex plus -.4ex minus -.2ex}
+ {1.0ex plus .2ex}{\Large\sffamily\bfseries\color{ink}}}
+\renewcommand\subsection{\@startsection{subsection}{2}{0pt}{-1.9ex plus -.3ex minus -.2ex}
+ {.65ex plus .2ex}{\large\sffamily\bfseries\color{sea}}}
+\makeatother
+\setlength\parindent{1em}
+\setlength\parskip{2pt}
+\setlength\emergencystretch{1.7em}
+\setlength\intextsep{10pt}
+\renewcommand\arraystretch{1.09}
+\clubpenalty=10000
+\widowpenalty=10000
+\raggedbottom
+
+\begin{document}
+\thispagestyle{empty}
+\noindent{\sffamily\bfseries\color{sea}SYSTEMS RESEARCH \hfill DECEMBER 2026}\par
+\vspace{3pt}\hrule height 1pt
+\vspace{13pt}
+\noindent{\sffamily\bfseries\color{ink}\fontsize{25}{28}\selectfont
+SwarmOS\par}
+\noindent{\sffamily\color{ink}\fontsize{18}{22}\selectfont
+Evidence and authority in a shared agent workspace\par}
+\vspace{10pt}
+\noindent\textbf{Eljo Mustafaj} and \textbf{Frensis (Frensissss)}\hfill
+\href{https://github.com/Eljo-M/swarmos}{\sffamily github.com/Eljo-M/swarmos}\par
+\noindent{\small\href{mailto:mustafajeljo@gmail.com}{mustafajeljo@gmail.com}}\par
+\vspace{11pt}
+\noindent\begin{minipage}{\linewidth}
+\small\textsf{\textbf{\color{sea}Abstract.}}
+A group of agents can finish a task, disagree about its answer and lack authority to publish it.
+SwarmOS records these outcomes separately. We describe a shared browser desktop, a task
+scheduler, an evidence verifier and a kernel that mediates local effects. In 2,000 synthetic
+binary decisions, counting shared evidence once raised accuracy from 77.80\% to 89.00\%
+at the same audit cost. Conditional review reached 91.15\% with more reads. Under an abrupt
+change in unsupported scores, an adaptive gate targeting 9\% kept false acceptance below
+10\% in all 60,010 overlapping windows of 6,000 trials. It also accepted only 16.96\% of
+supported probes after the change. We separate these synthetic results from measured
+workflow times and a local inference experiment in which replay preserved incorrect answers
+as faithfully as correct ones.
+\end{minipage}
+
+\section{Introduction}
+Consider a release coordinator reading two records in favor of publication. A third
+record explicitly contradicts them. The scouts have collected what was requested.
+A signed audit entry can preserve their disagreement even when policy blocks transmission.
+If a dashboard reports only success or failure, the operator cannot tell whether to retry a
+task, seek another source or ask for permission.
+
+SwarmOS maintains a task graph for readiness and a claim graph for justification. A
+separate decision governs each effect. These distinctions remain visible when agents work
+concurrently on one desktop. A cursor identifies the role producing a draft. A verifier can
+explain the conflict that prevents endorsement. Only an authorized participant can act on
+the result.
+
+We investigate three questions. How much does repeated evidence distort a collective
+decision? What useful work does a stricter gate decline under distribution shift? Which
+properties survive a replay or a change of implementation? The experiments isolate these
+questions because a faster tool call, a valid signature and an accurate answer require
+different evidence.
+
+\section{Related work and competitive taxonomy}
+Stasser and Titus found that discussion can overrepresent shared information
+\cite{stasser1985pooling}. We isolate one mechanism by varying the multiplicity of a
+common observation while holding private observations fixed. Conformal ranks
+\cite{angelopoulos2021} and adaptive feedback \cite{gibbs2021adaptive} give two ways to
+regulate acceptance. We measure their cost on supported inputs as well as their errors.
+
+For systems design, Denning's lattice \cite{denning1976lattice} provides a way to
+combine restrictions on inputs, while sagas \cite{sagas} describe how to compensate
+for partial effects. Both ideas matter when a research task crosses into an editor.
+The operator needs to know which text can leave the workspace and which edits remain
+after the original task is canceled.
+
+\newpage
+\noindent The comparison below groups alternatives by the work a user delegates. A single
+system can span several classes. The final column gives an observable criterion for a
+comparison on common inputs. We did not benchmark competing implementations.
+
+\begin{center}
+\small\begin{tabularx}{\linewidth}{@{}p{.27\linewidth}p{.27\linewidth}X@{}}
+\toprule
+\textbf{System class} & \textbf{Delegated work} & \textbf{Question for the operator}\\
+\midrule
+Hosted software agent & Resolve an issue & Which revision passed which checks?\\
+Terminal coding agent & Edit and run locally & Who authorized the command?\\
+General desktop agent & Operate an application & Can the user inspect the target first?\\
+Open agent runtime & Coordinate workers & Which inputs crossed role boundaries?\\
+Research service & Synthesize sources & Which evidence would reverse the answer?\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Control plane and shared desktop}
+\subsection{Two paths through the same workspace}
+An operator chooses a model advertised by a loopback server and enters a task. A
+planner initiates two concurrent scout calls. A critic and a coder each receive bounded
+excerpts of both drafts and can run together. The final reviewer receives their critique
+and example. All roles use the selected model. Their prompts differ, but errors can
+correlate. The live path streams untrusted text and has no automatic tool use or silent
+fallback to a recording.
+
+The Observatory displays this work on a common browser desktop. Labeled virtual
+cursors identify active roles, so the operator can follow concurrent work without moving
+the physical pointer. In the verified demonstration, the operator can replay the observed
+merge, contradiction, blocked disclosure, signed execution and workspace restore.
+Seeking moves the view through events. Importing a trace does not authenticate its origin
+or reissue any recorded action.
+
+An opt-in Windows companion handles actual edits. Its overlay identifies the acting
+role. A single focus queue serializes UI Automation requests, each requiring separate
+approval to append text to an eligible editor. The companion rechecks the target and
+existing text. Escape stops the session. Previously accepted edits remain in the editor.
+
+\subsection{Scheduling, routing and tool authority}
+The Go scheduler rejects cycles and dispatches ready tasks to bounded workers. A
+failed parent blocks its descendants. Unrelated branches may finish. The model router
+can reserve a budget before dispatch and reconcile reported usage afterward. Local
+adapters support newline-delimited JSON and server-sent events, check context budgets
+and assemble structured call requests. A caller may configure exact-request replay on
+unavailability. Once output has begun, substituting a recording would conceal a partial
+failure. The live desktop uses no such substitution.
+
+The Model Context Protocol (MCP) gateway binds a catalog and input label to a session.
+It checks invocation authority and validates arguments before dispatch, joins input and
+result labels, then checks return authority. This applies the lattice approach to
+information flow \cite{denning1976lattice} at explicit boundaries. The host must still
+supply correct labels, validators and trustworthy tool implementations.
+
+\newpage
+\subsection{Blind collection and contested decisions}
+A scout submits to its own write-only slot. The pool releases copies in roster order
+once every slot closes. This removes a path by which an early submission could influence
+a later one. The host must isolate other communication channels. It must also identify
+common ownership. Different hostnames can repeat the same underlying source.
+
+For each quote the verifier checks the source digest, timestamp, identifier and byte
+range against the supplied text. A successful check establishes correspondence to
+those bytes. Determining whether the document is authentic, current and relevant
+requires additional evidence. A separate search over the supplied corpus attempts to
+find explicit refutations or narrow grammatical negations. It can miss a paraphrase.
+
+Claim dependencies propagate invalidation. A surviving incompatible pair is an
+inclusion-minimal unsatisfiable subset (MUS) in this pairwise model. The verifier checks
+the witness. An invalid target produces \texttt{ABSTAIN}. A surviving conflict in the
+question graph produces \texttt{CONTESTED}. Otherwise the target must strictly exceed
+the calibrated cutoff to receive \texttt{VERIFIED}. A tie yields abstention.
+
+\subsection{From a decision to an effect}
+An outbox verifies the signed batch, prepares participants in order and associates a
+stable key with each effect. When a write has an uncertain outcome, the coordinator
+attempts compensation in reverse order, following the idea of sagas \cite{sagas}.
+Failed compensation leaves the transaction in doubt. The coordinator journal resides
+in memory. Each external participant must persist its own deduplication state and
+provide a meaningful compensator. Restoring a local directory cannot recall a message.
+
+The demonstration keeps the arithmetic prediction outside the execution boundary.
+A compiler constructs an assertion from a restricted expression, the native kernel runs
+it, and the verifier checks a receipt under a designated public key \cite{rfc8032}.
+A separate injection scenario combines an untrusted instruction with a secret. The
+information-flow check denies egress before any request leaves the host.
+
+\subsection{A controlled feedback loop for local models}
+The producer may nominate an execution, a conflict resolution or a checked syntax-tree
+merge for training. A second signature binds the exact example to its receipt signature.
+This prevents a valid receipt from being paired with an edited example. The producer
+remains responsible for the semantic connection between the two.
+
+The exporter checks both signatures against a separately provisioned key. A missing
+label, untrusted or nonpublic span, owner mismatch or repeated attestation discards
+the whole row. The trainer consumes role messages for supervised tuning, distinct
+chosen and rejected answers for direct preference optimization \cite{dpo}, or reference
+answers for group relative policy optimization. Token overlap is a proxy for correctness.
+A quantized base supports low-rank adaptation \cite{qlora}. After conversion to GGUF,
+the operator can load the model locally. A fresh evaluation is necessary before selecting
+it for further work.
+
+\clearpage
+\input{sections/01_kernel_formal}
+\input{sections/02_security_ifc_ed25519}
+\input{sections/03_speculator_aci_eval}
+\clearpage
+\section{End-to-end evaluation}
+\label{sec:e2e}
+We use \texttt{results/e2e\_benchmarks.json} for the remaining experiments. The
+workflow driver ran on Linux x86-64 with Go 1.22.2 and 32 logical CPUs. The kernel
+measurements used a separate environment. Ratios between these experiments would
+confound implementation, workload and host.
+
+\subsection{What does a completed workflow cost?}
+Each pair runs the coding fixture first. Three tasks independently edit declarations
+in a fixed program. A resolver merges them, compares the formatted result to a
+reference, compiles with the ordinary build cache and starts a fresh test process.
+The research fixture runs a seven-task graph against a fixed corpus on one open
+workspace. It collects two submissions, discovers a contradiction, checks a witness,
+denies an external effect, commits a local audit record and checkpoints the workspace.
+The reported verdict is \texttt{CONTESTED}. Neither timer includes model inference.
+
+\begin{center}
+\begin{tabular*}{.91\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+\textbf{Workflow} & \textbf{Runs} & \textbf{Min (ms)} & \textbf{p50 (ms)} & \textbf{p95 (ms)}\\
+\midrule
+Merge, build and test & 10 & 425.749 & 456.474 & 487.054\\
+Research and checkpoint & 10 & 9.909 & 12.896 & 23.767\\
+\bottomrule
+\end{tabular*}
+\end{center}
+\noindent We retained every sample. Nearest-rank p95 is the maximum with this sample
+size. Fixed ordering leaves possible cache and scheduling effects unresolved.
+
+\subsection{How much of a replay can we trust?}
+A separate routing test issued 12 short prompts to a local 0.5-billion-parameter
+quantized model with four CPU threads, one serving slot, temperature zero and seed 73.
+Each completion was followed by a forced HTTP 503 and an exact-request lookup of
+the recorded response. The mean of the two central times was 108.248\,ms for live
+generation and 0.473\,ms for failure plus replay. Timers included transport and decoding
+and excluded health checks and recording setup.
+
+All pairs reproduced text and usage. Only 8 of 12 live answers matched the expected
+integer after trimming whitespace. Replay therefore preserved the four mistakes.
+The prompts test routing fidelity and expose a failure mode of using a familiar answer
+as a correctness signal. They are too narrow to rank models.
+
+\subsection{Receipts and training data}
+We signed 1,000 distinct synthetic digests. All signatures verified and all 1,000
+one-bit negative controls failed verification. Nearest-rank median signing and verification
+times were $87.852$ and $122.635\,\mu\mathrm{s}$ respectively. These measurements
+exclude execution. In a separate 44-event demonstration, a signed execution passed
+export to four dataset formats. Three training loaders ran in CPU dry-run mode.
+No gradient update or model conversion was timed.
+
+The distinction matters for dataset curation. A valid receipt can support an example
+derived from the checked assertion. It cannot vouch for surrounding text from a live
+model session. Keeping those streams separate prevents a replayed answer from
+acquiring a training label merely because it agrees with a familiar fixture.
+
+\newpage
+\section{Evidence aggregation and abstention}
+\label{sec:profiles}
+A synthetic hidden-profile experiment assigns each of five scouts a private vote
+and the same common vote. The binary truth is fair. Each signal has reliability
+$p$ sampled uniformly from $\{.60,.65,.70,.75,.80\}$ and agrees with truth with
+probability $p$. Its contribution to log odds is $v\log(p/(1-p))$ for sign $v$.
+The naive rule counts the common term five times. Pooling counts it once.
+Every rule reads one independent audit vote. Review adds two reserve votes if
+the first audit opposes the provisional answer. The paired arms share the same
+underlying signals and use the sign of total log odds for the answer.
+
+\begin{center}
+\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+\textbf{Rule} & \textbf{Correct of 2,000} & \textbf{Accuracy} & \textbf{Hidden of 497} & \textbf{Mean audit reads}\\
+\midrule
+Naive & 1,556 & 77.80\% & 159 & 1.000\\
+Review & 1,625 & 81.25\% & 222 & 1.782\\
+Pool & 1,780 & 89.00\% & 449 & 1.000\\
+Both & 1,823 & 91.15\% & 452 & 1.685\\
+\bottomrule
+\end{tabular*}
+\end{center}
+\noindent The hidden subset consists of cases where the common vote is wrong
+and the private sum favors truth. This definition selects cases favorable to
+deduplication. Across all cases, combining the interventions corrected 327 naive
+errors and introduced 60. Pooling alone accounts for 11.20 percentage points
+of improvement. The extra reads prevent us from attributing the rest to targeting
+alone. The simulator isolates counting behavior. It does not measure the effect of
+hiding one worker's text from another.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=.94\linewidth]{figures/l2_risk.pdf}
+\caption{Held-out risk as the strict cutoff on logistic absolute log odds varies.
+Markers show evaluated cutoffs with at least one answer. The horizontal axis counts
+answers among all cases, distinct from abstention among unsupported cases.}
+\label{fig:risk}
+\end{figure}
+
+\noindent With seed 20261211, two independent calibration splits each held 1,000
+cases. In the combined arm the upper-tail test at $\alpha=.10$ used 106 wrong
+calibration answers. It accepted 863 test answers including 11 errors. This is
+$11/177=6.21\%$ false acceptance and $11/863=1.27\%$ selective risk.
+A separate rule chose a cutoff of .775 to maximize validation coverage subject
+to a simultaneous one-sided risk bound across the candidate grid. It accepted
+1,719 answers including 90 errors. Selective risk was 5.24\%, while false
+acceptance reached 50.85\%. A risk target must specify the denominator.
+
+\newpage
+\section{Distribution shift and the price of recovery}
+For each of ten seeds we froze 1,999 uniform calibration scores. After 1,000
+baseline trials, unsupported scores switched from a single uniform draw to the
+maximum of eight draws for 12,000 trials. Each trial also presented an independent
+supported probe drawn as the maximum of sixteen. Both predictions preceded feedback.
+Only the unsupported trial updated the adaptive level, with $\gamma=.02$.
+The fixed and nominal adaptive gates used .10. The conservative gate targeted .09.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=.90\linewidth]{figures/l2_shift.pdf}
+\caption{Acceptance after the change, pooled over seeds within disjoint intervals
+of unequal duration. Each marker denotes the interval ending at that trial. The
+dotted line marks 10\% false acceptance. The loss on supported probes persists.}
+\label{fig:shift}
+\end{figure}
+
+\noindent The fixed gate admitted 56.48\% of unsupported trials and 81.42\%
+of supported probes after the change. The nominal adaptive gate admitted 10.036\%
+and 18.49\%, respectively. The conservative gate admitted 9.035\% and 16.96\%.
+Across the first ten trials per seed the conservative gate still admitted 39 of 100
+unsupported cases. Aggregate recovery hides this initial exposure.
+
+\subsection{Which windows meet the target?}
+Over a window of length $w$, summing the unprojected updates bounds the excess
+over the chosen level by $(1+2\gamma)/(w\gamma)$ because the two endpoint levels
+lie in $[-\gamma,1+\gamma]$. At $w=6{,}000$ the conservative upper bound is
+$9.867\%$. Among 60,010 overlapping post-shift windows its worst observed rate was
+9.10\%. The nominal arm exceeded 10\% in 15,005 windows. At $w=250$ even the
+conservative arm exceeded 10\% in 53 of 117,510 windows. Overlapping windows are
+dependent. Their counts describe these paths, without estimating a probability of
+future failure.
+
+\subsection{A boundary error found by differential testing}
+We checked both pre-update decisions against an integer reference for both adaptive
+settings, including baseline trials. The portable implementation disagreed in 443 of
+260,000 rounds. With exact decimal ranks, the portable and native implementations
+each agreed on all 260,000 rounds.
+
+\newpage
+\section{Limitations and implications}
+The workloads separate mechanisms under controlled inputs. The hidden profiles use
+known source reliability and conditionally independent private evidence. Real sources
+can copy one another without attribution. A stronger evaluation would hold retrieval
+cost constant, group sources by ownership and ask independent adjudicators to label
+both accepted and rejected claims. Delayed labels and selective review could bias the
+adaptive feedback stream.
+
+The desktop makes concurrent work visible, but its usefulness to human operators
+remains unmeasured. A study could compare time to identify a disputed premise and
+the fraction of mistaken approvals with and without role cursors. Native editing
+remains intentionally narrow. A browser event, a successful test and a signature
+each establish only a specific property. None grants general authority over the host.
+
+The measurement files preserve sample times, parameters, source or input digests
+and per-arm results. The repository benchmark guide describes how to rerun the
+fixtures. Reusing the evaluation cases for training or threshold selection would
+compromise the separation between calibration and test data.
+
+\section{Conclusion}
+The largest fixed-cost gain in our profiles came from counting common evidence
+once. A stricter adaptive gate met the long-window error objective at a substantial
+cost in useful answers. Replay conserved mistakes. Together, these results favor a
+workspace where the operator can ask independently who acted, what evidence
+survived review and what change was authorized.
+
+\begingroup
+\small
+\bibliographystyle{unsrt}
+\bibliography{references}
+\endgroup
+\end{document}

@@ -81,7 +81,7 @@ func (d *desktopServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(5*time.Minute + time.Second))
 	enc := json.NewEncoder(w)
-	armed := d.native != nil && d.native.Armed()
+	armed := d.native.Running() && d.native.Armed()
 	switch r.URL.Path {
 	case "/desktop/models":
 		probe, done := context.WithTimeout(ctx, 8*time.Second)
@@ -91,9 +91,9 @@ func (d *desktopServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "No compatible local server at this origin", 502)
 			return
 		}
-		_ = enc.Encode(map[string]any{"models": models, "native": d.native != nil, "armed": armed})
+		_ = enc.Encode(map[string]any{"models": models, "native": d.native.Running(), "armed": armed})
 	case "/desktop/status":
-		_ = enc.Encode(map[string]bool{"native": d.native != nil, "armed": armed})
+		_ = enc.Encode(map[string]bool{"native": d.native.Running(), "armed": armed})
 	case "/desktop/submit":
 		if !armed {
 			http.Error(w, "Bridge disarmed", 409)
@@ -141,7 +141,7 @@ func (d *desktopServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		proposals := make(map[string]proposal)
-		if d.native != nil {
+		if d.native.Running() {
 			for _, result := range results {
 				item, valid := prepare(result)
 				if !valid {

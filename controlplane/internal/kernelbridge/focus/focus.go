@@ -136,6 +136,11 @@ func (b *Bridge) Close() error {
 	return nil
 }
 
+// Running distinguishes a disarmed companion from one that has exited.
+func (b *Bridge) Running() bool {
+	return b != nil && b.ctx.Err() == nil
+}
+
 func (b *Bridge) Armed() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()

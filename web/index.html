@@ -1691,6 +1691,7 @@ function closeLive(){
  showBadge('Offline replay');
 }
 function loadTape(rows,label,description){
+ document.dispatchEvent(new Event('replace-session'));
  stop();closeLive();records=rows;cursor=rows.length;selected=null;view='dag';message('');
  text('origin',label);text('description',description);render();
 }
@@ -1718,7 +1719,7 @@ function connect(){
  if(typeof event.data!=='string'||event.data.length>1048576)throw Error();
  const record=JSON.parse(event.data);
  if(record.kind==='native')return;
- if(first){first=false;records=[];cursor=0;selected=null}
+ if(first){document.dispatchEvent(new Event('replace-session'));first=false;records=[];cursor=0;selected=null}
  if(!validRecord(record)||record.seq<=(records.at(-1)?.seq??0))throw Error();
  const follow=cursor===records.length;
  if(records.length&&record.seq!==records.at(-1).seq+1)message('The event stream has a gap. Reconnect to reload the retained events.');
@@ -1817,8 +1818,10 @@ el('access').hidden=!hosted;
 el('worktype').title='Only a recorded fixture carries the signed execution example';
 el('setup').onclick=()=>{text('localError','');el('settings').showModal();if(el('desktopCode').parentElement.hidden&&el('chosenModel').disabled&&!el('listModels').disabled)el('listModels').click()};
 el('mobileSetup').onclick=()=>{if(streaming)el('cancelJob').click();else if(liveMode)el('resultsBtn').click();else el('setup').click()};
-el('replay').onclick=()=>{
+document.addEventListener('replace-session',()=>{
  if(worker)worker.abort();worker=null;streaming=false;liveMode=false;info=null;pending={};drafts.clear();
+});
+el('replay').onclick=()=>{
  sample();position=0;playing=true;nextTime=0;drawDesktop()
 };
 el('cancelJob').onclick=()=>{if(worker)worker.abort();playing=false;streaming=false;info='Stopped by operator';drawDesktop()};
@@ -1834,6 +1837,7 @@ async function refreshNative(){
  text('bridgeState',!state.native?'Native Mode is off. Jobs stay in the browser.':state.armed?'Native Mode armed. Each write needs Windows approval.':'Native Mode is waiting for target selection and arming. Escape stops the companion.');
  return state
 }
+let managedOrigin='',rediscover=false;
 el('listModels').onclick=async()=>{
  invalidate();text('localError','');el('listModels').disabled=true;
  const target=config();
@@ -1845,7 +1849,11 @@ el('listModels').onclick=async()=>{
   if(!input.length)throw Error('No local models available. Load one in the server first.');
   input.disabled=el('startJob').disabled=false;await refreshNative();
  }catch(e){text('localError',e.message)}
- finally{el('listModels').disabled=false}
+ finally{
+  el('listModels').disabled=false;
+  if(rediscover&&managedOrigin&&config().origin===managedOrigin&&el('settings').open)el('listModels').click();
+  rediscover=false
+ }
 };
 el('resultsBtn').onclick=async()=>{
  const panel=el('drafts');panel.replaceChildren();
@@ -1887,6 +1895,7 @@ el('startJob').onclick=async()=>{
   if(!res.headers.get('content-type')?.startsWith('application/x-ndjson'))throw Error('Invalid stream');
   el('settings').close();stop();closeLive();records=[];cursor=position=0;view='dag';selected=null;ref=records;
   liveMode=true;streaming=true;playing=false;localName=model;liveTitle=task;drafts.clear();pending={};info=null;
+  if(focus>=6){focus=-1;text('agentFilter','All agents ▾')}
   text('origin','Private model stream · '+model);text('description','Generated drafts are untrusted. No model action runs without approval.');
   showBadge('Live swarm',true);
   drawDesktop();
@@ -1960,9 +1969,14 @@ if(window.chrome?.webview){
   if(e.data?.type==='bootstrap'){
     if(!liveMode&&!records.length){sample();position=0;playing=!motion.matches;nextTime=0}
     el('desktopCode').value=e.data.code;el('desktopCode').parentElement.hidden=true;
-    if(e.data.origin){
-      el('protocol').value='sse';el('baseURL').value=e.data.origin;resetAccess();
-      if(el('settings').open)el('listModels').click()
+    if(managedOrigin&&config().origin===managedOrigin&&!e.data.origin){
+      el('baseURL').value='';resetAccess()
+    }
+    managedOrigin=e.data.origin||'';
+    if(managedOrigin){
+      el('protocol').value='sse';el('baseURL').value=managedOrigin;resetAccess();
+      rediscover=el('listModels').disabled;
+      if(el('settings').open&&!rediscover)el('listModels').click()
     }
     if(e.data.modelStatus)text('bridgeState',e.data.modelStatus);
   }
@@ -1996,6 +2010,7 @@ if(window.chrome?.webview){
  function showMenu(){
   const menu=el('agents');menu.replaceChildren();
   for(const a of [{name:'All agents',index:-1,color:'#c4d2e4'},...agents]){
+   if(liveMode&&a.index>=6)continue;
    const button=make('button','');const dot=make('i','');dot.style.background=a.color;
    button.append(dot,make('span','',a.name),make('small','',a.index===focus?'Selected':a.busy?'Working':''));
    button.onclick=()=>{focus=a.index;menu.hidden=true;text('agentFilter',a.name+' ▾');drawDesktop()};
@@ -2134,10 +2149,11 @@ if(window.chrome?.webview){
     playing=false;position=Math.min(records.length,Math.max(1,position+(e.key==='ArrowLeft'?-1:1)));drawDesktop()
   }
  });
- let lastTime=0;
+ let lastTime=0,paintAt=0;
  function frameAt(t){
    requestAnimationFrame(frameAt);
-   if(!active()||document.hidden)return;
+   if(!active()||document.hidden||t<paintAt-0.5)return;
+   paintAt=Math.max(t,paintAt+1000/60);
    if(records!==ref){ref=records;position=motion.matches?records.length:0;nextTime=0;playing=!motion.matches;previous=-1}
    if(ref===records&&socket&&position===0&&records.length)playing=true;
    if(playing&&t>=nextTime&&position<records.length){

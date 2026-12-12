@@ -1,61 +1,146 @@
 # SwarmOS
 
-SwarmOS runs cooperating agents on one machine and records the evidence behind their decisions. A Go control plane schedules tasks, checks claims and coordinates side effects. A C++20 kernel supplies native storage, policy checks and isolated execution through a [versioned C interface](contracts/swarmos_abi.h).
+[![SwarmOS verification](https://github.com/Eljo-M/swarmos/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Eljo-M/swarmos/actions/workflows/ci.yml) · [Paper (PDF)](paper/swarmos_paper.pdf) · [Read on GitHub](paper/PAPER.md) · [Architecture](ARCHITECTURE.md) · [Benchmarks](BENCHMARKS.md) · [Postmortem](POSTMORTEM.md)
 
-The simplest way to see the distinction between completing a task and proving a claim is to run the Observatory. In the included case, two records say a release was approved. A correction disputes them. All seven tasks succeed, the verifier returns **CONTESTED**, and the outbox commits the digest of that decision. The release itself stays disputed.
+SwarmOS runs cooperating agents on one machine. Follow their work on a shared browser desktop, inspect the evidence behind a decision and run a new task with a model you serve locally. A Go daemon schedules work and a C++20 Linux kernel can sign execution results, check claims and restore a workspace.
 
-## Run the Observatory
+**Try the desktop offline.** Open [web/index.html](web/index.html) from your checkout in a recent browser. Play the bundled recording of the [44-event demonstration](results/e2e_benchmarks.json), follow the color-coded task cursors and drag windows apart to compare the workers. Pause at the correction. Both supporting records claim approval, yet the verifier returns `CONTESTED`. The outbox commits the audit digest while the release remains disputed.
 
-For offline playback, open [web/index.html](web/index.html) directly in a browser. Select **Claim graph**, inspect the correction and compare its quoted bytes with the source. Use the timeline to replay the decision. Moving through the timeline leaves the workspace unchanged.
+Switch to **Inspector** to explore the claim graph, the blocked credential export and the signed execution. At the signed execution step, select **Check signature**, then **Change one byte** to see verification fail on an altered copy. Compare the signing key with the one from your trusted producer before relying on a signature. The cursors illustrate task activity. Scrubbing the timeline only changes what you see.
 
-For a live session, install Go 1.22 or newer and run these commands from the repository root.
+## Start the local desktop
 
-```sh
-go -C controlplane test -tags=nocgo ./...
-go -C controlplane run -tags=nocgo ./cmd/swarmd -scenario -web ../web/index.html
+The Windows app and portable Go daemon support replay and live local tasks. Choose Linux to run the signed demonstration from scratch. Run source commands from the repository root with Go 1.22 or newer.
+
+### Windows app
+
+Extract the Windows app bundle and open **SwarmOS.exe**. Keep its companion files together. The app requires 64-bit Windows, .NET Framework 4.8 and the WebView2 Runtime. It starts a portable daemon on loopback and supplies the private desktop code automatically. Continue to [New task](#run-a-live-local-task) to use a local model.
+
+From a source checkout, use Windows PowerShell. The first build downloads and checks the pinned WebView2 package, builds the launcher and compiles the Go daemon with `-tags=nocgo`.
+
+```powershell
+.\Start-SwarmOS.ps1
 ```
 
-Open [127.0.0.1:8787](http://127.0.0.1:8787/). The daemon runs the synthetic case once at startup and streams its recorded events to the page. Stop it with Ctrl+C. This example needs no model account or external service.
+For optional Windows editor integration, launch `.\SwarmOS.exe --native` from the app bundle or `.\Start-SwarmOS.ps1 -NativeMode` from source. Run as a regular user. In the companion choose **Open scratch**, hover over the text field, press **F8** and select **Arm**. After a live task, open **Results** and choose **Request Windows approval**. Read the exact excerpt in the companion and choose **Append once** or **Deny**.
 
-The portable build implements the wire protocol in Go. It snapshots regular files and directories into bounded memory for the lifetime of a handle. Restore replaces the workspace contents. Use the native build for crash-atomic workspace exchange and confined execution receipts.
+Keep the editor still and unchanged. **Disarm** releases it. **STOP** or **Esc** ends the companion session and discards the scratch editor. Use a disposable document if trying a compatible, unelevated Notepad control. The [companion guide](native/windows/README.md) explains target restrictions and uncertain writes.
 
-## What gets checked
+### Linux or WSL2 with native verification
 
-| Workflow | Failure the check addresses | SwarmOS behavior |
-| --- | --- | --- |
-| Parallel tasks | Two workers modify the same resource | The scheduler checks dependencies. Cooperating workers can lease ports, schemas, files and symbols. |
-| Evidence synthesis | Scouts repeat a shared source | Each scout submits privately. The collector waits for every submission and the auditor caps the influence of related sources. |
-| Claim review | A quote changes or a correction contradicts a claim | The verifier checks source hashes and byte spans, propagates invalidations and checks a minimal conflict witness. |
-| Statistical acceptance | A weak score ties the cutoff | A score must strictly exceed the calibrated threshold. Ties and insufficient calibration yield **ABSTAIN**. |
-| Code integration | Edits merge cleanly but break behavior | The merge coordinator requires both compile and test gates before it returns a successful candidate. |
-| Side effects | A retry repeats a mutation | Signed intents bind the ordered batch. Participants receive deterministic keys and must persist deduplication across restarts. |
-
-**VERIFIED** describes a decision under the supplied graph, scoring rule and calibration data. A correct byte span establishes what a source said. Source accuracy and calibration quality still require independent review.
-
-## Build the native kernel
-
-Use a checkout containing both `engine/` and `controlplane/`. The following commands target Ubuntu 24.04 with Go 1.22 or newer. Execution tests require Linux with Landlock ABI 3 or newer, seccomp and `/usr/bin/python3`. Build on a Linux filesystem, including when using WSL.
+Use a Linux filesystem and a non-root account. The kernel needs seccomp, Landlock ABI 3 or later, `openat2`, `renameat2` and directory exchange. On Ubuntu 24.04, install the build and test dependencies once.
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y cmake g++ make pkg-config libssl-dev libseccomp-dev nlohmann-json3-dev python3-jsonschema python3-pytest nodejs
-python3 contracts/verify.py
-cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
-cmake --build engine/build --parallel 2
-ctest --test-dir engine/build --output-on-failure --no-tests=error
-python3 -B eval/kernel_formal/run.py --build-dir engine/build --verify-only
-CGO_ENABLED=1 go -C controlplane test -tags=nocgo -race ./...
-CGO_ENABLED=1 go -C controlplane test -race ./...
-CGO_ENABLED=1 go -C controlplane run ./cmd/swarmd -scenario -web ../web/index.html
+sudo apt-get install -y golang-go cmake ninja-build g++ make pkg-config libssl-dev libseccomp-dev nlohmann-json3-dev python3-cryptography python3-jsonschema python3-pytest nodejs
 ```
 
-The native bridge links `engine/build/libswarmos_kernel.a`. Rebuild the archive after kernel changes. When retesting a changed archive, use `go -C controlplane test -a -race -count=1 ./...` to force a fresh link.
+```sh
+make demo
+```
 
-Run `make verify` from a combined checkout for all local checks, including the separate sanitizer build, both Go race suites, Python tests, formal kernel checks and inline JavaScript parsing. The formal runner requires Python 3.10 or newer and leaves the recorded benchmark results unchanged.
+This builds the Linux kernel and daemon and runs the [demonstration](controlplane/internal/router/showcase/demo.go) in a fresh temporary workspace. Watch two fixed Go edits merge, a prompt injection fail the information-flow check and an isolated arithmetic assertion receive an Ed25519 receipt. The daemon verifies the signed snapshot root, restores `grid.go` and checks its bytes. The browser plays back the completed run. No model is required.
+
+Open the printed address, normally [127.0.0.1:8787](http://127.0.0.1:8787/). Keep the terminal open and the private desktop code to yourself. Stop the daemon with Ctrl+C.
+
+The [original kernel guide](docs/KERNEL_SPEC.md) describes the base v1 interface. The [current header](contracts/swarmos_abi.h) adds v2 Ed25519 signatures and online adaptive conformal inference (ACI) while preserving the v1 entry points. See the [Linux SDK and signed calls](ARCHITECTURE.md#linux-sdk-and-signed-calls) for build and trust boundaries.
+
+### Portable Go launch
+
+```sh
+go -C controlplane run -tags=nocgo ./cmd/swarmd -desktop -web ../web/index.html
+```
+
+Open the URL printed by the daemon. Use its private desktop code for live tasks. This mode skips the C++ build. It can verify a recorded receipt but cannot run the confined assertion. Portable snapshots live in memory until the handle closes. A restore still replaces workspace files.
+
+## Run a live local task
+
+1. Use a trusted local chat server with remote forwarding disabled. The Windows app can use an optional CPU runtime at `runtime/llama-server.exe` alongside `models/*.gguf`. When both are present the launcher loads the first local model in filename order. In **New task**, select **Choose a GGUF file** to switch models. A source checkout needs a separately installed server or a runtime and model placed alongside the built app under `work/app/`.
+2. Select **New task**. In a browser, enter the private desktop code from the terminal. If you configured `SWARMOS_TOKEN` yourself, use it in place of the generated code. The Windows app handles the desktop code for you.
+3. Select a local server and check its loopback origin. Enter a server API key in the masked field only if that server requires one. This key goes to the selected server for discovery and inference. Keep it separate from the desktop code. Select **Find models** and pick a local model.
+4. Try “Design an integer range check, show a boundary case and write a test.” Select **Start swarm**. Follow the six roles through planning, two drafts, a critique, an example and a final review. Read the drafts in **Results**. All roles share one model. Their text is unverified and they have no tools or web access.
+
+| Protocol | Example origin | Discovery | Streaming chat |
+| --- | --- | --- | --- |
+| Studio API (SSE) | `http://127.0.0.1:8888` | `GET /v1/models` | `POST /v1/chat/completions` with usage |
+| NDJSON | `http://127.0.0.1:11434` | `GET /api/tags` | `POST /api/chat` |
+| SSE | `http://127.0.0.1:8080` | `GET /v1/models` | `POST /v1/chat/completions` with usage |
+
+For a separately installed server, run one of the following commands in a second terminal. Choose a model with a chat template and space for the session's 8,192-token context budget. Replace the example paths with your own weights.
+
+```sh
+OLLAMA_NO_CLOUD=1 OLLAMA_HOST=127.0.0.1:11434 ollama serve
+```
+
+```sh
+llama-server -m /path/to/model.gguf --alias local --host 127.0.0.1 --port 8080 -c 8192
+```
+
+```sh
+vllm serve /path/to/model-directory --served-model-name local --host 127.0.0.1 --port 8080 --max-model-len 8192
+```
+
+If discovery fails, check the origin, protocol and catalog from the daemon's environment. The [live session](controlplane/internal/router/session/) sends prompts and responses over a private request stream, outside public event history. An unavailable model fails the job. Only the fixed Linux demo can substitute a recorded arithmetic answer. To try live arithmetic at startup, run `SWARMOS_PROTOCOL=sse SWARMOS_ORIGIN=http://127.0.0.1:8080 SWARMOS_MODEL=local make demo`. The model's prediction never becomes executable code.
+
+## From a signed example to a local model
+
+For a CPU-only walkthrough on Linux, start a fresh demo with an unused trace path. The optional export contains a curated arithmetic example with a verified answer and a known wrong alternative. It excludes model output and desktop conversations.
+
+```sh
+mkdir -p work
+SWARMOS_TRACE_OUT=work/demo.jsonl make demo
+```
+
+In another shell at the repository root, run the following line, paste the **demo Ed25519 public key** printed by that invocation and press Enter. Keep it separate from the desktop access code.
+
+```sh
+read -r PUBLIC_KEY
+```
+
+The exporter checks the receipt, the signed training payload and every span's integrity, confidentiality and owner. Use a fresh dataset directory.
+
+```sh
+python3 eval/unsloth_bridge/trajectory_exporter.py work/demo.jsonl \
+  --public-key "$PUBLIC_KEY" --out work/datasets
+for mode in sft dpo grpo; do
+  python3 eval/unsloth_bridge/train_unsloth_swarmos.py \
+    --data work/datasets --mode "$mode" --out "work/$mode" --dry-run
+done
+```
+
+The [training guide](eval/unsloth_bridge/README.md) covers execution, conflict and merge examples, trust labels and the optional single-GPU workflow. Use a reviewed dataset for real training. Install the documented GPU dependencies separately, choose `sft`, `dpo` or `grpo` and run without `--dry-run`. This example trains a low-rank adapter on a 4-bit base and registers its converted GGUF with a local server.
+
+```sh
+CUDA_VISIBLE_DEVICES=0 python3 eval/unsloth_bridge/train_unsloth_swarmos.py \
+  --data work/datasets --mode sft --profile 8gb --out work/model
+ollama create swarmos-local -f work/model/merged_gguf/Modelfile
+```
+
+Refresh the model picker and select the new local model. Hardware profiles tune training settings. Peak memory depends on the model and trainer. The [recorded walkthrough](results/e2e_benchmarks.json) covers export and dry-run loading only. GPU optimization, conversion and the quality of a tuned model remain unmeasured.
+
+## What the measurements establish
+
+| Experiment | Observed result | Scope |
+| --- | --- | --- |
+| Native workflows | 456.473582 ms median for coding and 12.896272 ms for research | Ten paired fixtures without inference |
+| Local routing | 8 of 12 exact answers, 108.248113 ms median live latency | One CPU model and a short integer-answer panel |
+| Signed receipts | 1,000 valid signatures accepted and 1,000 altered inputs rejected | Synthetic digest checks through the bridge |
+| Distribution shift | 10,842 false accepts in 120,000 shifted trials at a 0.09 adaptive target | Immediate labels, with 20,347 supported probes accepted |
+| Asynchronous prefetch | 1.645890x elapsed speedup at 10 ms simulated tool delay | Opt-in kernel experiment with overlapping review time |
+
+[Control-plane data](results/e2e_benchmarks.json) and [kernel data](results/kernel_benchmarks.json) come from different machines. The [full matrix and reproduction commands](BENCHMARKS.md) include the slower serial prewarming result and the cost of stricter calibration.
+
+Run `make test-portable` for the Go mirror. On the Linux setup above, `make verify` runs the race suites, kernel tests, sanitizers, Python checks, reference comparisons and inline JavaScript parsing. The [CPU CI workflow](.github/workflows/ci.yml) uses local HTTP fixtures and excludes model weights.
+
+| CI configuration | Checks |
+| --- | --- |
+| Portable | Contract vectors, Go race tests, HTTP mocks, research and export tests, inline JavaScript |
+| Linux Release | Unit tests and simulations, native Go race tests, ACI comparison and kernel reference checks |
+| Linux Debug | Unit tests and simulations with address and undefined behavior sanitizers |
 
 ## Local API and tools
 
-The daemon listens on loopback. Local clients can read retained events at `GET /api/events?after=0` and subscribe at `/api/ws?after=0`. The sequence number lets clients resume after a disconnect. Treat claim text, quotes and other published telemetry as visible to local readers.
+Use a separate daemon for API experiments. Stop the demo first to release its port. Local clients can read retained events at `GET /api/events?after=0` and subscribe at `/api/ws?after=0`. The sequence number lets clients resume after a disconnect. Treat claim text, quotes and other published telemetry as visible to local readers.
 
 To enable control requests, start the daemon with a fresh secret. This shell example keeps the generated value out of the command history.
 
@@ -80,7 +165,7 @@ For MCP over standard input and output, run `go -C controlplane run -tags=nocgo 
 
 ### Submit a local research job
 
-Run the following in the same shell with the daemon listening. Watch the live graph while it processes the records. This small synthetic example deliberately supplies opposing statements. A successful response contains a `CONTESTED` verdict, the SHA-256 digest of the local audit record and a snapshot root.
+Run the following in the same shell with the daemon listening. Open **Inspector** to watch the graph. This small synthetic example deliberately supplies opposing statements. A successful response contains a `CONTESTED` verdict, the SHA-256 digest of the local audit record and a snapshot root.
 
 ```sh
 python3 - <<'PY'
@@ -111,33 +196,6 @@ PY
 
 Supply only material suitable for local readers. The API publishes identifiers, quotes, timestamps, source origins and digests. It never retrieves the URLs. A supporting statement must be the whole source and exactly match the claim. A challenge can quote a complete line of a larger source. Use independent unsupported examples and a frozen scoring rule for actual calibration. The three scores above only exercise the interface.
 
-## Reproduce the measurements
+## Contributors and license
 
-In [ten native runs](results/e2e_benchmarks.json), the median time to merge, compile and test three edits was **255.904 ms**. The seven-task research case took **10.517 ms** at the median, including a checkpoint. Both workloads ran locally in Linux under WSL2 without inference or network retrieval. See [benchmark methodology](BENCHMARKS.md), [system design](ARCHITECTURE.md) and [failure analysis](POSTMORTEM.md).
-
-On a separate 16-CPU system, the [kernel workload](results/kernel_benchmarks.json) processed **11,295.3 jobs/s**. Demand-only caching took 13.875 ms for 2,688 requests. Speculative prewarming took 15.986 ms including preparation, and uncached execution took 26.428 ms.
-
-The benchmark merges three independent Go edits, compiles the result, runs its tests and executes the research case. The replay comes from a separate untimed execution. Open it with **Open replay** in the Observatory.
-
-```sh
-go -C controlplane run -tags=nocgo ./cmd/bench -runs 10 -output ../results/portable.json -replay ../results/replay.json
-python3 -m pytest -q eval/research_ablation
-python3 eval/research_ablation/hidden_profile_eval.py --seed 20261211 --cases 2000 --calibration 1000 --output results/hidden_profile.json
-```
-
-After building the native archive, use `CGO_ENABLED=1 go -C controlplane run ./cmd/bench -runs 10 -output ../results/native.json` to measure the linked build. Each report records the build mode and raw timings.
-
-The Python experiment gives five scouts a common observation and a private observation each. Every method gets one audit read. Adversarial review retrieves two additional observations when the first check disagrees with the provisional answer. The experiment uses two independent calibration sets of 1,000 cases each and evaluates all four methods on the same 2,000 synthetic cases.
-
-| Method | Correct before abstention | Accuracy | Correct on 497 hidden cases | Mean audit reads |
-| --- | ---: | ---: | ---: | ---: |
-| Repeated common observation | 1,556 | 77.80% | 159 | 1.000 |
-| Blind pooling | 1,780 | 89.00% | 449 | 1.000 |
-| Adversarial review | 1,625 | 81.25% | 222 | 1.782 |
-| Blind pooling and adversarial review | 1,823 | 91.15% | 452 | 1.685 |
-
-On hidden cases, the common observation was wrong and the private observations collectively favored the truth. The combined method recovered 293 more of these cases than the baseline. Across all cases it used 68.5% more audit reads. These results measure aggregation and retrieval on generated signals with known reliabilities. They do not establish performance on live sources or deployed models.
-
-## License
-
-[MIT](LICENSE), copyright 2026 Eljo Mustafaj.
+Eljo Mustafaj <mustafajeljo@gmail.com> and [Frensis (Frensissss)](https://github.com/Frensissss). [MIT](LICENSE), copyright 2026 Eljo Mustafaj.
