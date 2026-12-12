@@ -86,7 +86,7 @@ def check_guest(request):
                 def execute(proc):
                     proc.stdin.write(line)
                     proc.stdin.close()
-                    result = proc.stdout.readline(700000)
+                    result = proc.stdout.readline(2_000_000)
                     marker = proc.stdout.readline(64)
                     if (marker != b"swarmos-browser-exit-ok\n" or proc.stdout.read(1) or
                             proc.wait(timeout=28) != 0):
@@ -145,6 +145,24 @@ class ProjectTests(unittest.TestCase):
                 self.assertLessEqual(len(png), 480*1024)
                 self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
                 self.assertEqual(struct.unpack(">II", png[16:24]), (w, h))
+                previous = 0
+                self.assertEqual(len(result["replay"]), len(STEPS))
+                for row, event in zip(result["results"], result["replay"], strict=True):
+                    self.assertEqual(set(event), {"elapsed_ms", "point", "image"})
+                    self.assertTrue(previous <= event["elapsed_ms"] <= result["elapsed_ms"])
+                    previous = event["elapsed_ms"]
+                    data = base64.b64decode(event["image"], validate=True)
+                    self.assertLessEqual(len(data), 96*1024)
+                    self.assertEqual(struct.unpack(">II", data[16:24]), (w, h))
+                    if row["op"] == "click":
+                        x, y, width, height = row["box"]
+                        self.assertIsNotNone(event["point"])
+                        cx, cy = event["point"]
+                        self.assertTrue(x <= cx < x+width and y <= cy < y+height)
+                    else:
+                        self.assertIsNone(event["point"])
+                self.assertNotEqual(result["replay"][0]["image"], result["replay"][1]["image"])
+                self.assertNotEqual(result["replay"][2]["image"], result["replay"][3]["image"])
                 for row, spec in zip(result["results"], STEPS, strict=True):
                     self.assertEqual((row["op"], row["id"]), (spec["op"], spec["id"]))
                     x, y, width, height = row["box"]
@@ -152,6 +170,26 @@ class ProjectTests(unittest.TestCase):
                     value = "10" if spec["id"] == "total" and expected == "mismatch" else spec["text"]
                     self.assertEqual(row["actual_hash"], sha(value.encode()) if value else None)
                     self.assertEqual(row["ok"], value == spec["text"])
+
+    @unittest.skipUnless(LIVE, "requires explicit --wsl")
+    def test_observed_click(self):
+        # Page-world overrides and a fake click cannot supply the observed position.
+        script = JS + """
+        const real = document.getElementById("calculate");
+        Object.defineProperty(MouseEvent.prototype, "clientX", { get(){return 0} });
+        window.addEventListener('pointerdown', () => real.dispatchEvent(new MouseEvent('click', {
+          clientX: 1, clientY: 1, detail: 1, bubbles: true
+        })), {once: true});
+        """
+        for result in check_guest(payload(script)):
+            self.assertTrue(result["ok"])
+            self.assertGreater(result["replay"][2]["point"][0], 1)
+        # An operation that violates page policy invalidates all earlier captures.
+        script = JS + "\ndocument.getElementById('calculate').onclick=()=>alert('denied');"
+        for result in check_guest(payload(script)):
+            self.assertEqual(result["code"], "blocked")
+            self.assertIsNone(result["image"])
+            self.assertEqual(result["replay"], [])
 
     @unittest.skipUnless(LIVE, "requires explicit --wsl")
     def test_denials(self):
@@ -174,6 +212,7 @@ class ProjectTests(unittest.TestCase):
                     self.assertFalse(result["ok"])
                     self.assertEqual(result["code"], expected)
                     self.assertIsNone(result["image"])
+                    self.assertEqual(result["replay"], [])
                     self.assertNotIn("UNTRUSTED_DIAGNOSTIC", json.dumps(result))
 
 

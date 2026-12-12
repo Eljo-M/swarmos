@@ -24,6 +24,16 @@ One bounded result line precedes the controller marker. `assets` contains the SH
 - Step failures have `ok=false`, a zero-based `step` and exactly one final failed attempt. Codes are missing, ambiguous, hidden, unsupported, timeout and mismatch. A failed attempt does not establish that input was delivered. Mismatches include the actual readback hash.
 - Global failures have `ok=false`, `step=null`, a successful prefix and code script, blocked, assets or timeout. Isolation failure, malformed input or broken transport invalidates the entire run.
 
+### Signed step replay
+
+An approved desktop capture adds `replay` after the final image in each signed seat file. It carries one sample per recorded operation. At most 2,000,000 bytes are accepted for the complete line. Each sample contains the following fields.
+
+- `elapsed_ms` measures the worker's monotonic time since the local build began, immediately before the operation or at detection of an unavailable target. Each seat has its own clock.
+- `image` is the optional pre-action PNG at the exact viewport, capped at 96 KiB decoded. The final screenshot stays separate. A frame can be absent.
+- `point` is an optional integer pair in CSS pixels for a successful button click. An observer in a [Chrome isolated world](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts#work_in_isolated_worlds) uses the pinned DOM node. It checks the [trusted event flag](https://developer.mozilla.org/en-US/docs/Web/API/Event/isTrusted), event path, button and bounds. A missing event leaves this field null. The point represents browser input, never a claim of human input. Pages can still move or change after capture. No pointer travel is synthesized.
+
+When capture is off, or on a script, blocked, assets or timeout result, the worker releases no replay samples or final image. The desktop withholds the replay option on a suppressed result. Otherwise it reloads and verifies the session pin and both complete files before displaying a recording. Inspect signed bytes without launching the project using the [independent verifier](../../../eval/desktop_examples/LAB.md). The optional recording and its timing have no bearing on whether the project's expected values match.
+
 ## Reproduce with synthetic data
 
 From this directory, run `python -I -B test_lab.py -v` for input contract tests. On Windows with the existing verified SwarmOS-L2 browser seat already provisioned, add `--wsl` to run the isolated fixtures. The script uses only the `swarm` account, generates inputs in memory, starts a fresh pair of transient services per case and keeps no PNG files on disk. It performs no setup or repairs to the guest.

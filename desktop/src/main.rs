@@ -964,6 +964,7 @@ fn main() {
             browser_seats::lab::lab_generate,
             browser_seats::lab::lab_preview,
             browser_seats::lab::lab_test,
+            browser_seats::lab::lab_replay,
             browser_seats::lab::lab_export,
             reconcile::reconcile_preview,
             reconcile::reconcile_export,

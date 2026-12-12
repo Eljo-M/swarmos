@@ -21,7 +21,7 @@ async function check(browser,width,height,light){
   const listen={},model={id:'only-local',provider:'Bundled',label:'Qwen2.5-0.5B-Instruct-Q4_K_M',bytes:409000000,parts:1}
   const token=()=>(++seq).toString(16).padStart(32,'0')
   const anchor=(count=5,run=token())=>({v:1,run,count,nonce:run.padStart(64,'a'),final_hash:run.padStart(64,'b'),public_key:light?'c'.repeat(64):'04'+'c'.repeat(128)})
-  let preview,exportRun
+  let preview,exportRun,recording
   window.copied=[]
   Object.defineProperty(navigator,'clipboard',{value:{writeText:async t=>{
    if(fault==='clipboard')throw Error('Clipboard unavailable')
@@ -76,6 +76,10 @@ async function check(browser,width,height,light){
     preview={args:JSON.stringify(args),value}
     return value
    }
+   if(cmd==='lab_replay'){
+    if(window.revoked||args.run!==recording?.anchor.run)throw Error('Revoked PRIVATE')
+    return structuredClone(recording)
+   }
    if(cmd==='lab_test'){
     if(JSON.stringify(args)!==preview?.args)throw Error('Incorrect approval or request ID')
     const pin=preview.value
@@ -106,11 +110,20 @@ async function check(browser,width,height,light){
     if(fault==='missing')for(const s of seats)Object.assign(s,{code:'missing',step:0,results:[{...s.results[0],ok:false,box:null,actual_hash:null}]})
     const passed=seats.every(s=>s.code==='pass')
     exportRun=passed?token():null
-    return {seats,passed,export_run:fault==='badExport'?pin.run:exportRun,parent,
+    const response={seats,passed,export_run:fault==='badExport'?pin.run:exportRun,parent,
      anchor:anchor(4+seats.reduce((n,s)=>n+s.results.length,0),fault==='run'?token():pin.run),
      plan_hash:fault==='plan'?'b'.repeat(64):pin.plan_hash,
      policy:fault==='policy'?'a'.repeat(64):fault==='shortPolicy'?'b'.repeat(63):pin.policy,
      draft_hash:await digest(JSON.stringify(d))}
+    if(fault==='fail'){
+     response.replay_version=1
+     const {anchor,plan_hash,draft_hash,policy}=response
+     recording={anchor,plan_hash,draft_hash,policy,version:1,seats:seats.map(({slot,width,height,elapsed_ms,results,image})=>({
+      slot,width,height,elapsed_ms,events:results.map(({op,id,ok,box},step)=>({step,op,id,ok,box,
+       elapsed_ms:step*100+slot,image,point:op==='click'?[10,24]:null}))
+     }))}
+    }
+    return response
    }
    throw Error('Unexpected '+cmd)
   }}}
@@ -256,6 +269,14 @@ async function check(browser,width,height,light){
   assert(await p.evaluate(()=>document.activeElement.matches('.labFrame')))
   await assertTarget(seats.first(),[5,14,98,20])
   assert.equal(await p.evaluate(()=>calls.length),beforeInspect)
+  const replay=el('labReport').getByRole('button',{name:'Replay recorded steps'})
+  await replay.press('Enter')
+  await p.locator('.labReplay .lrPair').waitFor()
+  assert.deepEqual(await last(),['lab_replay',{run:failed.anchor.run}])
+  assert.equal(await p.locator('.labReplay .lrStill svg').count(),2)
+  await p.keyboard.press('Escape')
+  await p.waitForFunction(()=>!document.querySelector('.labReplay'))
+  assert(await replay.evaluate(b=>document.activeElement===b))
   await pick('checks');await click('labGenerate');await idle()
   assert.match(await el('labjs').inputValue(),/unwanted/)
   await pick('markup');await click('labRepair');await idle()
@@ -276,6 +297,19 @@ async function check(browser,width,height,light){
   assert.equal(await p.locator('.labHistory>details').count(),1)
   const first=p.locator('.labHistory>details').first()
   await first.locator('summary').first().click()
+  assert.equal(await replay.count(),0)
+  const savedReplay=first.getByRole('button',{name:'Replay recorded steps'})
+  await savedReplay.click()
+  await p.locator('.labReplay .lrPair').waitFor()
+  await p.keyboard.press('Escape')
+  await p.waitForFunction(()=>!document.querySelector('.labReplay'))
+  await p.evaluate(()=>window.revoked=true)
+  await savedReplay.click()
+  await p.locator('.labReplay').getByText(/Unable to verify/).waitFor()
+  assert.equal(await p.locator('.labReplay img').count(),0)
+  assert.doesNotMatch(await p.locator('.labReplay').textContent(),/PRIVATE/)
+  await p.keyboard.press('Escape')
+  await p.waitForFunction(()=>!document.querySelector('.labReplay'))
   await assertTarget(first.locator('.labSeat').first(),[5,14,98,20])
   await first.getByRole('button',{name:'Mobile previous step'}).press('Enter')
   await assertTarget(first.locator('.labSeat').last(),[5,14,98,20])
@@ -409,7 +443,7 @@ async function check(browser,width,height,light){
   assert.equal(await pins.getByRole('button',{name:'Copy generation pin',includeHidden:true}).count(),0)
   assert.equal(await p.evaluate(()=>!!window.unwanted),false)
   await fits()
-  assert.equal(await p.evaluate(()=>calls.some(([k])=>!['lab_generate','lab_preview','lab_test','lab_export','reveal','halt','new_thread'].includes(k))),false)
+  assert.equal(await p.evaluate(()=>calls.some(([k])=>!['lab_generate','lab_preview','lab_test','lab_replay','lab_export','reveal','halt','new_thread'].includes(k))),false)
   assert.deepEqual(errors,[])
   console.log('PASS local build review, repair, two captures, boundaries, stop, save and reset',width,light?'light':'dark')
  }finally{await p.close()}

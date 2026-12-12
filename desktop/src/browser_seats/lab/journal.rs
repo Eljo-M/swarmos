@@ -154,7 +154,7 @@ pub(super) fn load(base: &Path, pin: &Pin) -> Result<(Draft, [View; 2])> {
     let manifest = read_output(&dir.join("plan.json"), 8192)?;
     check(raw == bytes(&draft)? && manifest == bytes(&plan)? && hash(manifest) == pin.plan_hash)?;
     let read = |slot: usize| -> Result<View> {
-        let raw = read_output(&dir.join(format!("seat-{slot}.json")), 680_000)?;
+        let raw = read_output(&dir.join(format!("seat-{slot}.json")), 2_000_000)?;
         check(hash(&raw) == pin.sealed[slot])?;
         let view: View = serde_json::from_slice(&raw).map_err(|_| CHANGED)?;
         check(raw == bytes(&view)?)?;
@@ -258,8 +258,13 @@ pub(super) fn execute(
         sealed,
         passed,
     };
-    let (_, seats) = load(base, &pin)?;
+    let (_, mut seats) = load(base, &pin)?;
+    let replay_version = wire::available(&seats).then_some(1);
+    for seat in &mut seats {
+        seat.omit_recording();
+    }
     let report = Report {
+        replay_version,
         anchor: pin.anchor.clone(),
         export_run: pin.export_run.clone(),
         plan_hash: pin.plan_hash.clone(),

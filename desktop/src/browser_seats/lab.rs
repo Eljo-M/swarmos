@@ -188,6 +188,8 @@ impl State {
 
 #[derive(Serialize)]
 pub struct Report {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    replay_version: Option<u8>,
     anchor: Anchor,
     parent: Option<String>,
     plan_hash: String,
@@ -396,6 +398,22 @@ pub async fn lab_test(
         running(stop)?;
         t.lab.remember(pin)?;
         Ok(report)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn lab_replay(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Session>,
+    run: String,
+) -> Result<wire::Replay> {
+    work(state, move |t, stop| {
+        running(stop)?;
+        let pin = t.lab.pin(&run)?;
+        let result = wire::recording(&root(&app)?, pin)?;
+        running(stop)?;
+        Ok(result)
     })
     .await
 }

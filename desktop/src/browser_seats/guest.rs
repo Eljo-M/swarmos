@@ -162,7 +162,9 @@ impl Worker {
             let mut reader = BufReader::new(stdout);
             loop {
                 let mut line = Vec::new();
-                let item = match reader.by_ref().take(MAX).read_until(b'\n', &mut line) {
+                // Project results include up to ten bounded PNG observations.
+                let limit = if project { 2_000_000 } else { MAX };
+                let item = match reader.by_ref().take(limit).read_until(b'\n', &mut line) {
                     Ok(0) => Line::Eof(slot),
                     Ok(_) if line.ends_with(b"\n") => Line::Data(slot, line),
                     _ => Line::Error,

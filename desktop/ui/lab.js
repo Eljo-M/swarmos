@@ -657,6 +657,7 @@
   heading.tabIndex=-1
   const receipt=evidence('Browser checks',result.anchor)
   button(top,'','Test receipt',()=>openReceipt(receipt))
+  window.labReplay?.(top,result)
   if(result.passed){
    const save=button(top,'labExport','Save project…',()=>{
     if(saved)return reveal(saved.folder)

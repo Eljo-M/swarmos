@@ -132,7 +132,50 @@ def sandbox(ctx, page):
     return client
 
 
-def test_step(page, client, spec, row):
+def before_click(client, node):
+    """Arm a one-shot, read-only witness in an isolated JS world on the pinned DOM node."""
+    frame = client.send("Page.getFrameTree")["frameTree"]["frame"]["id"]
+    world = client.send("Page.createIsolatedWorld", {
+        "frameId": frame, "worldName": "SwarmOS click observation",
+    })["executionContextId"]
+    target = client.send("DOM.resolveNode", {
+        "nodeId": node, "executionContextId": world, "objectGroup": "swarm-click",
+    })["object"]["objectId"]
+    witness = client.send("Runtime.callFunctionOn", {
+        "objectId": target, "objectGroup": "swarm-click", "functionDeclaration": """function() {
+            let point = null;
+            const see = (e) => {
+                if (e.isTrusted && e.button === 0 && e.detail === 1 && e.composedPath().includes(this)) {
+                    point = [e.clientX, e.clientY];
+                    window.removeEventListener('click', see, true);
+                }
+            };
+            window.addEventListener('click', see, true);
+            return () => { window.removeEventListener('click', see, true); return point; };
+        }""",
+    })
+    return witness["result"].get("objectId")
+
+
+def clicked(client, witness, box):
+    if not witness:
+        return None
+    result = client.send("Runtime.callFunctionOn", {
+        "objectId": witness, "functionDeclaration": "function() {return this();}", "returnByValue": True,
+    })
+    coords = result["result"].get("value")
+    x, y, width, height = box
+    if (type(coords) is list and len(coords) == 2 and all(type(v) is int for v in coords)
+            and x <= coords[0] < x+width and y <= coords[1] < y+height):
+        return coords
+    return None
+
+
+def milliseconds(start):
+    return (time.monotonic_ns() - start) // 1000000
+
+
+def test_step(page, client, spec, row, sample, capture, start):
     op = spec["op"]
     # Exact, case-sensitive ID even in quirks mode. The input grammar never
     # permits selector metacharacters, whitespace or escapes.
@@ -182,8 +225,38 @@ def test_step(page, client, spec, row):
     if not unchanged():
         return "unsupported"
     row["box"] = [x, y, right - x, bottom - y]
+    if capture:
+        # This image is evidence of the preceding state, never an input to a model.
+        try:
+            png = page.screenshot(type="png", timeout=750)
+            if 0 < len(png) <= 96 * 1024:
+                sample["image"] = base64.b64encode(png).decode("ascii")
+        except BrowserError:
+            pass
+        if not unchanged() or el.bounding_box() != rect:
+            sample["image"] = None
+            return "unsupported"
+    sample["elapsed_ms"] = milliseconds(start)
     if op == "click":
-        el.click(timeout=1200)
+        witness = None
+        if capture:
+            try:
+                witness = before_click(client, original[0])
+            except BrowserError:
+                pass
+        sample["elapsed_ms"] = milliseconds(start)
+        try:
+            el.click(timeout=1200)
+            try:
+                sample["point"] = clicked(client, witness, row["box"])
+            except BrowserError:
+                pass
+        finally:
+            if capture:
+                try:
+                    client.send("Runtime.releaseObjectGroup", {"objectGroup": "swarm-click"})
+                except BrowserError:
+                    pass
         return "pass"
     if op == "fill":
         el.fill(spec["text"], timeout=1200)
@@ -207,7 +280,7 @@ def run(ctx):
     start = time.monotonic_ns()
     built = build(raw)
     seen, issues = set(), set()
-    results = []
+    results, replay = [], []
 
     def intercept(route):
         req = route.request
@@ -253,8 +326,9 @@ def run(ctx):
         if not code:
             for i, spec in enumerate(steps):
                 row = dict(op=spec["op"], id=spec["id"], ok=False, box=None, actual_hash=None)
+                sample = dict(elapsed_ms=None, point=None, image=None)
                 try:
-                    status = test_step(page, client, spec, row)
+                    status = test_step(page, client, spec, row, sample, capture, start)
                 except BrowserTimeout:
                     status = "timeout"
                 except BrowserError:
@@ -264,6 +338,9 @@ def run(ctx):
                     break
                 row["ok"] = status == "pass"
                 results.append(row)
+                if sample["elapsed_ms"] is None:
+                    sample["elapsed_ms"] = milliseconds(start)
+                replay.append(sample)
                 if status != "pass":
                     code, failed = status, i
                     break
@@ -282,9 +359,12 @@ def run(ctx):
         failed = image = None
     if failed is None and results and not results[-1]["ok"]:
         results.pop()
+        replay.pop()
+    if not capture or code in ("script", "blocked", "assets", "timeout"):
+        replay = []
     # Never forward a browser diagnostic, exception string or page text.
     send(ok=not code, code=code or "pass", step=failed, assets=[digest(data) for data in built],
-         results=results, elapsed_ms=(time.monotonic_ns()-start)//1000000, image=image)
+         results=results, elapsed_ms=milliseconds(start), image=image, replay=replay)
 
 
 if __name__ == "__main__":

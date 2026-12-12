@@ -1,0 +1,44 @@
+/* SPDX-License-Identifier: MIT */
+.labReplay{
+ width:min(96vw,1180px);max-width:96vw;max-height:94dvh;overflow:auto;overscroll-behavior:contain;
+ padding:0 clamp(12px,2vw,24px) 20px;border:1px solid var(--edge);border-radius:18px;
+ background:var(--panel);color:var(--fg);box-shadow:0 25px 90px #0009;font:14px/1.45 'Segoe UI',sans-serif
+}
+.labReplay::backdrop{background:#080b10b8;backdrop-filter:blur(6px)}
+.lrTitle,.lrHead,.lrBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lrTitle{justify-content:space-between;position:sticky;top:0;background:var(--panel);padding:13px 0 8px;z-index:2}
+.lrTitle h2,.lrHead h3{font-size:17px;font-weight:600;letter-spacing:-.25px;margin:0}
+.labReplay .lrNote,.labReplay small,.labReplay time,.lrFrame p{font-size:12.5px;color:var(--dim);overflow-wrap:anywhere}
+.labReplay .lrNote{margin:0 0 15px}
+.lrPair{display:grid;gap:14px;grid-template-columns:minmax(0,1.65fr) minmax(271px,1fr)}
+.lrSeat{--lr-color:#78ddff;min-width:0;display:grid;gap:11px;align-content:start}
+.lrSeat+.lrSeat{--lr-color:#ffc767}
+.lrHead h3{display:flex;align-items:center;gap:8px;font-size:14px}
+.lrHead h3::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--lr-color);box-shadow:0 0 0 1px #1226333d}
+.lrHead small,.lrBar time{margin-left:auto;font-variant-numeric:tabular-nums}
+.lrFrame{background:var(--base);height:clamp(165px,48dvh,475px);overflow:hidden;display:grid;place-items:center;border-radius:10px;border:1px solid var(--edge);container-type:size}
+.lrStill{width:min(100cqw,calc(100cqh * var(--lr-ratio)));position:relative;overflow:hidden}
+.lrStill img{display:block;width:100%;height:auto}
+.lrBox{position:absolute;outline:1px solid var(--lr-color);box-shadow:0 0 0 2px #091220bf,inset 0 0 0 1px var(--lr-color),inset 0 0 0 2px #091220bf}
+.lrStill svg{position:absolute;width:18px;height:21.6px;transform-origin:0 0;overflow:visible;pointer-events:none}
+.labReplay button,.labReplay select{padding:6px 9px;min-height:32px;font-size:13px;scroll-margin-top:66px}
+.labReplay select{color:var(--fg);background:var(--panel);border:1px solid var(--edge);border-radius:8px}
+.labReplay :is(button,select):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.labReplay .lrPlay{min-width:62px;background:var(--shade);color:var(--accent);border-color:transparent}
+.labReplay .lrStep{font:20px/1 'Segoe UI',sans-serif;padding:0;width:32px}
+.labReplay .lrStep[aria-disabled=true]{opacity:.5;cursor:default}
+.lrBar{gap:5px}
+.lrList{display:flex;gap:4px;flex-wrap:wrap}
+.labReplay .lrList button{flex:1 0 29px;min-width:29px;padding:4px;font-size:12px;background:var(--base);border-radius:7px}
+.labReplay .lrList .lrFailed{color:var(--warn)}
+.labReplay .lrList [aria-current]{border-color:currentColor;color:var(--accent);background:var(--shade)}
+.lrInfo{display:grid;gap:4px;overflow-wrap:anywhere;user-select:text}
+.lrInfo b{font-weight:600;font-size:13px}
+.lrInfo small{font-variant-numeric:tabular-nums}
+@media(max-width:720px){
+ .lrPair{grid-template-columns:minmax(0,1fr);gap:24px}
+ .lrSeat+.lrSeat{padding-top:16px;border-top:1px solid var(--edge)}
+ .lrFrame{height:clamp(150px,33dvh,330px)}
+}
+@media(max-height:630px){.lrFrame{height:35dvh}.lrSeat{gap:8px}}
+@media(prefers-reduced-motion:reduce){.labReplay *{transition:none!important;animation:none!important}}

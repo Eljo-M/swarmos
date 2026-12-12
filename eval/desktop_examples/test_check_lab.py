@@ -4,6 +4,7 @@ import base64
 import json
 import os
 from pathlib import Path
+from random import Random
 import struct
 from tempfile import TemporaryDirectory
 import unittest
@@ -26,7 +27,71 @@ POLICY = b"synthetic lab policy"
 VIEWS = [[1100, 720], [390, 780]]
 
 
-def fixture(root, key, *, parent=None, outcome="pass", mode="", reverse=False):
+def large_image():
+    # A structurally valid PNG above the replay budget but within the final screenshot budget.
+    w, d = VIEWS[0]
+    rng = Random(200)
+    pixels = b"".join(b"\0" + rng.randbytes(3*w) for _ in range(32)) + bytes((1+3*w)*(d-32))
+    data = zlib.compress(pixels)
+    return (image(0, 1)[:33] + struct.pack(">I", len(data)) + b"IDAT" + data
+            + struct.pack(">I", zlib.crc32(b"IDAT" + data)) + image(0, 1)[-12:])
+
+
+def add_samples(data, mode):
+    samples = data["replay"] = []
+    if data["code"] in lab.GLOBAL and mode != "forbidden_frame":
+        return
+    for i, row in enumerate(data["results"]):
+        point = None
+        if row["op"] == "click" and row["ok"] and mode != "null_click":
+            point = [123, 95] if data["slot"] == 0 else [4, 72]
+        frame = base64.b64encode(image(data["slot"], i)).decode() if row["box"] else None
+        samples.append(dict(elapsed_ms=[0, 50, 50, 275][i], point=point, image=frame))
+    if data["slot"] != 0:
+        return
+    if mode == "one_legacy":
+        del data["replay"]
+    elif mode == "out_of_order":
+        samples[2]["elapsed_ms"] = 49
+    elif mode == "past_end":
+        samples[-1]["elapsed_ms"] += 1
+    elif mode == "time_bool":
+        samples[0]["elapsed_ms"] = False
+    elif mode == "duplicate_step":
+        samples.append(samples[-1])
+    elif mode == "no_last":
+        samples.pop()
+    elif mode == "unexpected_point":
+        samples[0]["point"] = [4, 12]
+    elif mode == "false_coord":
+        samples[2]["point"] = [False, 72]
+    elif mode == "extra_coord":
+        samples[2]["point"].append(7)
+    elif mode == "outside_x":
+        samples[2]["point"] = [124, 72]
+    elif mode == "outside_y":
+        samples[2]["point"] = [4, 96]
+    elif mode == "before_x":
+        samples[2]["point"] = [3, 72]
+    elif mode == "unlocated":
+        samples[-1]["image"] = samples[0]["image"]
+    elif mode == "wrong_view":
+        samples[1]["image"] = base64.b64encode(image(1, 1)).decode()
+    elif mode == "bad_frame":
+        samples[1]["image"] += "\n"
+    elif mode == "oversize_frame":
+        samples[1]["image"] = base64.b64encode(large_image()).decode()
+    elif mode == "field_order":
+        samples[1] = dict(reversed(samples[1].items()))
+    elif mode == "extra":
+        samples[1]["action"] = "click"
+    elif mode == "bad_type":
+        data["replay"] = None
+    elif mode == "failed_click":
+        samples[2]["point"] = [4, 72]
+
+
+def fixture(root, key, *, parent=None, outcome="pass", mode="", reverse=False, replay=False):
     run = ("b" if parent else "a") * 32
     folder, pin = root / run, root / (run + ".json")
     folder.mkdir()
@@ -39,6 +104,12 @@ def fixture(root, key, *, parent=None, outcome="pass", mode="", reverse=False):
     ]
     draft = dict(goal="Calculate row cost", html="<html lang='de'></html>",
                  css="p{color:teal}", js="total = units " + ("*" if changed else "+") + " 3;", steps=steps)
+    if mode == "repair_trace":
+        draft["js"] += "\n"
+    if mode == "large_context":
+        draft["html"] += " " * 8300
+    if mode == "passive":
+        steps[:] = [steps[-1]]
     if mode == "different_goal":
         draft["goal"] = "Another task"
     if mode == "different_tests":
@@ -67,8 +138,9 @@ def fixture(root, key, *, parent=None, outcome="pass", mode="", reverse=False):
     assets = [h(draft[name].encode()) for name in ("html", "css", "js")]
     if mode == "asset":
         assets.reverse()
+    policy = b"another signed policy" if mode == "shift_policy" else POLICY
     plan = dict(v="swarmos.lab.test.v1", run=run, draft_hash=h(raw), assets=assets, steps_hash=h(encode(steps)),
-                parent=parent, views=VIEWS, policy=h(POLICY), capture=True)
+                parent=parent, views=VIEWS, policy=h(policy), capture=True)
     if mode == "plan_order":
         plan = dict(reversed(plan.items()))
     if mode == "steps_hash":
@@ -88,6 +160,8 @@ def fixture(root, key, *, parent=None, outcome="pass", mode="", reverse=False):
             failed, code = 0, "mismatch"
         elif code == "value":
             failed, code = 1, "mismatch"
+        elif code == "failed_click":
+            failed, code = 2, "unsupported"
         elif code in ("mismatch", "hidden", "missing", "ambiguous", "unsupported"):
             failed = 3
         rows = []
@@ -96,7 +170,7 @@ def fixture(root, key, *, parent=None, outcome="pass", mode="", reverse=False):
             box = [4, 12+i*30, 120, 24]
             if i == failed:
                 value = h("10 €".encode()) if code == "mismatch" else None
-                if code != "mismatch":
+                if code != "mismatch" and mode != "failed_click":
                     box = None
             rows.append(dict(op=spec["op"], id=spec["id"], ok=i != failed, actual_hash=value, box=box))
             if i == failed or code in ("script", "timeout", "blocked", "assets"):
@@ -144,6 +218,8 @@ def fixture(root, key, *, parent=None, outcome="pass", mode="", reverse=False):
                 data["step"] = 0
             if mode == "row_order":
                 rows[-1] = dict(reversed(rows[-1].items()))
+        if replay:
+            add_samples(data, mode)
         content = encode(data)
         (folder/f"seat-{slot}.json").write_bytes(content)
         hashes.append(h(content))
@@ -174,11 +250,11 @@ def fixture(root, key, *, parent=None, outcome="pass", mode="", reverse=False):
     for name, status, post in events:
         ledger.append((name, status, state, post))
         state = post
-    anchor, signed = chain(key, run, h(manifest), POLICY, ledger, mode)
+    anchor, signed = chain(key, run, h(manifest), policy, ledger, mode)
     (folder/"receipts.jsonl").write_bytes(signed)
     (folder/"anchor.json").write_bytes(encode(anchor))
     pin.write_text(json.dumps(dict(anchor=anchor, plan_hash=h(manifest), draft_hash=h(raw),
-                                   policy=h(POLICY)), sort_keys=True), encoding="utf8")
+                                   policy=h(policy)), sort_keys=True), encoding="utf8")
     return folder, pin
 
 
@@ -209,6 +285,15 @@ def adjacent(root, tested, key, kind, mode=""):
                 roles[1], roles[2] = roles[2], roles[1]
         stages = [("lab." + role, "prepared" if role.endswith("request") else "observed",
                    h(role.encode())) for role in roles]
+        if mode in ("trace", "wrong_request", "wrong_reply"):
+            origin = root / plan["parent"]["run"]
+            prior = json.loads((origin/"draft.json").read_bytes())
+            observed = [json.loads((origin/f"seat-{i}.json").read_bytes()) for i in range(2)]
+            if mode == "wrong_request":
+                observed[0]["step"] = 0
+            stages[0] = (*stages[0][:2], lab.repair_request(prior, observed))
+            if mode != "wrong_reply":
+                stages[1] = (*stages[1][:2], h(draft["js"].strip().encode()))
         stages.append(("lab.draft", "verified", dh if mode != "foreign_draft" else h(b"other")))
         (folder/"draft.json").write_bytes(encode(draft))
         extra = dict(draft_hash=dh, model="Fixture")
@@ -246,6 +331,111 @@ def adjacent(root, tested, key, kind, mode=""):
 
 
 class Lab(unittest.TestCase):
+    def test_public_repair_against_fixed_pins(self):
+        # Verifies a real captured request against this checker's independent
+        # reconstruction. Never run the project or expose the original text.
+        f = Path(__file__).resolve().parent / "repair32"
+        for name, sha in (
+            ("firstTest", "4ec1d32295709de35ace14c7986384f7f8c520bc02343ad318360edf1114850b"),
+            ("fixDraft", "2746d642f2715771bacb6adf9db1ba8342dc61e08b5e2d3dfe5306a13054b997"),
+            ("fixTest", "9621fa17dc05354d62c15b4e240e1d25f313f1e98aac08eac7b2bf2aa243975c")
+        ):
+            self.assertEqual(h((f/(name + "Pin.json")).read_bytes()), sha)
+        opts = dict(parent=f/"firstTest", parent_pin=f/"firstTestPin.json",
+                    generation=f/"fixDraft", generation_pin=f/"fixDraftPin.json",
+                    algorithm=PLATFORM, require_repair_trace=True)
+        record = lab.verify(f/"fixTest", f/"fixTestPin.json", **opts)
+        self.assertEqual(record["receipts"], 20)
+        self.assertTrue(record["repair_request_checked"] and record["repair_reply_checked"])
+        self.assertFalse(record["model_authorship_verified"] or record["execution_replayed"])
+        self.assertFalse(record["replay_present"])
+        self.assertEqual(record["replay_samples"], 0)
+        with self.assertRaises(lab.work.Rejected):
+            lab.verify(f/"fixTest", f/"fixTestPin.json", **opts, require_replay=True)
+
+    def test_repair_trace_with_signed_unrelated_exchange(self):
+        for mode in ("trace", "wrong_request", "wrong_reply", "omitted"):
+            with self.subTest(mode=mode), TemporaryDirectory() as tmp:
+                root, key = Path(tmp), Ed25519PrivateKey.generate()
+                parent, pin = fixture(root, key, outcome="mismatch", replay=True)
+                a = json.loads((parent/"anchor.json").read_bytes())
+                current = fixture(root, key, parent=a, mode="repair_trace", replay=True)
+                opts = dict(parent=parent, parent_pin=pin)
+                if mode != "omitted":
+                    opts.update(adjacent(root, current[0], key, "generation", mode))
+                result = lab.verify(*current, **opts)
+                self.assertEqual(result["repair_request_checked"], mode in ("trace", "wrong_reply"))
+                self.assertEqual(result["repair_reply_checked"], mode in ("trace", "wrong_request"))
+                self.assertFalse(result["model_authorship_verified"])
+                if mode == "trace":
+                    self.assertTrue(lab.verify(*current, **opts, require_repair_trace=True)["repair_verified"])
+                else:
+                    with self.assertRaises(lab.work.Rejected):
+                        lab.verify(*current, **opts, require_repair_trace=True)
+
+    def test_replay_frames_and_points_are_observations_only(self):
+        for key, profile in ((Ed25519PrivateKey.generate(), lab.work.SOFTWARE), (SoftwareP256(), PLATFORM)):
+            for mode in ("ok", "null_click", "script", "blocked", "assets", "timeout", "hidden", "mismatch"):
+                with self.subTest(mode=mode, profile=profile), TemporaryDirectory() as tmp:
+                    outcome = "pass" if mode in ("ok", "null_click") else mode
+                    args = fixture(Path(tmp), key, outcome=outcome, mode=mode, replay=True, reverse=True)
+                    record = lab.verify(*args, algorithm=profile, require_replay=True)
+                    self.assertTrue(record["replay_present"])
+                    count = 4 if mode in lab.GLOBAL else 8
+                    self.assertEqual(record["replay_samples"], count)
+                    self.assertEqual(record["replay_frames"], count - (mode == "hidden"))
+                    self.assertEqual(record["replay_points"], 0 if mode == "null_click" else count // 4)
+                    self.assertEqual(record["passed"], outcome == "pass")
+                    self.assertFalse(record["execution_replayed"])
+                    path = args[0] / "seat-1.json"
+                    seat = json.loads(path.read_bytes())
+                    seat["replay"][1]["elapsed_ms"] -= 1  # Still plausible, now unsigned.
+                    path.write_bytes(encode(seat))
+                    with self.assertRaises(lab.work.Rejected):
+                        lab.verify(*args, algorithm=profile)
+
+    def test_signed_replay_forgery(self):
+        raw = large_image()
+        self.assertGreater(len(raw), lab.FRAME_LIMIT)
+        lab.validate_image(base64.b64encode(raw).decode(), VIEWS[0])
+        cases = ("one_legacy out_of_order past_end time_bool duplicate_step no_last unexpected_point "
+                 "false_coord extra_coord outside_x outside_y before_x wrong_view bad_frame oversize_frame "
+                 "field_order extra bad_type").split()
+        variants = [(mode, "pass") for mode in cases]
+        variants.extend([("unlocated", "hidden"), ("failed_click", "failed_click")])
+        variants.extend([("forbidden_frame", code) for code in lab.GLOBAL])
+        for mode, outcome in variants:
+            with self.subTest(mode=mode, outcome=outcome), TemporaryDirectory() as tmp:
+                args = fixture(Path(tmp), Ed25519PrivateKey.generate(), mode=mode, outcome=outcome, replay=True)
+                with self.assertRaises(lab.work.Rejected):
+                    lab.verify(*args)
+
+    def test_generation_limits_and_mixed_scopes(self):
+        for mode in ("policy", "shift_policy", "passive", "mixed", "large_context", "alias_parent"):
+            with self.subTest(mode=mode), TemporaryDirectory() as tmp:
+                root, key = Path(tmp), Ed25519PrivateKey.generate()
+                opts = {}
+                if mode in ("policy", "passive"):
+                    current = fixture(root, key, mode="passive")
+                    self.assertTrue(lab.verify(*current)["passed"])
+                    if mode == "policy":
+                        opts.update(require_guest_policy=True)
+                    else:
+                        opts.update(adjacent(root, current[0], key, "generation"))
+                else:
+                    old, pin = fixture(root, key, outcome="mismatch", mode="large_context" if mode == "large_context" else "")
+                    a = json.loads((old/"anchor.json").read_bytes())
+                    if mode == "alias_parent":
+                        # Omit the parent directory and try to reuse its run in an export.
+                        a["run"] = "d"*32
+                    else:
+                        opts.update(parent=old, parent_pin=pin)
+                    current = fixture(root, key, parent=a, mode=mode, replay=mode == "mixed")
+                    if mode in ("large_context", "alias_parent"):
+                        opts.update(adjacent(root, current[0], key, "generation" if mode == "large_context" else "export"))
+                with self.assertRaises(lab.work.Rejected):
+                    lab.verify(*current, **opts)
+
     def test_origins_and_export(self):
         for mode in ("serial", "parallel", "reverse", "repair"):
             with self.subTest(mode=mode), TemporaryDirectory() as tmp:

@@ -50,10 +50,57 @@ fn observed(d: &Draft) -> Value {
     let rows=d.steps.iter().map(|s|
         json!({"op":s.op,"id":s.id,"ok":true,"actual_hash":(s.op!="click").then(||hash(&s.text)),"box":[6,9,10,11]})
     ).collect::<Vec<_>>();
-    json!({"ok":true,"code":"pass","step":null,"assets":d.hashes(),"results":rows,"elapsed_ms":200,"image":null})
+    let replay = d
+        .steps
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            json!({"elapsed_ms":10+i,
+        "point":(s.op=="click").then_some([15,19]), "image":null})
+        })
+        .collect::<Vec<_>>();
+    json!({"ok":true,"code":"pass","step":null,"assets":d.hashes(),"results":rows,"elapsed_ms":200,"image":null,"replay":replay})
 }
 fn decode(d: &Draft, o: &Value) -> Result<View> {
     View::decode(1, d, &bytes(o)?)
+}
+#[test]
+fn recordings_require_ordered_samples_and_real_click_bounds() {
+    let d = source();
+    let o = observed(&d);
+    assert!(decode(&d, &o).unwrap().has_recording());
+    for (path, value) in [
+        ("/replay", Value::Null),
+        ("/replay", json!([])),
+        ("/replay/1/elapsed_ms", json!(4)),
+        ("/replay/3/elapsed_ms", json!(201)),
+        ("/replay/2/point", json!([16, 19])),
+        ("/replay/2/point", json!([15, 20])),
+        ("/replay/2/point", json!([5, 9])),
+        ("/replay/2/point", json!([6.5, 9])),
+        ("/replay/2/point", json!([-1, 9])),
+        ("/replay/1/point", json!([7, 9])),
+        ("/replay/0/image", json!(STANDARD.encode("bad"))),
+        ("/replay/0/image", json!("a".repeat(131_073))),
+    ] {
+        let mut bad = o.clone();
+        *bad.pointer_mut(path).unwrap() = value;
+        assert!(decode(&d, &bad).is_err(), "{path}");
+    }
+    let mut suppressed = o.clone();
+    suppressed["code"] = json!("blocked");
+    suppressed["ok"] = json!(false);
+    assert!(decode(&d, &suppressed).is_err());
+    suppressed["replay"] = json!([]);
+    assert!(!decode(&d, &suppressed).unwrap().has_recording());
+    let mut without_point = o;
+    without_point["replay"][2]["point"] = Value::Null;
+    assert!(decode(&d, &without_point).is_ok());
+    without_point["replay"][2]
+        .as_object_mut()
+        .unwrap()
+        .remove("point");
+    assert!(decode(&d, &without_point).is_err());
 }
 #[test]
 fn exact_preview_consumed_once() {
@@ -240,6 +287,7 @@ fn revision_changes_source_never_goal_or_check() {
     let mut reply = observed(&d);
     reply["code"] = json!("script");
     reply["ok"] = json!(false);
+    reply["replay"] = json!([]);
     let seat = decode(&d, &reply).unwrap();
     let pin = mock_pin();
     let mut state = State::default();
@@ -304,6 +352,23 @@ fn isolated_repair_and_marked_export() {
     assert!(pin.passed && report.passed);
     assert_eq!(report.anchor.count, 12);
     assert_eq!(report.parent.as_deref(), Some(failed.as_str()));
+    assert_eq!(report.replay_version, Some(1));
+    let playback = serde_json::to_value(wire::recording(&base.0, &pin).unwrap()).unwrap();
+    assert_eq!(playback["draft_hash"], report.draft_hash);
+    assert_eq!(playback["policy"], report.policy);
+    assert_eq!(playback["plan_hash"], report.plan_hash);
+    for (idx, seat) in report.seats.iter().enumerate() {
+        assert!(serde_json::to_value(seat).unwrap().get("replay").is_none());
+        let events = playback["seats"][idx]["events"].as_array().unwrap();
+        assert_eq!(events.len(), 4);
+        for (i, event) in events.iter().enumerate() {
+            assert_eq!(event["step"], i);
+            assert_eq!(event["id"], good.steps[i].id);
+            assert_eq!(event["op"], good.steps[i].op);
+            assert_eq!(event["point"].is_array(), i == 2);
+            assert!(event["image"].as_str().unwrap().len() > 500);
+        }
+    }
     for s in &report.seats {
         assert!(
             s.passed()
