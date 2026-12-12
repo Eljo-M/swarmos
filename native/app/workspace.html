@@ -147,7 +147,7 @@ const back=btn('← Workspace','home','');back.id='homeBack';
 document.querySelector('#desk .oslogo').replaceChildren(back);
 const inspector=btn('Workspace','home');$('toDesktop').after(inspector);
 const colors={Organizer:'#6441ce',Analyst:'#1657cc',Reviewer:'#007660',Writer:'#b34220'};
-let page='home',phase='idle',current=null,last='',running=false,frame=0;
+let page='home',phase='idle',current=null,last='',running=false,frame=0,reviewFor='';
 function line(parent,title,tail,role=false){
  const item=document.createElement('div'),name=document.createElement('b'),value=document.createElement('span');
  item.className='wLine';name.textContent=title;value.textContent=tail;
@@ -178,7 +178,7 @@ function state(p,label,hint,...buttons){
  for(const b of home.querySelectorAll('#home11 [data-do="pick"],#home11 [data-do="example"]'))b.disabled=!['idle','saved','problem'].includes(p);
 }
 function clear(){
- current=null;list.replaceChildren();$('events11').replaceChildren();$('eventsHint').hidden=false;
+ current=null;reviewFor='';list.replaceChildren();$('events11').replaceChildren();$('eventsHint').hidden=false;
  $('report11').hidden=true;$('report11').open=false;$('report11').querySelector('pre').textContent='';
  say('alert11','');say('jobId','');say('previewTitle','Files and report');
  say('dest11','Select files from one folder. File processing stays on this PC. No document content is sent to a model.')
@@ -204,6 +204,10 @@ function receive(m){
   $('eventsHint').hidden=true;line($('events11'),m.role,m.detail,true);
   record(m.role,m.detail);return
  }
+ if(m.type==='editor-stopped'){
+  say('hostHint','Editor session stopped. Restart in Native Mode to enable it again.');
+  record('Windows','Editor stopped')
+ }
  if(m.type==='idle')idle();
  if(m.type==='checking'){clear();show('files');busy('Inspecting files')}
  if(m.type==='review'){
@@ -213,6 +217,14 @@ function receive(m){
   for(const f of m.files){const l=line(list,f.name,f.csv?m.rows+' rows · '+m.hours+' h':f.bytes.toLocaleString()+' bytes');l.title='SHA-256  '+f.hash}
   $('report11').hidden=false;$('report11').querySelector('pre').textContent=m.summary;
   state('review','Review required','Nothing saved yet. Check the destination and report before approving in Windows.',btn('Review & save','apply','go'),btn('Ask the swarm','brief'),btn('Discard','discard'));
+ }
+ if(m.type==='amended'&&current){
+  $('report11').querySelector('pre').textContent=m.summary;
+  $('report11').open=true;
+  actions.querySelector('[data-do=removeDraft]')?.remove();
+  if(m.summary!==current.summary)actions.append(btn('Remove draft','removeDraft'));
+  record('Writer',m.summary===current.summary?'Removed draft':'Included an unverified draft for review');
+  show('files')
  }
  if(m.type==='saving')busy('Saving copies');
  if(m.type==='paused'){say('phase11',m.value?'Paused':'Working');const b=actions.querySelector('[data-do=pause]');if(b)b.textContent=m.value?'Resume':'Pause'}
@@ -245,8 +257,23 @@ function act(a){
   $('setup').click();return
  }
  if(a==='gguf'){$('chooseFile').click();return}
+ if(a==='removeDraft'&&current){post('attach:'+current.id+':');return}
  post(a)
 }
+$('startJob').addEventListener('click',()=>{
+ reviewFor=current&&phase==='review'?current.id:''
+});
+document.addEventListener('swarm-draft',e=>{
+ if(!current||phase!=='review'||reviewFor!==current.id)return;
+ const {article,text}=e.detail;
+ const add=document.createElement('button');
+ add.textContent='Include in handoff preview';add.className='append';
+ add.onclick=()=>{
+  if(!current||phase!=='review'||reviewFor!==current.id)return;
+  $('products').close();post('attach:'+reviewFor+':'+text);
+ };
+ article.append(add)
+});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-do]');if(b)act(b.dataset.do)});
 $('find11').oninput=filter;
 $('find11').onkeydown=e=>{

@@ -27,6 +27,14 @@ namespace SwarmDesktop {
         }
 
         internal static int Run() {
+            using(var panel=new OperatorPanel()) {
+                foreach(Control c in panel.Controls) {
+                    if(c is Button || c is Label) {
+                        var size=TextRenderer.MeasureText(c.Text,c.Font);
+                        Check(size.Width+(c is Button?8:0)<=c.Width && size.Height<=c.Height);
+                    }
+                }
+            }
             const string json = "{\"id\":\"42\",\"agent\":\"rows\",\"color\":\"#99EE66\",\"text\":\"ok\"}";
             var request = Parse(json);
             Reject(() => Parse(json.Replace("ok","\\n")));

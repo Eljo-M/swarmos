@@ -1862,6 +1862,8 @@ el('resultsBtn').onclick=async()=>{
  for(const [id,data] of drafts){
   const article=make('article',''),name=make('b','',label(id)+(data.done?'':' · partial'));
   article.append(name,make('pre','',data.text));
+  if(data.done && !streaming && info==='Drafts complete') document.dispatchEvent(
+    new CustomEvent('swarm-draft',{detail:{article,text:data.text}}));
   const pair=Object.entries(pending).find(([,p])=>p.agent===id);
   if(pair){
     const action=make('button','append','Request Windows approval');

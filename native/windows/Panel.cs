@@ -36,19 +36,26 @@ namespace SwarmDesktop {
         }
         protected override bool ShowWithoutActivation { get { return true; } }
 
+        readonly float scale;
+        int Px(int value) { return (int)Math.Round(value * scale); }
         internal OperatorPanel() {
+            AutoScaleMode = AutoScaleMode.None;
+            using(var g=Graphics.FromHwnd(IntPtr.Zero)) scale=g.DpiX/96f;
             Text = "SwarmOS   /   Editor access";
             BackColor = Color.FromArgb(248,249,246);
             ForeColor = Color.FromArgb(16,29,55);
             Font = new Font("Segoe UI", 10);
-            ClientSize = new Size(548, 446);
+            ClientSize = new Size(Px(548), Px(446));
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false;
             StartPosition = FormStartPosition.Manual;
             var area = Screen.PrimaryScreen.WorkingArea;
-            Location = new Point(area.Right - Width - 16, area.Top + 16);
+            AutoScroll=true;
+            AutoScrollMinSize=ClientSize;
+            Size=new Size(Math.Min(Width,area.Width-16),Math.Min(Height,area.Height-16));
+            Location = new Point(area.Right - Width - 8, area.Top + 8);
             TopMost = true;
-            Place(new Label { Text = "Choose Pick in 3s, then hover over a scratch or Notepad field.\r\nOr point at the editor and hold F8. Use a disposable document." }, 16, 12, 520, 48);
+            Place(new Label { Text = "Select Pick in 3s and hover over scratch or Notepad.\r\nOr point and hold F8. Use a disposable document." }, 16, 12, 516, 48);
             Place(scratchButton,16,64,126,36);
             Place(pick,148,64,98,36);
             Place(arm,252,64,69,36);
@@ -62,7 +69,7 @@ namespace SwarmDesktop {
             Place(deny,174,338,98,38);
             var stop = new Button { Text = "STOP  /  Esc", BackColor = Color.Firebrick, ForeColor = Color.White };
             Place(stop,350,338,182,38);
-            Place(new Label { Text = "Approval appends the displayed text once. Stop closes the session\r\nand discards the temporary scratch editor." },16,390,516,52);
+            Place(new Label { Text = "Approval appends the displayed text once.\r\nStop closes the session and discards the scratch editor." },16,390,516,52);
             foreach(var button in new[]{scratchButton,pick,arm,disarm,allow,deny,stop}) {
                 button.FlatStyle=FlatStyle.Flat;
                 button.FlatAppearance.BorderColor=Color.FromArgb(184,193,207);
@@ -128,7 +135,7 @@ namespace SwarmDesktop {
         }
 
         void Place(Control control, int x, int y, int w, int h) {
-            control.SetBounds(x,y,w,h);
+            control.SetBounds(Px(x),Px(y),Px(w),Px(h));
             Controls.Add(control);
         }
 

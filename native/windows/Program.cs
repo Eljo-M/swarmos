@@ -66,6 +66,7 @@ namespace SwarmDesktop {
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         static readonly object output = new object();
         static int stopped;
+        static EventWaitHandle stopSignal;
         internal static bool Stopped { get { return Volatile.Read(ref stopped) != 0; } }
         internal static bool Pressed(Keys key) { return GetAsyncKeyState((int)key) < 0; }
 
@@ -82,6 +83,7 @@ namespace SwarmDesktop {
 
         internal static void Stop() {
             if (Interlocked.Exchange(ref stopped, 1) != 0) return;
+            if (stopSignal!=null) stopSignal.Set();
             // Never let a blocked stdout reader prevent emergency shutdown.
             var watchdog = new Thread(delegate() { Thread.Sleep(150); Environment.Exit(1); });
             watchdog.IsBackground = true;
@@ -118,12 +120,18 @@ namespace SwarmDesktop {
                     return 2;
                 }
             }
+            string stopId=Environment.GetEnvironmentVariable("SWARMOS_STOP_ID");
+            if(!String.IsNullOrEmpty(stopId)) {
+                if(!Regex.IsMatch(stopId,@"\A[0-9a-f]{32}\z")) return 2;
+                try {stopSignal=EventWaitHandle.OpenExisting(@"Local\SwarmOS.Stop."+stopId);}
+                catch(WaitHandleCannotBeOpenedException) {return 2;}
+            }
             Application.ThreadException += delegate { Stop(); };
             var panel = new OperatorPanel();
             panel.Shown += delegate {
                 var escape = new Thread(delegate() {
                     while (!Stopped) {
-                        if (Pressed(Keys.Escape)) { Stop(); return; }
+                        if (Pressed(Keys.Escape) || (stopSignal!=null && stopSignal.WaitOne(0))) { Stop(); return; }
                         Thread.Sleep(15);
                     }
                 });

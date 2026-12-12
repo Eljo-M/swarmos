@@ -14,14 +14,15 @@ namespace SwarmOS {
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
         readonly Timer keys = new Timer { Interval = 35 };
         Handoff job;
-        bool busy, reviewed, compact, esc, modelBusy, dialogOpen;
+        bool busy, reviewed, compact, esc, modelBusy, dialogOpen, editorStopped;
         string localFile;
         readonly Stopwatch reviewAge=new Stopwatch();
         TaskDock dock;
         void SetupWork() {
             keys.Tick += delegate {
                 bool down=(GetAsyncKeyState((int)Keys.Escape)&0x8000)!=0;
-                if (down && !esc && !dialogOpen && (busy || modelBusy || reviewed)) StopWork();
+                if ((native && !editorStopped && services.EditorStopped) ||
+                    (down && !esc && !dialogOpen && (busy || modelBusy || reviewed))) StopWork();
                 esc=down;
             };
             if (!testing) keys.Start();
@@ -47,6 +48,11 @@ namespace SwarmOS {
             } catch(InvalidOperationException) {}
         }
         void StopWork() {
+            if(native && !editorStopped) {
+                editorStopped=true;
+                services.StopEditor();
+                Send(new {type="editor-stopped"});
+            }
             if(job!=null && (busy || reviewed)) job.Stop.Cancel();
             reviewed=false;
             if (dock!=null) dock.Hide();
@@ -72,6 +78,15 @@ namespace SwarmOS {
                 DereferenceLinks=false,RestoreDirectory=true
             }) return pick.ShowDialog(this)==DialogResult.OK?pick.FileNames:null;
         }
+        internal static void ScaleWindow(Form form) {
+            form.AutoScaleMode=AutoScaleMode.None;
+            float factor;
+            using(var g=Graphics.FromHwnd(IntPtr.Zero)) factor=g.DpiX/96f;
+            if(factor==1) return;
+            form.ClientSize=new Size((int)(form.ClientSize.Width*factor),(int)(form.ClientSize.Height*factor));
+            foreach(Control c in form.Controls) c.SetBounds((int)(c.Left*factor),(int)(c.Top*factor),
+                (int)(c.Width*factor),(int)(c.Height*factor));
+        }
         bool Approve() {
             using(var sheet=new Form { Text="SwarmOS  /  Approve file changes",ClientSize=new Size(620,480),
                 StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,
@@ -89,18 +104,34 @@ namespace SwarmOS {
                 var yes=new Button {Text="Create files",Bounds=new Rectangle(442,414,150,42),FlatStyle=FlatStyle.Flat,
                     BackColor=Color.FromArgb(32,73,220),ForeColor=Color.White,DialogResult=DialogResult.OK};
                 sheet.Controls.Add(no);sheet.Controls.Add(yes);sheet.CancelButton=no;sheet.ActiveControl=no;
+                ScaleWindow(sheet);
+                sheet.AutoScroll=true;
+                sheet.AutoScrollMinSize=sheet.ClientSize;
+                var area=Screen.FromControl(this).WorkingArea;
+                sheet.Size=new Size(Math.Min(sheet.Width,area.Width),Math.Min(sheet.Height,area.Height));
                 return sheet.ShowDialog(this)==DialogResult.OK;
             }
         }
         async void WorkCommand(string action) {
             if(closing || !services.Running || view.CoreWebView2.Source!=services.Page) return;
             if(action=="stop") { StopWork();return; }
-            if(action=="model-on" || action=="model-off"){modelBusy=action=="model-on";return;}
+            if(action=="model-on" || action=="model-off"){
+                modelBusy=action=="model-on";
+                if(dock!=null && !busy) dock.Describe(modelBusy?"Local model":reviewed?"Review":"Ready");
+                return;
+            }
             if(action=="dock"){ToggleDock();return;}
             if(dialogOpen) return;
             if(action=="pause") {PauseWork();return;}
             if(busy) return;
             try {
+                if(action.StartsWith("attach:",StringComparison.Ordinal)) {
+                    if(reviewed && job!=null && action.StartsWith("attach:"+job.Id+":",StringComparison.Ordinal)) {
+                        job.Attach(action.Substring(job.Id.Length+8));
+                        Send(new {type="amended",summary=job.Summary});
+                    }
+                    return;
+                }
                 if(action=="memory" && !loading && !modelBusy) {
                     compact=!compact;
                     if(localFile!=null) LoadLocal(localFile); else Bootstrap();
@@ -171,12 +202,13 @@ namespace SwarmOS {
             BackColor=Color.FromArgb(17,25,37);ForeColor=Color.White;
             Font=new Font("Segoe UI",10,FontStyle.Bold);ClientSize=new Size(420,52);
             var area=Screen.FromPoint(Cursor.Position).WorkingArea;
-            Location=new Point(area.Left+(area.Width-Width)/2,area.Bottom-Height-18);
             state.SetBounds(16,14,121,28);state.ForeColor=Color.Aquamarine;Controls.Add(state);
             Add(new Button(),"Open",134,open);Add(pause,"Pause",204,toggle);
             var halt=new Button();Add(halt,"Esc  Stop",282,stop);halt.ForeColor=Color.LightSalmon;halt.Width=90;
             var hide=new Button();Add(hide,"×",373,Hide);hide.Width=41;
             Paused(false);
+            Launcher.ScaleWindow(this);
+            Location=new Point(area.Left+(area.Width-Width)/2,area.Bottom-Height-18);
         }
         void Add(Button button,string label,int x,Action action) {
             button.Text=label;button.SetBounds(x,6,72,39);button.FlatStyle=FlatStyle.Flat;

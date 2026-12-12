@@ -34,6 +34,10 @@ namespace SwarmOS {
         internal static readonly string Models = Path.Combine(Root, "models");
         internal static readonly string Runtime = Path.Combine(Root, "runtime", "llama-server.exe");
         IntPtr job;
+        readonly string stopId = Guid.NewGuid().ToString("N");
+        readonly System.Threading.EventWaitHandle stopSignal;
+        internal bool EditorStopped { get { return stopSignal.WaitOne(0); } }
+        internal void StopEditor() { stopSignal.Set(); }
         Process daemon, server;
         internal string Code { get; private set; }
         internal string Page { get; private set; }
@@ -41,6 +45,8 @@ namespace SwarmOS {
         internal bool Serving { get { return server != null && !server.HasExited; } }
 
         internal LocalServices() {
+            stopSignal = new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.ManualReset,
+                @"Local\SwarmOS.Stop."+stopId);
             var limits = new Limits { flags = 0x2000 }; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
             job = CreateJobObject(IntPtr.Zero, null);
             if (job == IntPtr.Zero || !SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf(limits))) {
@@ -55,7 +61,10 @@ namespace SwarmOS {
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
             };
             info.EnvironmentVariables.Remove("SWARMOS_TOKEN");
-            if (desktop) info.EnvironmentVariables["SWARMOS_DESKTOP_STDIN"] = "1";
+            if (desktop) {
+                info.EnvironmentVariables["SWARMOS_DESKTOP_STDIN"] = "1";
+                info.EnvironmentVariables["SWARMOS_STOP_ID"] = stopId;
+            }
             var process = Process.Start(info);
             try {
                 if (!AssignProcessToJobObject(job, process.Handle)) throw new InvalidOperationException();
@@ -160,6 +169,7 @@ namespace SwarmOS {
             } finally {
                 if (job != IntPtr.Zero) CloseHandle(job);
                 job = IntPtr.Zero;
+                stopSignal.Dispose();
                 if (server != null) server.Dispose();
                 server = null;
             }

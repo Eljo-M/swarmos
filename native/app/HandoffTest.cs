@@ -29,7 +29,14 @@ namespace SwarmOS {
                 });
                 j.Inspect().GetAwaiter().GetResult();
                 Require(!Directory.Exists(j.Destination) && j.Hours=="6.5" && j.Rows==3);
+                string baseline=j.Digest;
+                Reject<InvalidDataException>(()=>j.Attach("bad\u202e"));
+                j.Attach("Line one\nLine two");
+                Require(j.Summary.EndsWith("> Line one\r\n> Line two\r\n") && j.Digest!=baseline);
+                j.Attach("");Require(j.Digest==baseline);
+                j.Attach("Check these inputs");
                 j.Commit();
+                Reject<InvalidDataException>(()=>j.Attach("late"));
                 Require(File.ReadAllText(j.Report)==j.Summary && Directory.GetFiles(Path.Combine(j.Destination,"Notes")).Length==3);
                 Reject<InvalidOperationException>(j.Commit);
                 File.AppendAllText(j.Report,"changed");Reject<InvalidDataException>(()=>j.Open(false));

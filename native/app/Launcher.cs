@@ -20,7 +20,7 @@ namespace SwarmOS {
         readonly bool testing, native;
         readonly DateTime deadline = DateTime.UtcNow.AddSeconds(150);
         string origin = "", status = "Choose a GGUF or connect to a local server.";
-        bool pageReady, authenticated, catalog, loading, closing;
+        bool pageReady, authenticated, catalog, loading, closing, fixture;
         int result = 1;
 
         Launcher(LocalServices services, bool native, bool testing) {
@@ -121,7 +121,7 @@ namespace SwarmOS {
             try { action = e.TryGetWebMessageAsString(); }
             catch (ArgumentException) { return; }
             if (action == null) return;
-            if (pageReady && !testing && action.StartsWith("work:",StringComparison.Ordinal)) {
+            if (pageReady && (!testing || action=="work:example") && action.StartsWith("work:",StringComparison.Ordinal)) {
                 BeginInvoke((Action)(()=>WorkCommand(action.Substring(5))));
                 return;
             }
@@ -138,6 +138,9 @@ namespace SwarmOS {
                     break;
                 case "self-test-authorized":
                     if (testing) { authenticated = true; CheckTest(); }
+                    break;
+                case "self-test-fixture":
+                    if (testing) { fixture = true; CheckTest(); }
                     break;
                 case "self-test-model":
                     if (testing) { catalog = true; CheckTest(); }
@@ -182,14 +185,24 @@ namespace SwarmOS {
             }
         }
 
-        // Hidden test exercises the web message channel and an authenticated,
-        // read-only request to the actual daemon. It never requests a job.
+        // The hidden test may inspect the bundled example. It cannot save or open files.
         static Task<string> InstallTest(CoreWebView2 web) {
             return web.AddScriptToExecuteOnDocumentCreatedAsync(@"
+                let checkedFiles = false;
                 chrome.webview.addEventListener('message', async ({data}) => {
+                    if(data.type==='problem') chrome.webview.postMessage('self-test-denied');
+                    if(data.type==='review'){
+                        setTimeout(()=>{
+                            const ok=data.hours==='6.5' && data.files.length===4 &&
+                              document.querySelectorAll('#inputList .wLine').length===4 &&
+                              document.querySelector('#report11 pre').textContent===data.summary;
+                            chrome.webview.postMessage(ok?'self-test-fixture':'self-test-denied');
+                        },0);
+                    }
                     if(data.type !== 'bootstrap') return;
                     try {
                         if(!document.getElementById('workbench') || !window.workspaceReady) throw Error();
+                        if(!checkedFiles){checkedFiles=true;document.querySelector('[data-do=example]').click()}
                         const reply = await fetch('/desktop/status', {method:'POST',
                             headers:{'Authorization':'Bearer '+data.code,'Content-Type':'application/json'},body:'{}'});
                         const state = await reply.json();
@@ -209,7 +222,7 @@ namespace SwarmOS {
         }
 
         void CheckTest() {
-            if (!loading && authenticated && (origin == "" || catalog)) EndTest(0);
+            if (!loading && authenticated && fixture && (origin == "" || catalog)) EndTest(0);
         }
         void EndTest(int code) {
             if (closing) return;

@@ -49,4 +49,6 @@ ollama create swarmos-local -f work/model/merged_gguf/Modelfile
 ollama run swarmos-local
 ```
 
+For the Linux export tested on Laptop 1, the isolated llama.cpp checkout needed a working `llama-quantize` at its root. A symlink to the built binary worked. The matching checkout’s `gguf-py` directory also had to be on the training process’s `PYTHONPATH`. Verify the resulting GGUF by loading it in the intended inference server. Saving the adapter alone does not test conversion.
+
 Select `--mode dpo` or `--mode grpo` for separate preference or reward training runs. Each starts from `--model` and saves an adapter before GGUF conversion. GRPO gives full credit for an exact reference match after trimming whitespace and half the token overlap F1 otherwise. This surrogate never executes generated text and can miss semantically equivalent answers. The CPU tests exercise dispatch with stand-ins. They do not measure GPU memory, training quality or deployed inference.

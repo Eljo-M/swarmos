@@ -31,7 +31,10 @@ namespace SwarmDesktop {
             }
         }
 
+        readonly float scale;
         internal Overlay() {
+            AutoScaleMode=AutoScaleMode.None;
+            using(var g=Graphics.FromHwnd(IntPtr.Zero)) scale=g.DpiX/96f;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
@@ -59,7 +62,8 @@ namespace SwarmDesktop {
             item.Start = clock.ElapsedMilliseconds;
             item.Applied=applied;
             var screen = Screen.FromRectangle(target).WorkingArea;
-            Size = new Size(Math.Min(465,Math.Max(158,target.Width)), Math.Min(145,Math.Max(72,target.Height)));
+            Size = new Size(Math.Min((int)(465*scale),Math.Max((int)(158*scale),target.Width)),
+                Math.Min((int)(145*scale),Math.Max((int)(72*scale),target.Height)));
             Location = new Point(Math.Max(screen.Left, Math.Min(screen.Right - Width, target.Right - Width)),
                 Math.Max(screen.Top, Math.Min(screen.Bottom - Height, target.Top)));
             pulse.Start();
@@ -74,15 +78,17 @@ namespace SwarmDesktop {
 
         protected override void OnPaint(PaintEventArgs e) {
             var g = e.Graphics;
+            g.ScaleTransform(scale,scale);
+            int widthUnits=(int)(Width/scale),heightUnits=(int)(Height/scale);
             g.SmoothingMode = SmoothingMode.None;
             for (int i = 0; i < markers.Count; i++) {
                 Marker m = markers[i];
                 long elapsed = clock.ElapsedMilliseconds - m.Start;
-                int cols=Math.Max(1,Width/150);
+                int cols=Math.Max(1,widthUnits/150);
                 int x=17+(i%cols)*150, y=20+(i/cols)*56;
-                if(y+35>Height)continue;
+                if(y+35>heightUnits)continue;
                 double s=SystemInformation.IsMenuAnimationEnabled?Math.Pow(Math.Max(0,1-elapsed/260.0),3):0;
-                x+=(int)((Width/2-60-x)*s);y+=(int)((Height/2-22-y)*s);
+                x+=(int)((widthUnits/2-60-x)*s);y+=(int)((heightUnits/2-22-y)*s);
                 using (var ink = new SolidBrush(m.Ink))
                 using (var edge = new Pen(m.Ink, 2)) {
                     if (m.Applied && elapsed < 500) {
@@ -95,7 +101,7 @@ namespace SwarmDesktop {
                     string name = m.Name=="minutes"?"Scout 1":m.Name=="register"?"Scout 2":m.Name=="challenge"?"Critic":
                         m.Name=="rows"?"Coder":m.Name=="decision"?"Reviewer":m.Name=="plan"?"Planner":m.Name;
                     if(m.Applied)name+="  ✓";
-                    int width = Math.Min(112, TextRenderer.MeasureText(name, Font).Width + 12);
+                    int width = Math.Min(112, (int)(TextRenderer.MeasureText(name, Font).Width/scale) + 12);
                     var box = new Rectangle(x+13,y+15,width,23);
                     using(var tag=new GraphicsPath()) {
                         tag.AddArc(box.Left,box.Top,5,5,180,90);
@@ -104,8 +110,11 @@ namespace SwarmDesktop {
                         tag.AddArc(box.Left,box.Bottom-10,10,10,90,90);
                         tag.CloseFigure();g.FillPath(ink,tag);
                     }
-                    TextRenderer.DrawText(g, name, Font, box, m.Ink.GetBrightness()>.63?Color.Black:Color.White,
+                    var pixels=new Rectangle((int)(box.X*scale),(int)(box.Y*scale),(int)(box.Width*scale),(int)(box.Height*scale));
+                    g.ResetTransform();
+                    TextRenderer.DrawText(g, name, Font, pixels, m.Ink.GetBrightness()>.63?Color.Black:Color.White,
                         TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                    g.ScaleTransform(scale,scale);
                 }
             }
         }

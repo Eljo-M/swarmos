@@ -27,6 +27,10 @@ func Start(ctx context.Context, path string, emit func(string, any) error) (*Bri
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	cmd.Stderr = os.Stderr
 	cmd.Env = []string{"SystemRoot=" + os.Getenv("SystemRoot")}
+	// The session-local event carries only a one-way transition to stopped.
+	if id := os.Getenv("SWARMOS_STOP_ID"); len(id) == 32 && strings.Trim(id, "0123456789abcdef") == "" {
+		cmd.Env = append(cmd.Env, "SWARMOS_STOP_ID="+id)
+	}
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

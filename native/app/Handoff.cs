@@ -49,6 +49,7 @@ namespace SwarmOS {
         internal readonly Input[] Files;
         internal readonly string Source, Id, Destination;
         internal string Summary { get; private set; }
+        string original;
         internal string Digest { get; private set; }
         internal string Hours { get; private set; }
         internal int Rows { get; private set; }
@@ -148,10 +149,20 @@ namespace SwarmOS {
                 if(csv!=null) text.Append("Hours total: "+Hours+"\r\nRows: "+Rows+"\r\nSource: "+csv.Name+"\r\n\r\n");
                 text.Append("Notes copied: "+Files.Count(f=>!f.Csv)+"\r\n\r\nSource files / SHA-256\r\n");
                 foreach(var f in Files) text.Append(f.Name+"\r\n"+f.Hash+"\r\n");
-                Summary=text.ToString();
+                Summary=original=text.ToString();
                 Digest=Hash(Utf8.GetBytes(Summary));
                 progress("Writer","Ready for review");
             }
+        }
+        // An optional user-selected draft is inert text. It cannot influence totals or paths.
+        internal void Attach(string text) {
+            if (original==null || used!=0 || text.Length>2048 || text.Any(c=>
+                (Char.IsControl(c) && c!='\n' && c!='\r' && c!='\t') || Char.GetUnicodeCategory(c)==UnicodeCategory.Format))
+                throw new InvalidDataException("Choose a shorter plain-text draft without control characters.");
+            Summary=original;
+            if (!String.IsNullOrWhiteSpace(text)) Summary+="\r\nUnverified local model draft\r\n"+
+                String.Join("\r\n",text.Replace("\r\n","\n").Replace('\r','\n').Split('\n').Select(s=>"> "+s))+"\r\n";
+            Digest=Hash(Utf8.GetBytes(Summary));
         }
         void NewFolder(string path,Pins pins) {
             Check();
