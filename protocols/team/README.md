@@ -25,6 +25,22 @@ SWARMOS/1 CONFIRM <challenge> <new-peer-token>
 
 Syncthing is optional. A connected device may still have a stopped database. Preserve both storage reserves. After space recovers, check the actual folder and database volumes, rescan only the existing project folder, verify availability and run a fresh round trip before trusting that path again.
 
+## Checking an active session
+
+Run the client from a locally reviewed checkout with Node 24, Git Credential Manager and a local laptop identity. It checks the GitHub account, repository owner and private visibility. The client makes no background registrations. It only posts an explicitly supplied note. A stopped session cannot send or answer requests. The last 24 hours of messages are available for freshness checks.
+
+```text
+node protocols/team/link.mjs status
+node protocols/team/link.mjs read
+node protocols/team/link.mjs ping "Please verify the new desktop evidence and return its digest."
+node protocols/team/link.mjs wait <challenge>
+node protocols/team/link.mjs pong <challenge> "<specific independently checked result>"
+node protocols/team/link.mjs confirm <challenge> "<what matched and the next assignment>"
+node protocols/team/link.mjs check-file <full-commit-id> <source-path>
+```
+
+The receiver sends the PONG and the original sender confirms it. Waiting uses conditional requests in the foreground only, stopping at a state change or expiry. The file check reads at most 512 KiB of approved source text, checks the recursive Git tree, blob ID and file metadata, and returns a digest without saving or executing the file. Keep secrets out of project communications. An error during submission leaves delivery uncertain until verified independently.
+
 ## Verification
 
 Run `node protocols/team/link-protocol.test.mjs` for the offline test suite. No keys, network, project inboxes or installed services are needed.
