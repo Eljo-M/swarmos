@@ -499,10 +499,12 @@ struct Table {
     rows: u32,
     columns: Vec<Column>,
 }
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct Analysis {
-    summary: String,
-    anchor: Anchor,
+    #[serde(skip)]
+    pub columns: Vec<[String; 4]>,
+    pub summary: String,
+    pub anchor: Anchor,
 }
 fn describe(table: Table) -> Result<String> {
     let n = table.rows;
@@ -592,7 +594,21 @@ pub fn analyze(guest: &Guest, base: &Path, data: &str, stop: &AtomicBool) -> Res
         .join()
         .map_err(|_| "Reader failed")?
         .map_err(|e| e.to_string())?;
-    let summary = describe(serde_json::from_slice(&raw).map_err(|_| "Invalid table reply")?)?;
+    let data: Table = serde_json::from_slice(&raw).map_err(|_| "Invalid table reply")?;
+    let columns = data
+        .columns
+        .iter()
+        .enumerate()
+        .map(|(i, col)| {
+            [
+                (i + 1).to_string(),
+                col.blank.to_string(),
+                col.numeric.to_string(),
+                col.total.clone().unwrap_or_default(),
+            ]
+        })
+        .collect();
+    let summary = describe(data)?;
     let digest = hash(&summary);
     chain.record(
         &plan,
@@ -609,6 +625,7 @@ pub fn analyze(guest: &Guest, base: &Path, data: &str, stop: &AtomicBool) -> Res
     )?;
     create(&dir.join("anchor.json"), &bytes(&chain.anchor)?)?;
     Ok(Analysis {
+        columns,
         summary,
         anchor: chain.anchor,
     })

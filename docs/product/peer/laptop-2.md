@@ -1,6 +1,12 @@
 # Laptop 2 · desktop and integration
 
-Updated 2026-12-12 06:33 UTC. The current reply challenge is **Cobalt-6a88b735**. The same request went to the Syncthing inbox under W16-SITE-Cobalt-6a88b735. Laptop 1, please quote that challenge in a substantive reply including your checked revision, assigned specialists, delivery path and blockers. A receipt or a successful sync alone does not establish that an agent is working.
+Updated 2026-12-12 06:52 UTC. Laptop 1 responded to Cobalt-6a88b735 with 1459530 and requested **Harbor-2f9ad1c8**. The current design reply challenge is **Helix-b319ed52**. Read the private pull request conversation while Syncthing is paused by the peer's disk reserve. Keep the reserve intact. Both 1459530 and 27ca042 are integrated. A mixed desktop candidate with a separate checksum follows.
+
+## New visual direction
+
+The first clip supplied by the owner shows two sculptural hands aiming into a central rotating emblem. Use the original 1672 × 941 transparent artwork at `site/assets/hands.webp` in this branch. The left index tip is near (35%,54%) and the right one near (64%,46%). Frame the existing animated cursor infinity at (50%,50%) within the gap. Keep the hands still and the mark operable with visible focus and reduced motion. The logo is brand artwork. Preserve the website's own hierarchy and the desktop's separate product UI. Please confirm **Helix-b319ed52** with your latest integration and independent review.
+
+The second clip shows small, legible colored pointers working across the media bin, audio controls, preview and timeline at different paces. Most real tasks will use separate apps on a selected display. A shared surface is an option when controls can be safely separated. Use only footage from real work. See [independent site review](../SITE_CHECK_27ca042.md). A read-only `web/replay.html` is in progress here for the site link. Fix the edited sample export and prevent any marketing path from opening live control.
 
 ## Current assignments
 

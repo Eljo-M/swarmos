@@ -2,11 +2,11 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SwarmOS · Local workspace</title>
-<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="chat.css"><script src="app.js" defer></script><script src="chat.js" defer></script>
+<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="chat.css"><script src="app.js" defer></script><script src="chat.js" defer></script><script src="commands.js" defer></script>
 </head><body data-view="chat">
 <header><div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 16C2 -4 -4 36 16 16S36 36 16 16" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg>SwarmOS</div>
 <div class="crumb"><span data-i="monitor"></span>This PC <span class="slash">/</span> <b id="crumb">Chat</b></div>
-<div class="spacer"></div><button id="theme" title="Toggle light and dark themes" aria-label="Toggle theme" data-i="sun"></button><button data-show="all" title="Open saved workspaces in Explorer"><span data-i="folder"></span> Saved files</button></header>
+<div class="spacer"></div><button id="actionsMenu" aria-haspopup="dialog" aria-controls="commands" aria-keyshortcuts="Control+k"><span data-i="sliders"></span>Actions <kbd>Ctrl K</kbd></button><button id="theme" title="Toggle light and dark themes" aria-label="Toggle theme" data-i="sun"></button><button data-show="all" title="Open saved workspaces in Explorer"><span data-i="folder"></span> Saved files</button></header>
 <div class="shell">
 <nav>
 <button class="new" id="newchat"><span data-i="plus"></span>New chat <kbd>Ctrl N</kbd></button>
@@ -45,16 +45,17 @@
 <button data-prompt="Compare these two approaches and recommend one. The options are ">Compare options</button>
 <button data-prompt="Turn the following notes into a checklist with owners and deadlines. Flag anything missing.&#10;&#10;">Organize notes</button>
 </div>
-<div id="sizing"><label><input type="checkbox" id="recommend" checked> Recommended</label><div class="spacer"></div>
-<label for="size" id="sizeLabel">Agents</label><input type="range" id="size" min="1" max="4" step="1" value="2" aria-label="Number of specialists"><output id="sizeValue" for="size">Auto</output></div>
+<div id="sizing"><label><input type="checkbox" id="recommend" checked aria-describedby="sizeHelp"> Recommended</label><div class="spacer"></div>
+<label for="size" id="sizeLabel">Agents</label><input type="range" id="size" min="1" max="4" step="1" value="2" aria-label="Number of agents" aria-describedby="sizeHelp"><output id="sizeValue" for="size">0–4</output>
+<span id="sizeHelp">+ coordinator</span></div>
 <form id="composer">
 <textarea id="prompt" rows="3" maxlength="2400" placeholder="Ask your swarm anything…" aria-label="Message" required></textarea>
 <input hidden type="file" accept=".csv" id="csvFile">
-<div id="tools"><button type="button" id="attach" aria-label="Analyze a CSV in WSL" title="Analyze CSV in isolated WSL · Preview figures before sending" data-i="plus">CSV</button><button type="button" id="chooseModel"><span data-i="cube"></span><span id="selected">Find a model</span>⌄</button>
+<div id="tools"><button type="button" id="attach" aria-label="Analyze a CSV in WSL" title="Analyze CSV in isolated WSL · Preview figures before sending" data-i="plus">CSV</button><button type="button" id="chooseModel"><span data-i="cube"></span><span id="selected">Find a model</span><small id="provider" hidden></small>⌄</button>
 <select aria-label="Execution mode" id="mode"><option value="auto">Auto</option><option value="swarm">Swarm</option><option value="desks">Swarm + WSL</option><option value="single">Solo</option></select>
 <div class="spacer"></div><button type="button" id="cancel" class="stop" hidden>Stop</button><button class="primary" id="send" aria-label="Send message" title="Send · Enter" data-i="up" disabled></button>
 </div></form>
-<div id="hint">Enter to send · Shift + Enter for a new line</div>
+<div id="hint" role="status" aria-live="polite" aria-atomic="true">Enter to send · Shift + Enter for a new line</div>
 </div>
 </section>
 <section id="files" hidden>
@@ -92,6 +93,7 @@
 </section>
 <section id="seats" hidden>
 <div id="seatIntro" class="note">Choose a trusted WSL2 distribution. Use Swarm + WSL in Chat to write notes or run reports from a file audit.</div>
+<div id="seatStart" class="actions left"><button id="startDesks">Set up Swarm + WSL in Chat</button><button id="startAudit">Go to File tools</button></div>
 <details id="guest"><summary id="target">SwarmOS-L2 · swarm</summary><label>Distribution <input id="distro" value="SwarmOS-L2" maxlength="64"></label> <label>Linux user <input id="user" value="swarm" maxlength="64"></label></details>
 <div id="screens"></div>
 <div class="actions left"><button id="runSeats" class="primary">Run audit reports</button><button data-show="reports" id="showReports" hidden>Open reports ↗</button></div>
@@ -99,18 +101,39 @@
 <section id="pc" hidden>
 <div id="pcMain">
 <div class="note">Each approval runs once on this Windows desktop. Agent pointers pass through your clicks. Press <kbd>Esc</kbd> to stop the companion. Completed changes stay in place.</div>
-<div class="pcGroup">
-<div class="pcHead"><span data-i="files"></span><div><h2>Write notes on my desktop</h2><p>Open a real Windows note window for each contribution. Each agent inserts its own text and activates Save. The windows close after readback.</p></div></div>
+<details id="selectedReply" hidden><summary id="replyHeading"></summary><div id="replyAnswer"></div></details>
+<div class="pcGroup" id="notesWorkspace">
+<div class="pcHead"><span data-i="files"></span><div><h2>Write notes on my desktop</h2><p>Each agent gets its own editor in a Windows notes window. The window pauses when covered. Each agent inserts its text and activates Save. Keep the window visible until readback finishes.</p></div></div>
+<p id="noteScope" hidden></p>
 <div id="nativePreview">Send a message in Chat first, then choose Use this PC under a reply.</div>
 <div class="actions left"><button id="goChat">Chat</button><button class="primary" id="launchNotes" disabled>Approve once &amp; write</button></div>
 </div>
+<div class="pcGroup" id="csvProject">
+<div class="pcHead"><span data-i="monitor"></span><div><h2>Build a CSV report on my desktop</h2><p>In a SwarmOS window, one agent sorts the WSL figures in a grid and another checks each column for blanks. Additional agents save their own notes.</p></div></div>
+<div id="projectSetup">
+<p>In Chat, choose <b>+ CSV</b>, then <b>Insert figures</b>. Select <b>Swarm</b> and send with at least two agents. Set the slider to three or four to include notes.</p>
+<p id="projectReason"></p>
+</div>
+<div id="projectPreview" hidden></div>
+<div class="actions left"><button id="projectStart">Choose CSV in Chat</button><button class="primary" id="launchProject" disabled>Approve once &amp; build report</button></div>
+</div>
 <div class="pcGroup">
-<div class="pcHead"><span data-i="cube"></span><div><h2>Microsoft Calculator</h2><p>Use a blank Standard Calculator at zero or open a new one. Calculator may take focus when it opens. Each button is invoked through Windows UI Automation. Results stay in Calculator history.</p></div></div>
+<div class="pcHead"><span data-i="cube"></span><div><h2>Microsoft Calculator</h2><p id="calcTarget">Open Standard Calculator at zero on the selected display.</p><p>Buttons use Windows UI Automation. Results stay in Calculator history.</p></div></div>
 <form id="calc" class="actions left"><input id="expr" aria-label="Calculation" placeholder="14 + 27" maxlength="25" required><button class="primary">Approve &amp; calculate</button></form>
 <small>Two whole numbers up to six digits · Use +, − or ×</small>
 </div>
 </div>
-<div id="pcActivity"><strong>Windows activity</strong><div id="pcResult" role="status">No active session</div><button id="pcOpen" hidden>Open saved files ↗</button><div id="hostLog"></div></div>
+<div id="pcActivity">
+<div id="displayPicker">
+<div class="between"><label for="display"><strong>Display</strong></label><button id="refreshDisplays" type="button">Refresh</button></div>
+<div id="displayMap" hidden></div>
+<select id="display" aria-describedby="displayHint" disabled><option>Looking for displays…</option></select>
+<div id="displayHint" role="status"></div>
+</div>
+<strong>Windows activity</strong><div id="pcResult" role="status">No active session</div>
+<div id="runOutputs"></div>
+<div class="actions left" id="resultLinks"><button id="pcOpen" hidden>Open saved files ↗</button><button id="pcReceipt" hidden>View receipt</button></div>
+<details id="hostDetails" hidden><summary>Technical details</summary><div id="hostLog"></div></details></div>
 </section>
 <section id="log" hidden><div id="chatProof"></div><div id="proofTop" class="note"></div><div id="events"></div></section>
 </main>
@@ -127,6 +150,12 @@
 <div id="controls"></div>
 </aside></div>
 <footer><span id="dot"></span><span id="progress" role="status">Ready</span><span class="spacer"></span><span id="id">Local only</span></footer>
+<dialog id="commands" aria-label="Actions">
+<div class="actionSearch"><span data-i="sliders"></span><input id="actionSearch" role="combobox" aria-label="Find an action" aria-expanded="true" aria-controls="actionList" aria-autocomplete="list" placeholder="Find an action…" autocomplete="off" autofocus><button id="dismissActions" aria-label="Close actions">Esc</button></div>
+<div id="actionList" role="listbox" aria-label="Matching actions"></div>
+<div id="noActions" role="status" hidden>No matching actions. Try a shorter search.</div>
+<div class="actionHelp">↑ ↓ Navigate <span>Enter to choose</span><span>Esc to dismiss</span></div>
+</dialog>
 <dialog id="csvPreview" aria-labelledby="csvHeading"><h2 id="csvHeading">Analyze a CSV in WSL</h2><p>Choose a local UTF-8 CSV with a header, up to 256 KiB, 12 columns and 10,000 data rows. Your selected WSL environment reads the table. Only the figures you review below go into chat.</p>
 <pre id="figures">Totals are calculated only for columns with plain decimal numbers in every nonblank row.</pre>
 <div class="actions left"><button id="readCsv" class="primary">Choose CSV</button><button id="useCsv" class="primary" hidden>Insert figures</button><button id="skipCsv">Cancel</button></div></dialog>

@@ -38,7 +38,9 @@ function tab(next){
  for(const id of Object.keys(title))$(id).hidden=id!==next
  for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-current',String(b.dataset.tab===next))
  text('title',title[next])
- text('subtitle',next==='pc'?'Visible Windows controls · One-time approval':next==='files'?'Group copies by type and identify duplicate content.':next==='log'?'Review the signed observations from this local run.':'Two independent X11 desktops in WSL2')
+ text('subtitle',next==='pc'?'Visible Windows controls · One-time approval':next==='files'?'Group copies by type and identify duplicate content.':next==='log'?'Review the signed observations from this local run.':'Isolated X11 editors in WSL2')
+ document.querySelector('main').scrollTop=0
+ if(next==='pc'){$('pc').scrollTop=0;window.refreshDisplays?.()}
 }
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>tab(b.dataset.tab)
 function notice(s){text('notice',String(s||''));$('notice').hidden=!s}
@@ -54,14 +56,18 @@ function resetSeats(){
  $('suggestion').hidden=true
  $('seatIntro').textContent='Use Swarm + WSL in Chat to write notes, or run reports from a file audit.'
  epoch++;cards.clear();$('screens').replaceChildren();summaries=[];focused=''
+ $('seatStart').hidden=false
+ $('seats').scrollTop=0
  text('seatsCount','');$('showReports').hidden=true
 }
 function lock(){
- window.syncChat?.()
  $('stop').hidden=!['Controlling Windows','Thinking','Reading CSV','Reading files','Organizing','Running editors','Asking local model'].includes(busy)
+ window.syncChat?.()
  for(const el of document.querySelectorAll('#guest input,#planner input,#planner select,#planner button'))el.disabled=!!busy
  for(const id of ['pick','sample','select','runSeats'])$(id).disabled=!!busy
  $('runSeats').disabled=!!busy||!plan
+ $('startDesks').disabled=$('startAudit').disabled=!!busy
+ $('runSeats').hidden=!plan
  for(const item of document.querySelectorAll('#controls button,#rows input'))item.disabled=!!busy||item.dataset.frozen==='yes'
  text('progress',busy||(current!=='files'?'Ready':{organized:'Organized · file hashes verified',restored:'Restored · original tree matches',partial:'Partial run · review required',preparing:'Incomplete import'}[out?.state]||(plan?'Ready for review':'Ready')))
 }
@@ -147,19 +153,21 @@ $('select').onclick=$('pick').onclick=()=>pick(false)
 $('sample').onclick=()=>pick(true)
 async function reveal(kind){try{await invoke('reveal',{kind})}catch(e){notice(e)}}
 for(const b of document.querySelectorAll('[data-show]'))b.onclick=()=>reveal(b.dataset.show)
-$('stop').onclick=async()=>{await invoke('halt');text('progress','Stop requested')}
+let stopGeneration=0
+$('stop').onclick=async()=>{stopGeneration++;text('progress','Stop requested');await invoke('halt')}
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!$('stop').hidden)$('stop').click()
  if(e.ctrlKey&&e.key.toLowerCase()==='o'){e.preventDefault();if(!busy)pick(false)}
 })
 function makeCard(role){
+ $('seatStart').hidden=true
  const card=make('div','','screen')
  card.style.setProperty('--seat',seatInk[role])
  const header=make('div','','seatHead')
  header.append(make('b',roles[role]+(role.startsWith('agent')?'  /  Notes':'  /  nano')))
  addButton(header,'Focus',()=>{
  focused=focused===role?'':role
- for(const [id,c] of cards){c.card.hidden=!!focused&&id!==focused;c.card.querySelector('button').textContent=focused===id?'Show both':'Focus'}
+ for(const [id,c] of cards){c.card.hidden=!!focused&&id!==focused;c.card.querySelector('button').textContent=focused===id?'Show all':'Focus'}
  })
  const canvas=make('canvas');canvas.width=648;canvas.height=360;canvas.setAttribute('aria-label',roles[role]+' editor capture')
  const foot=make('small','Connecting')
@@ -185,10 +193,11 @@ function paint(t){
  g.save();g.translate(c.x,c.y)
  g.fillStyle=color;g.strokeStyle='#091219';g.lineWidth=2
  g.beginPath();g.moveTo(0,0);g.lineTo(6,22);g.lineTo(11,13);g.lineTo(21,10);g.closePath();g.stroke();g.fill()
- const dx=c.x>470?-135:16,dy=c.y<46?-14:c.y>308?-40:20
+ const dx=c.x>510?-128:16,dy=c.y<45?Math.max(-12,4-c.y):Math.min(20,328-c.y)
  g.beginPath();g.roundRect(dx,dy,113,25,6);g.fill()
  g.fillStyle='#101318';g.font='600 14px Segoe UI';g.fillText(roles[c.role],dx+9,dy+17,97)
  g.restore()
+ if(c.pendingClick && Math.hypot(c.x-c.clickX,c.y-c.clickY)<4){c.clickAt=t;c.pendingClick=false}
  const age=t-c.clickAt
  if(age>=0&&age<380){g.strokeStyle=color;g.beginPath();g.arc(c.clickX,c.clickY,4+age/16,0,2*Math.PI);g.stroke();more=true}
  if(more===false&&c.complete)c.image=null
@@ -203,8 +212,10 @@ const listen=window.__TAURI__.event.listen('seat-frame',({payload:{role,frame,se
  img.onload=()=>{
  if(epoch!==ticket||seq<=c.last)return
  if(!c.frame||motion.matches){c.x=frame.x;c.y=frame.y;c.vx=c.vy=0}
- c.t=performance.now();c.last=seq;c.image=img;c.frame=frame
- if((frame.op==='click'||(frame.op==='write'&&role.startsWith('agent')))&&!motion.matches){c.clickAt=c.t;c.clickX=frame.x;c.clickY=frame.y}
+ if(!c.frame||!raf)c.t=performance.now()
+ if(c.pendingClick&&Math.hypot(frame.x-c.clickX,frame.y-c.clickY)>4)c.pendingClick=false
+ c.last=seq;c.image=img;c.frame=frame
+ if((frame.op==='click'||(frame.op==='write'&&role.startsWith('agent')))&&!motion.matches){c.pendingClick=true;c.clickAt=undefined;c.clickX=frame.x;c.clickY=frame.y}
  if(!c.complete)c.foot.textContent='Frame '+(seq+1)+' · '+frame.op+' · X11'
  if(!raf)raf=requestAnimationFrame(paint)
  }

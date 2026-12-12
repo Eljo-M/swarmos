@@ -1,6 +1,8 @@
 #![windows_subsystem = "windows"]
 mod audit;
 mod chat;
+mod checked_plan;
+mod grounding;
 mod library;
 mod planner;
 mod proof;
@@ -26,6 +28,8 @@ struct Task {
     pending: Option<Plan>,
     active: Option<Job>,
     reports: Option<PathBuf>,
+    displays: Vec<windows::Display>,
+    windows_runs: std::collections::HashMap<String, proof::Anchor>,
 }
 #[derive(Clone, Default)]
 struct Session {
@@ -201,7 +205,7 @@ async fn reveal(app: tauri::AppHandle, state: State<'_, Session>, kind: String) 
                 .join("Files"),
             "proof" => t.active.as_ref().ok_or("No open workspace")?.base.clone(),
             "reports" => t.reports.clone().ok_or("No reports yet")?,
-            key if key.starts_with("notes-") => t
+            key if key.starts_with("notes-") || key.starts_with("windows-") => t
                 .chat
                 .exports
                 .get(key)
@@ -289,8 +293,10 @@ async fn profile_csv(
     guest: seats::Guest,
     data: String,
 ) -> Result<seats::Analysis> {
-    work(state, move |_, stop| {
-        seats::analyze(&guest, &root(&app)?, &data, stop)
+    work(state, move |t, stop| {
+        let result = seats::analyze(&guest, &root(&app)?, &data, stop)?;
+        t.chat.analysis = Some(result.clone());
+        Ok(result)
     })
     .await
 }
@@ -321,6 +327,7 @@ async fn converse(
 async fn new_thread(state: State<'_, Session>) -> Result<()> {
     work(state, move |t, _| {
         t.chat.turns.clear();
+        t.chat.analysis = None;
         Ok(())
     })
     .await
@@ -362,11 +369,22 @@ async fn write_desks(
     .await
 }
 #[tauri::command]
+async fn displays(state: State<'_, Session>) -> Result<Vec<windows::Display>> {
+    work(state, |t, _| {
+        t.displays.clear();
+        t.displays = windows::displays()?;
+        Ok(t.displays.clone())
+    })
+    .await
+}
+#[tauri::command]
 async fn host_action(
     app: tauri::AppHandle,
     state: State<'_, Session>,
     id: Option<String>,
     expr: String,
+    project: bool,
+    display: Option<windows::Display>,
 ) -> Result<windows::Completed> {
     work(state, move |t, stop| {
         let turn = match id {
@@ -379,11 +397,38 @@ async fn host_action(
             ),
             None => None,
         };
-        let (done, dir) = windows::run(&root(&app)?, turn, &expr, stop, |event| {
-            let _ = app.emit("host-step", event);
-        })?;
+        let preflight = std::mem::take(&mut t.displays);
+        let (done, dir) = windows::run(
+            &root(&app)?,
+            turn,
+            &expr,
+            project,
+            &preflight,
+            display.as_ref(),
+            stop,
+            |event| {
+                let _ = app.emit("host-step", event);
+            },
+        )?;
+        t.windows_runs
+            .insert(done.anchor.run.clone(), done.anchor.clone());
         t.chat.exports.insert(done.folder.clone(), dir);
         Ok(done)
+    })
+    .await
+}
+#[tauri::command]
+async fn windows_replay(
+    app: tauri::AppHandle,
+    state: State<'_, Session>,
+    run: String,
+) -> Result<windows::replay::Replay> {
+    work(state, move |t, _| {
+        let a = t
+            .windows_runs
+            .get(&run)
+            .ok_or("Choose a Windows run completed in this session.")?;
+        windows::replay::load(&root(&app)?.join(format!("windows-{}", a.run)), a)
     })
     .await
 }
@@ -393,6 +438,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             profile_csv,
             host_action,
+            windows_replay,
+            displays,
             inventory,
             converse,
             new_thread,
