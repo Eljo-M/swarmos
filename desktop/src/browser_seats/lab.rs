@@ -4,6 +4,7 @@
 //! a prior failed test only through its session pin and the exact original tests.
 use super::*;
 use std::{collections::HashMap, path::PathBuf};
+mod appearance;
 mod bindings;
 mod generate;
 mod journal;

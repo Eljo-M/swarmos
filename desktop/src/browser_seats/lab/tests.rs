@@ -160,15 +160,15 @@ fn test_source_model_and_markdown() {
     assert!(!generate::allowed(&m));
     let fence = "\x60\x60\x60";
     assert_eq!(
-        generate::unquote("#style.css\nbody {}", true).unwrap(),
-        "body {}\n"
+        generate::unquote("#app.js\nlet n=1;").unwrap(),
+        "let n=1;\n"
     );
     assert_eq!(
-        generate::unquote("#style.css { color: blue }", true).unwrap(),
-        "#style.css { color: blue }\n"
+        generate::unquote("app.js = true;").unwrap(),
+        "app.js = true;\n"
     );
     assert_eq!(
-        generate::unquote(&format!("{fence}javascript\nlet a=1;\n{fence}"), false).unwrap(),
+        generate::unquote(&format!("{fence}javascript\nlet a=1;\n{fence}")).unwrap(),
         "let a=1;\n"
     );
     for invalid in [
@@ -178,7 +178,7 @@ fn test_source_model_and_markdown() {
         format!("{fence}css\nbody{{}}\n{fence}"),
         format!("intro\n{fence}js\npass\n{fence}"),
     ] {
-        assert!(generate::unquote(&invalid, false).is_err());
+        assert!(generate::unquote(&invalid).is_err());
     }
 }
 #[test]
