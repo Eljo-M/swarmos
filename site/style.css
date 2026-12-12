@@ -153,3 +153,47 @@ canvas:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 #replies small{letter-spacing:0;text-transform:none}
 @media(max-width:1000px){.labGrid{grid-template-columns:1fr}.tools button{font-size:14px}.field figcaption{gap:9px}.field figcaption span{font-size:10px}nav{gap:20px}}
 @media(max-width:550px){.labGrid{margin-top:26px}.mini,.ruler,.pair,#models label{font-size:11px}.pager{gap:7px}.experiment,.verdicts,.calculator,.chart{padding:20px}.tools button,.metric button,.scoring button{padding:10px 9px;font-size:13px}.math{font-size:clamp(32px,10vw,50px)}.metric{gap:5px}.pair{gap:6%}.pair strong{font-size:27px}.field figcaption{gap:6px}.decision span{font-size:14px}.decision b{font-size:17px}#bars p{font-size:13px}#replies em{float:none;display:block;margin-top:5px}#trial{font-size:14px}}
+.jump{display:inline-flex;gap:12px;margin-top:18px;padding:6px 0;color:var(--blue);font-weight:600;font-size:15px}
+.jump:hover{text-decoration:underline;text-underline-offset:4px}
+.traceLead{margin:22px 0 36px;max-width:42em}
+.sequence{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6%;position:relative}
+.sequence button{padding:clamp(17px,2.1vw,36px);text-align:left;display:grid;gap:10px;position:relative;align-content:start;background:white;border:1px solid #b7c4d9;border-radius:12px}
+.sequence button:not(:last-child)::after{content:"";position:absolute;width:21%;height:14px;left:100%;top:50%;background:linear-gradient(var(--blue),var(--blue)) left center/100% 1px no-repeat}
+.sequence button:not(:first-child)::before{content:"";position:absolute;left:-10px;top:calc(50% + 3px);width:7px;height:7px;border:solid var(--blue);border-width:1px 1px 0 0;transform:rotate(45deg)}
+.sequence button:hover:enabled,.sequence button:focus-visible{background:#f0f4ff;border-color:var(--blue)}
+.sequence small{color:var(--blue)}
+.sequence small::after{content:" ↗";float:right;font:18px Arial}
+.sequence svg{margin:14px 0;width:64px;height:58px;stroke:var(--blue);stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.sequence b{font-size:clamp(19px,1.85vw,29px);letter-spacing:-.042em}
+.sequence span{font-size:16px;color:var(--muted)}
+.sequence code{margin-top:14px;font:14px var(--mono);color:var(--blue)}
+.sequence button:nth-child(2) code{color:#91420f}
+.verification,.row12{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.verification{margin-top:26px;border-block:1px solid var(--hair);padding:14px 0;font-size:16px;line-height:1.45}
+#chainStatus[data-state=ok]::before{content:"✓";color:#00624f;font-weight:bold;margin-right:10px}
+#chainStatus[data-state=fail]{color:#a1261e}
+.verification button,.row12 button{color:var(--blue);font-weight:bold;padding:10px 0}
+.verification button:hover,.row12 button:hover:enabled{text-decoration:underline;text-underline-offset:4px}
+#evidence{width:min(660px,92%);max-height:86dvh;overscroll-behavior:contain;color:var(--ink);background:var(--paper);border:0;border-radius:16px;padding:0 28px}
+#evidence::backdrop{background:rgba(6,18,46,.52)}
+#evidence .row12{position:sticky;background:var(--paper);padding:12px 0;z-index:1}
+#evidence .row12:first-child{top:0;border-bottom:1px solid var(--hair)}
+#evidence .row12:last-child{bottom:0;border-top:1px solid var(--hair)}
+#evidence h2{font-size:clamp(28px,3vw,40px);line-height:1.12;letter-spacing:-.05em;margin:26px 0 16px;outline:none}
+#evidence p{color:var(--muted);line-height:1.55}
+#evidence dl{margin:22px 0;display:grid;grid-template-columns:135px minmax(0,1fr);gap:16px}
+#evidence dt{font-size:14px;font-weight:bold}
+#evidence dd{margin:0;overflow-wrap:anywhere;color:#19378e;font:13px/1.5 var(--mono)}
+#evidence button:disabled,.sequence button:disabled{color:var(--muted);cursor:default}
+body:has(#evidence[open]){overflow:hidden}
+@media(max-width:740px){
+.sequence{grid-template-columns:1fr;gap:32px}
+.sequence button{grid-template-columns:58px minmax(0,1fr);align-items:center;gap:6px 12px}
+.sequence svg{grid-column:1;grid-row:1/5;max-width:100%}
+.sequence button:not(:last-child)::after{top:100%;left:48px;width:1px;height:34px;background:var(--blue)}
+.sequence button:not(:first-child)::before{top:-11px;left:44px;transform:rotate(135deg)}
+.sequence code{margin:4px 0 0;font-size:13px}
+#evidence{padding-inline:16px}
+#evidence dl{grid-template-columns:minmax(0,1fr);gap:8px}
+#evidence dt{margin-top:10px}
+}

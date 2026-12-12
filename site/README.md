@@ -27,3 +27,9 @@ mkdir "$t/workspace"
 Each run creates a fresh in-memory signing key and timestamps. The verifier expects a direct pipe from the trusted generator. It checks both execution outcomes and exports the verified examples under the temporary directory. Keep these local exports outside the source tree.
 
 The replay opens a recorded demonstration. Playing it does not run a model, start a daemon or change the host workspace. Follow the [project guide](../README.md) to start a local session.
+
+## Inspect a restored file
+
+The checkpoint diagram shows the three signed observations from the Linux snapshot probe. Select a step, use the arrow keys to inspect the other records, and press Escape to return to the triggering button. The page checks the bundled anchor and each Merkle prefix offline. To check publisher provenance, fetch the [anchor](../eval/receipt_verifier/l1-anchor.json) separately from a trusted revision and verify the downloaded JSONL with the [independent verifier](../eval/receipt_verifier/README.md).
+
+The browser checks use Playwright Core and a local Chromium executable. Set the CHROMIUM environment variable to the executable path and run `node site/check_history.cjs` from the repository root. The tests exercise pointer, keyboard and touch input, reduced motion, pause, modal focus, exported records and rejection of a one-bit change.
