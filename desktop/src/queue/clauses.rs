@@ -180,7 +180,10 @@ pub(super) fn parts(goal: &str) -> Result<Vec<Part<'_>>> {
                 && matches!(word, "compute" | "calculate")
                 && !prior.contains(" calculate "))
             || (matches!(this_verb, "open" | "use" | "inspect" | "in")
-                && matches!(word, "read" | "check" | "type" | "enter" | "switch")
+                && matches!(
+                    word,
+                    "read" | "check" | "type" | "enter" | "switch" | "inspect"
+                )
                 && !ordered
                 && !prior.contains(" and "));
         let app_list = (launch(prior) || launch_name)

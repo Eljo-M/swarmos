@@ -43,7 +43,7 @@ async function check(browser,width,light){
       {title:'',excerpt:'',digest:'',bytes:0}
      return {url,status,worker:i%2+1,...sample}
     })
-    const r={run,workers:Math.min(2,pages.length),pages,anchor:{v:1,run,count:pages.length*2+1,nonce:sha,public_key:sha,final_hash:sha}}
+    const r={run,workers:Math.min(2,pages.length),pages,anchor:{v:1,run,count:pages.length*2+1,nonce:sha,public_key:light?'04'+sha+sha:sha,final_hash:sha}}
     emit({run,stage:'fetch',slot:0})
     emit({run:'f'.repeat(32),stage:'blocked',slot:0})
     emit({run,stage:'read',slot:42})
@@ -52,6 +52,8 @@ async function check(browser,width,light){
     for(let i=pages.length-1;i>=0;i--)emit({run,slot:i,stage:pages[i].status})
     switch(window.fault){
      case 'anchor':r.anchor.count++;break
+     case 'point':r.anchor.public_key='03'+sha+sha;break
+     case 'nonce':r.anchor.nonce='04'+sha+sha;break
      case 'run':r.anchor.run=r.run='f'.repeat(32);break
      case 'source':pages[0].url='https://other.org/';break
      case 'digest':pages[0].digest='x';break
@@ -131,9 +133,11 @@ async function check(browser,width,light){
   assert(await fit())
   await button(/signed records/).press('Enter')
   assert.match(await el('#chatProof details[open]').textContent(),/111111111/)
+  assert.match(await el('#chatProof details[open] p').textContent(),light?/ES256-TPM-PCP.*not been independently verified.*--algorithm ES256-TPM-PCP/:/Ed25519-SW.*No hardware attestation/)
+  assert(await fit())
   await p.evaluate(async()=>{
    tab('chat')
-   for(const fault of ['decline','anchor','run','source','digest','worker','text','blank','title','bytes','blocked','stop',null]){
+   for(const fault of ['decline','anchor','point','nonce','run','source','digest','worker','text','blank','title','bytes','blocked','stop',null]){
     window.fault=fault
     showReader(['https://example.org'])
     const click=()=>document.querySelector('.webReader .primary').click()

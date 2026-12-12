@@ -22,7 +22,7 @@ async function check(browser,width,light){
   window.calls=[]
   const listeners={}
   window.flavor='cancel'
-  const anchor={v:1,run:'a'.repeat(32),public_key:'c'.repeat(64),final_hash:'b'.repeat(64),nonce:'d'.repeat(64),count:2}
+  const anchor={v:1,run:'a'.repeat(32),public_key:light?'04'+'c'.repeat(128):'c'.repeat(64),final_hash:'b'.repeat(64),nonce:'d'.repeat(64),count:2}
   window.__TAURI__={event:{listen:async(name,fn)=>{listeners[name]=fn;return ()=>delete listeners[name]}},
    core:{invoke:async(cmd,args)=>{
     if(['inventory','online_saved','displays'].includes(cmd))return []

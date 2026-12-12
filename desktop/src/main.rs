@@ -4,6 +4,8 @@ mod app_inventory;
 mod audit;
 mod chat;
 mod checked_plan;
+mod code_diff;
+mod code_review;
 mod compute;
 mod dispatch;
 mod fabrication;
@@ -36,7 +38,7 @@ use std::{
     fs,
     path::PathBuf,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex,
     },
 };
@@ -44,12 +46,14 @@ use tauri::{Emitter, Manager, State};
 
 #[derive(Default)]
 struct Task {
+    preview_epoch: u64,
     chat: chat::Conversation,
     pending: Option<Plan>,
     active: Option<Job>,
     reports: Option<PathBuf>,
     displays: Vec<windows::Display>,
     desk: dispatch::Workspace,
+    code: code_review::Editor,
     handoffs: queue::handoff::Journal,
     connections: mcp::Catalog,
     access: windows::access::State,
@@ -69,23 +73,65 @@ struct Task {
 struct Session {
     task: Arc<Mutex<Task>>,
     stop: Arc<AtomicBool>,
+    epoch: Arc<AtomicU64>,
     picks: gallery::Picks,
+}
+impl Task {
+    fn revoke_previews(&mut self) {
+        self.access = Default::default();
+        self.research_pending = None;
+        self.office_pending = None;
+        self.notepad_pending = None;
+        self.project_pending = None;
+        self.code.pending = None;
+        self.desk.pending = None;
+        self.displays.clear();
+        self.pending = None;
+    }
+}
+impl Session {
+    fn halt(&self) {
+        self.epoch.fetch_add(1, Ordering::SeqCst);
+        self.stop.store(true, Ordering::SeqCst);
+        if let Ok(mut task) = self.task.try_lock() {
+            task.revoke_previews()
+        }
+    }
+    fn run<T>(&self, epoch: u64, f: impl FnOnce(&mut Task, &AtomicBool) -> Result<T>) -> Result<T> {
+        let mut task = self
+            .task
+            .try_lock()
+            .map_err(|_| "Another operation is still running.")?;
+        if self.epoch.load(Ordering::SeqCst) != epoch {
+            return Err("Operation stopped before it started.".into());
+        }
+        if task.preview_epoch != epoch {
+            task.revoke_previews();
+            task.preview_epoch = epoch;
+        }
+        self.stop.store(false, Ordering::SeqCst);
+        // Escape can cross the spawn boundary or race the reset above.
+        if self.epoch.load(Ordering::SeqCst) != epoch {
+            self.stop.store(true, Ordering::SeqCst);
+            task.revoke_previews();
+            return Err("Operation stopped before it started.".into());
+        }
+        let outcome = f(&mut task, &self.stop);
+        if self.stop.load(Ordering::SeqCst) || self.epoch.load(Ordering::SeqCst) != epoch {
+            task.revoke_previews();
+        }
+        outcome
+    }
 }
 async fn work<T: Send + 'static>(
     state: State<'_, Session>,
     f: impl FnOnce(&mut Task, &AtomicBool) -> Result<T> + Send + 'static,
 ) -> Result<T> {
     let s = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut task = s
-            .task
-            .try_lock()
-            .map_err(|_| "Another operation is still running.")?;
-        s.stop.store(false, Ordering::SeqCst);
-        f(&mut task, &s.stop)
-    })
-    .await
-    .map_err(|_| "Operation interrupted.".to_string())?
+    let epoch = s.epoch.load(Ordering::SeqCst);
+    tauri::async_runtime::spawn_blocking(move || s.run(epoch, f))
+        .await
+        .map_err(|_| "Operation interrupted.".to_string())?
 }
 fn root(app: &tauri::AppHandle) -> Result<PathBuf> {
     let path = app
@@ -99,11 +145,7 @@ fn root(app: &tauri::AppHandle) -> Result<PathBuf> {
 }
 #[tauri::command]
 fn halt(state: State<Session>) {
-    state.stop.store(true, Ordering::SeqCst);
-    if let Ok(mut t) = state.task.try_lock() {
-        t.access = Default::default();
-        t.research_pending = None;
-    };
+    state.halt()
 }
 #[tauri::command]
 async fn choose(state: State<'_, Session>, sample: bool) -> Result<Option<Preview>> {
@@ -248,6 +290,7 @@ async fn reveal(app: tauri::AppHandle, state: State<'_, Session>, kind: String) 
                 || key.starts_with("windows-")
                 || key.starts_with("photos-")
                 || key.starts_with("research-")
+                || key.starts_with("code-")
                 || key.starts_with("work-") =>
             {
                 t.chat
@@ -400,6 +443,7 @@ async fn converse(
 async fn new_thread(state: State<'_, Session>) -> Result<()> {
     work(state, move |t, _| {
         t.handoffs = Default::default();
+        t.code = Default::default();
         t.desk.pending = None;
         t.desk.source = None;
         t.office_pending = None;
@@ -659,6 +703,7 @@ async fn work_plan(
 #[tauri::command]
 async fn work_clear_source(state: State<'_, Session>) -> Result<()> {
     work(state, |t, _| {
+        t.code = Default::default();
         t.desk.pending = None;
         t.desk.source = None;
         Ok(())
@@ -668,6 +713,7 @@ async fn work_clear_source(state: State<'_, Session>) -> Result<()> {
 #[tauri::command]
 async fn work_source(state: State<'_, Session>) -> Result<Option<source_tool::Preview>> {
     work(state, move |t, stop| {
+        t.code.pending = None;
         t.desk.pending = None;
         let Some(path) = rfd::FileDialog::new()
             .set_title("Choose a local UTF-8 source or document · up to 256 KiB")
@@ -679,6 +725,7 @@ async fn work_source(state: State<'_, Session>) -> Result<Option<source_tool::Pr
             return Err("Selection cancelled.".into());
         }
         let plan = source_tool::prepare(path, None)?;
+        t.code = Default::default();
         let preview = plan.preview.clone();
         t.desk.source = Some(plan);
         Ok(Some(preview))
@@ -799,6 +846,10 @@ fn main() {
         .manage(Session::default())
         .invoke_handler(tauri::generate_handler![
             apps,
+            code_review::code_preview,
+            code_review::code_approve,
+            code_review::code_collect,
+            code_review::code_status,
             compute::compute_info,
             compute::compute_set,
             launch::launch_list,

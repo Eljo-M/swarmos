@@ -18,7 +18,7 @@
  }
  const textOK=(s,max)=>typeof s==='string'&&Array.from(s).length<=max&&!/[\x00-\x1f\x7f-\x9f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/.test(s)
  const validRecord=a=>a?.v===1&&Number.isSafeInteger(a.count)&&a.count>0&&typeof a.run==='string'&&/^[0-9a-f]{32}$/.test(a.run)&&
-  [a.nonce,a.final_hash,a.public_key].every(x=>typeof x==='string'&&/^[0-9a-f]{64}$/.test(x))
+  receiptFields(a)
  const amount=(n,max)=>Number.isInteger(n)&&n>0&&n<=max
  function proposal(p,{goal,model,count}){
   if(!p||p.model!==model.label||p.goal!==goal||!validRecord(p.anchor)||p.anchor.count!==3||!Array.isArray(p.jobs)||
@@ -87,9 +87,12 @@
   navigation.takeRecords()
   handoff={strip,kind,value,observe,view:current}
  }
- function queue({goal},panel,p,note){
+ function queue({goal,count},panel,p,note,outline=null){
   const card=make('section','','taskQueue'),head=line('','queueHeader'),title=line(''),list=line(''),foot=line('','queueFooter')
   const results=line('','queueResults'),participants=p?.workers||1
+  // An ordered task can release a whole team of its own. The user's single
+  // worker or slider setting still limits the team at that step.
+  const photoWorkers=quantity=>amount(quantity,12)?Math.min(quantity,count===0?quantity:(amount(count,4)?count:1)):0
   const record=p?evidence('Task plan · '+p.model,p.anchor):null
   const entries=[],changed=make('small','Review the edits before starting another task. The proposal receipt covers the original plan.')
   let journal=null
@@ -209,6 +212,10 @@
     body.firstChild.textContent=term
     subject.maxLength=max||1
     hint.textContent=description
+    if(key==='photos'){
+     const number=photoWorkers(qty.valueAsNumber)
+     if(number)hint.textContent=number+' image worker'+(number===1?'':'s')+' for this step. '+description
+    }
     const waiting=!allows()
     grid.hidden=hint.hidden=!!r.record
     body.hidden=!!r.record||!term
@@ -257,7 +264,8 @@
     const version=generation,stop=stopGeneration,revision=journal?.run
     const observe=(anchor,proof,label,verified,scope='')=>{
      if(sealed!==true||journal?.run!==revision||generation!==version||stop!==stopGeneration||!activePlans.has(plan)||!card.isConnected||
-        r.record||!validRecord(anchor)||!proof?.isConnected||!$('chatProof').contains(proof))return false
+        r.record||!validRecord(anchor)||anchor.public_key!==journal?.key||
+        !proof?.isConnected||!$('chatProof').contains(proof))return false
      r.record=proof;r.label=label
      const accept=(verified==='review'||verified===true)&&typeof scope==='string'&&scope.trim().length>0
      r.pending=accept
@@ -340,14 +348,14 @@
     else if(key==='local')window.prepareLocalSearch({query:v},child)
     else if(key==='launch')await action('Looking up apps',()=>window.runLauncher({query:v},child))
     else if(key==='photos'){
-     await action('Finding pictures',()=>window.runGallery({query:v,count:number,workers:Math.min(number,participants)},child))
+     await action('Finding pictures',()=>window.runGallery({query:v,count:number,workers:photoWorkers(number)},child))
      if(!r.record){localReview=false;sync()}
     }
    }
    block.open=!initial
    if(!initial)type.focus()
   }
-  if(p)for(const item of p.jobs)row(item)
+  if(p||outline)for(const item of p?.jobs||outline)row(item)
   else{row();row();list.children[1].open=false}
   sync()
   if(current==='chat')card.scrollIntoView({block:'nearest'})
@@ -355,17 +363,35 @@
  window.prepareQueue=async(request,panel)=>{
   const {goal,model,count}=request
   const stop=stopGeneration
-  let approved=null
+  let approved=null,outline=null,reason=''
   panel.status.textContent='Preparing a task plan…'
   if(model)await action('Planning work',async()=>{
    try{
     const value=await invoke('queue_plan',{goal,model:model.id,count})
-    if(stop===stopGeneration&&model.id===selected?.id&&proposal(value,request))approved=value
-   }catch{
-    // A refusal, timeout or unusable plan cannot trigger a single-tool retry.
+    if(stop!==stopGeneration||model.id!==selected?.id)return
+    if(proposal(value,request))approved=value
+    else if(value?.goal===goal&&!value.anchor&&textOK(value.notice,140)&&Array.isArray(value.outline)&&
+      value.outline.length>=2&&value.outline.length<=6&&value.outline.every((item,i)=>
+       item&&Object.hasOwn(routes,item.tool)&&textOK(item.task,240)&&item.task.trim()&&goal.includes(item.task)&&
+       textOK(item.subject,routes[item.tool][2])&&item.task.includes(item.subject)&&item.count===1&&
+       (item.after===null||i>0&&item.after===i-1))){
+      outline=value.outline
+      reason=value.notice+' Check the steps taken from your message. No app has run.'
+    }else reason='The proposed order could not be verified. Choose tools manually.'
+   }catch(e){
+    // Never display backend error text, which can include a path or remote response.
+    const s=String(e)
+    if(/another operation/i.test(s))reason='Another operation is running. Wait for it to finish or arrange tasks manually.'
+    else if(/two to six|240 characters|quotation mark/i.test(s))reason='Use two to six short, separate actions. Put literal text in quotes.'
+    else if(/paths, links|credentials/i.test(s))reason='Choose paths, links and private details in the review step.'
+    else reason='The model could not build a plan. Choose tools manually. Nothing has run.'
    }
   })
   if(!panel.node.isConnected)return
-  queue(request,panel,approved,approved?'':(model?'No plan confirmed. ':'')+'Choose a tool for each task. Nothing has run.')
+  if(stop!==stopGeneration||model&&model.id!==selected?.id){
+   panel.status.textContent='Planning stopped. Nothing was opened.'
+   return
+  }
+  queue(request,panel,approved,approved?'':reason||'Choose a tool for each task. Nothing has run.',outline)
  }
 }

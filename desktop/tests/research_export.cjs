@@ -23,7 +23,7 @@ async function check(browser,width,light){
   localStorage.theme=light?'light':'dark'
   window.calls=[];window.subscriptions=0
   const run='1'.repeat(32),saved='2'.repeat(32),sha='a'.repeat(64),hash='b'.repeat(64)
-  const anchor={run,v:1,nonce:sha,public_key:sha,final_hash:sha,count:5}
+  const anchor={run,v:1,nonce:sha,public_key:light?'04'+sha+sha:sha,final_hash:sha,count:5}
   const topic='Distributed systems'
   let step
   window.__TAURI__={event:{listen:async(type,fn)=>{
@@ -74,6 +74,8 @@ async function check(browser,width,light){
      case 'duplicate':r.files[0]=r.files[1];break
      case 'bytes':r.files[1].bytes=0;break
      case 'anchor':r.anchor.count=10;break
+     case 'swap':r.anchor.public_key=light?sha:'04'+sha+sha;break
+     case 'nonce':r.anchor.nonce='04'+sha+sha;break
      case 'digest':r.files[0].hash='invalid';break
      case 'reject':throw Error('Could not export')
     }
@@ -138,7 +140,7 @@ async function check(browser,width,light){
   await el('.rsExport').click()
   await p.evaluate(async()=>{
    const click=()=>document.querySelector('.rxBody .primary').click()
-   for(const fault of ['run','ids','hash','citations','topic','date','oversize','expired','stale','source','folder','missing','duplicate','bytes','anchor','digest','reject']){
+   for(const fault of ['run','ids','hash','citations','topic','date','oversize','expired','stale','source','folder','missing','duplicate','bytes','anchor','swap','nonce','digest','reject']){
     window.fault=fault;click()
     await new Promise(resolve=>setTimeout(resolve,10))
     if(document.querySelector('.rxReport')){

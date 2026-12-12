@@ -326,7 +326,7 @@ pub fn prepare(selected: PathBuf, edit: Option<(&str, &str)>) -> Result<Plan> {
 }
 
 impl Plan {
-    fn recheck(&self) -> Result<String> {
+    pub(crate) fn recheck(&self) -> Result<String> {
         if self.preview.plan_hash != self.seal
             || binding(&self.selected, &self.preview)? != self.seal
         {

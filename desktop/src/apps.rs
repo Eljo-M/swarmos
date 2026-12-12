@@ -258,6 +258,20 @@ pub struct VsCodeCandidate {
     _path: PathBuf,
 }
 
+// The diff adapter accepts only the conventional install locations. App
+// Paths can aid discovery but must not supply a process to receive files.
+pub(crate) fn code_diff_candidate() -> Option<PathBuf> {
+    roots().into_iter().find_map(|root| {
+        [
+            r"Microsoft VS Code\Code.exe",
+            r"Programs\Microsoft VS Code\Code.exe",
+        ]
+        .iter()
+        .map(|suffix| root.join(suffix))
+        .find(|path| present(path, "Code.exe"))
+    })
+}
+
 pub fn vscode_candidate() -> Option<VsCodeCandidate> {
     find(
         &roots(),
@@ -301,7 +315,7 @@ pub fn inventory() -> Vec<App> {
         "Visual Studio Code",
         vscode_candidate().is_some(),
         "handoff",
-        "Open an approved project copy manually. Code stays unexecuted.",
+        "Review a text edit in a separate VS Code window if verified. Without the editor, save both copies locally.",
     );
     add(
         "git",

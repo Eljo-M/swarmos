@@ -232,6 +232,7 @@
   }
   showWall()
   const pointers=dispatch(grid,canvas,rows,pick)
+  const activity=window.swarmActivity?.gallery()
   function workerState(row,state){
    const id='statusphoto'+row.worker,slot=$(id)
    if(!slot)return
@@ -251,6 +252,7 @@
    row.fetch.setAttribute('aria-disabled','true');row.fetch.disabled=true
    row.fetch.textContent='Selected';row.card.dataset.phase='selected';row.phase.textContent='Selected'
    workerState(row,'Selected')
+   activity?.step(row,'selected')
    invoke('gallery_pick',{run,slot:row.slot,ticket}).catch(()=>{
     if(row.card.dataset.phase==='selected'){row.phase.textContent='Not confirmed';row.caption.textContent='Waiting for worker status';workerState(row,'Unconfirmed')}
    })
@@ -293,6 +295,7 @@
     pointers.aim(row,e.ticket)
    }
    if(e.stage==='ready'&&photoOK(e.photo,e.slot))display(row,e.photo,null)
+   activity?.step(row,e.stage)
    countReady()
    panel.status.textContent='Wikimedia Commons · '+workers+(workers===1?' search worker':' search workers')
   }
@@ -323,6 +326,7 @@
    addButton(footer,done.anchor.count+' signed records',()=>openReceipt(receipt))
    root.append(footer)
    const complete=photos.length===count&&stop===stopGeneration&&done.complete!==false
+   activity?.finish(rows,photos)
    panel.observe?.(query,done.anchor,receipt,photos.length+' / '+count+' saved',complete,
     'Wikimedia Commons · '+query+'\n'+photos.map(p=>p.file+' · SHA-256 '+p.hash).join('\n'))
    const note=plain(done.message)||meter.textContent

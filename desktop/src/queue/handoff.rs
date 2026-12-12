@@ -133,7 +133,7 @@ fn stamp(
     running(stop)?;
     directory(base)?;
     let key = identity(base)?;
-    check(signer.is_none_or(|s| s == hex::encode(key.verifying_key().to_bytes())))?;
+    check(signer.is_none_or(|s| s == key.public_key()))?;
     let id = token();
     let dir = base.join(format!("handoff-{id}"));
     fs::create_dir(&dir).map_err(|_| BAD)?;

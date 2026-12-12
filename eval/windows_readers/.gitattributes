@@ -1,0 +1,5 @@
+evidence/** -text
+*.cjs text eol=lf
+fixture/*.cjs text eol=lf
+fixture/*.cs text eol=lf
+fixture/*.py text eol=lf

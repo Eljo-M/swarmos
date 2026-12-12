@@ -4,6 +4,7 @@
 <title>SwarmOS · Local workspace</title>
 <link rel="stylesheet" href="app.css"><link rel="stylesheet" href="chat.css"><link rel="stylesheet" href="replay.css"><link rel="stylesheet" href="studio.css">
 <link rel="stylesheet" href="work.css">
+<link rel="stylesheet" href="code-review.css">
 <link rel="stylesheet" href="connections.css">
 <link rel="stylesheet" href="mcp.css">
 <link rel="stylesheet" href="access.css">
@@ -19,8 +20,10 @@
 <link rel="stylesheet" href="launch.css">
 <link rel="stylesheet" href="compute.css">
 <link rel="stylesheet" href="skills.css">
+<link rel="stylesheet" href="activity.css">
 <script src="app.js" defer></script><script src="compute.js" defer></script><script src="intents.js" defer></script><script src="chat.js" defer></script><script src="commands.js" defer></script><script src="replay.js" defer></script><script src="studio.js" defer></script>
 <script src="work.js" defer></script>
+<script src="code-review.js" defer></script>
 <script src="mcp.js" defer></script>
 <script src="connections.js" defer></script>
 <script src="parallel-access.js" defer></script>
@@ -35,6 +38,7 @@
 <script src="queue.js" defer></script>
 <script src="launch.js" defer></script>
 <script src="skills.js" defer></script>
+<script src="activity.js" defer></script>
 </head><body data-view="chat">
 <header><div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 16C2 -4 -4 36 16 16S36 36 16 16" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg>SwarmOS</div>
 <div class="crumb"><span data-i="monitor"></span>This PC <span class="slash">/</span> <b id="crumb">Chat</b></div>
@@ -128,6 +132,16 @@
      <label>Find exact text<textarea id="workFind" rows="2" maxlength="8192"></textarea></label>
      <label>Replace with<textarea id="workReplace" rows="2" maxlength="8192"></textarea></label>
      <p>Requires exactly one match. Review the change before creating the copy.</p>
+     <button id="compareCode" type="button" disabled>Compare copies…</button>
+     <p id="compareNote" role="status">Optional VS Code review. The original stays unchanged.</p>
+     <div id="compareReturn" hidden>
+      <strong id="compareFile"></strong>
+      <p>Save any edits to Proposed.txt. Only saved text can be read back.</p>
+      <button id="compareFolder" type="button">Open copies ↗</button>
+      <button id="compareRead" type="button">Read saved edits</button>
+      <button id="compareProof" type="button">Receipt</button>
+      <details id="compareHistory" hidden><summary>Saved revisions</summary><div></div></details>
+     </div>
     </div>
     <div id="workTable">
      <button id="workCsv">Review CSV in WSL</button>
@@ -355,7 +369,31 @@
 <div class="spacer"></div>
 <div id="controls"></div>
 </aside></div>
-<footer><span id="dot"></span><span id="progress" role="status">Ready</span><span class="spacer"></span><span id="id">Local only</span></footer>
+<footer><span id="dot"></span><span id="progress" role="status">Ready</span>
+ <button id="activityToggle" aria-expanded="false" aria-controls="activityView" hidden><b>Activity</b><span id="activityPips" aria-hidden="true"></span><span id="activityBrief"></span><span aria-hidden="true">⌃</span></button>
+ <span class="spacer"></span><span id="id">Local only</span>
+</footer>
+<section id="activityView" aria-labelledby="activityTitle" hidden>
+ <div class="activityHead">
+  <h2 id="activityTitle">Activity</h2>
+  <button id="activityClean" aria-pressed="false" title="Reduce controls for recording. Does not record or hide content.">Clean view</button>
+  <button id="activityClose" aria-label="Close activity">×</button>
+ </div>
+ <div class="activityGrid">
+  <div id="activityList" role="group" aria-label="Follow a task"></div>
+  <div id="activityInspector">
+   <div class="activityName"><strong id="activitySelected"></strong><button id="activityZoom" hidden>Zoom</button></div>
+   <div id="activityDisplay" hidden tabindex="0" aria-label="Selected preview"></div>
+   <p id="activityDetail"></p><small id="activityScope"></small>
+   <div id="activityLog" aria-label="Recent observations"></div>
+  </div>
+ </div>
+ <div class="activityFoot">
+  <span id="activityMessage" role="status"></span>
+  <button id="activityResult" hidden>View result</button>
+  <button id="activityDismiss" hidden>Dismiss</button>
+ </div>
+</section>
 <dialog id="accessConfirm" aria-labelledby="accessConfirmTitle">
  <h2 id="accessConfirmTitle">Review Windows action</h2>
  <div id="accessPlan"></div>
@@ -367,6 +405,16 @@
  <div id="officePlan"></div>
  <div id="officeExpiry" role="status"></div>
  <div class="actions left"><button id="cancelOffice">Back to editing</button><button id="approveOffice" class="primary" disabled>Approve once &amp; create</button></div>
+</dialog>
+<dialog id="compareDialog" aria-labelledby="compareHeading">
+ <header><div><small>Local comparison</small><h2 id="compareHeading">Review a change</h2></div><button id="compareBack" type="button">Back</button></header>
+ <p id="compareName"></p>
+ <div id="compareDiff" class="compareDiff" role="region" tabindex="0" aria-label="Proposed changes"></div>
+ <p id="compareScope">SwarmOS will save two text copies in a new folder. This comparison runs separately from the team plan.</p>
+ <label><input type="checkbox" id="compareEditor"> Open these copies in a new VS Code window</label>
+ <p id="compareEditorStatus" role="status"></p>
+ <details id="compareDetails"><summary>Check file hashes</summary><pre></pre></details>
+ <footer><small id="compareExpiry"></small><button class="primary" id="compareApprove" type="button" disabled>Save copies</button></footer>
 </dialog>
 <dialog id="workConfirm" aria-labelledby="workConfirmTitle">
  <h2 id="workConfirmTitle">Review plan</h2>

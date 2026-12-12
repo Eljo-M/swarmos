@@ -122,10 +122,46 @@ fn refuse_rollback_over_edit() {
 #[test]
 fn sealed_key() {
     let d = base();
-    let pubkey = identity(&d).unwrap().verifying_key();
-    assert_eq!(identity(&d).unwrap().verifying_key(), pubkey);
+    let pubkey = identity(&d).unwrap().public_key();
+    assert_eq!(identity(&d).unwrap().public_key(), pubkey);
     fs::write(d.join("device.dpapi"), b"invalid").unwrap();
     assert!(identity(&d).is_err())
+}
+#[test]
+fn stopped_worker_cannot_reintroduce_an_approval_or_reset_a_newer_one() {
+    let state = crate::Session::default();
+    let d = base();
+    let inputs = sources(&d);
+    state
+        .run(0, |task, stop| {
+            // halt cannot acquire the busy task mutex. The in-flight worker
+            // must discard even a preview returned after that point.
+            let plan = inspect(inputs.clone(), stop)?;
+            state.halt();
+            assert!(stop.load(std::sync::atomic::Ordering::SeqCst));
+            task.pending = Some(plan);
+            Ok(())
+        })
+        .unwrap();
+    assert!(state.task.lock().unwrap().pending.is_none());
+    assert!(state
+        .run(0, |_, _| -> Result<()> {
+            panic!("queued action ran after Escape")
+        })
+        .is_err());
+    state
+        .run(1, |task, stop| {
+            task.pending = Some(inspect(inputs, stop)?);
+            Ok(())
+        })
+        .unwrap();
+    assert!(state
+        .run(0, |_, _| -> Result<()> { panic!("old action ran") })
+        .is_err());
+    assert!(state.task.lock().unwrap().pending.is_some());
+    state.halt();
+    assert!(state.task.lock().unwrap().pending.is_none());
+    fs::remove_dir_all(d).unwrap();
 }
 #[test]
 #[ignore = "requires authenticated peer fixture directory"]

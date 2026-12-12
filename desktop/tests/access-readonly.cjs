@@ -77,7 +77,7 @@ async function scenario(mode,propose=false){
   }
  }
  ctx.window=ctx
- vm.runInNewContext(code,ctx)
+ vm.runInNewContext(require('./receipt-fields.cjs')+'\n'+code,ctx)
  assert.equal(calls.length,0)
  $('findWindows').onclick()
  await new Promise(setImmediate)

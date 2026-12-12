@@ -59,7 +59,7 @@ struct Pick {
     uses: usize,
 }
 #[derive(Clone, Serialize, Debug)]
-struct Job {
+pub struct Job {
     tool: String,
     subject: String,
     task: String,
@@ -73,6 +73,73 @@ pub struct Plan {
     workers: usize,
     jobs: Vec<Job>,
     anchor: Anchor,
+}
+/// A failed planner never receives credit for literal, rule-derived setup.
+/// A manual outline has neither a model identity nor an evidence anchor.
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum Review {
+    Signed(Plan),
+    Outline {
+        goal: String,
+        notice: &'static str,
+        outline: Vec<Job>,
+    },
+}
+
+fn fallback(goal: &str, parts: &[clauses::Part<'_>], why: &str) -> Review {
+    // Never echo errors that might contain a local path, hostname or output.
+    let message = why.to_ascii_lowercase();
+    let notice = if why == INVALID {
+        "The model did not return a valid order."
+    } else if message.contains("memory") || message.contains("budget") || message.contains("ram ") {
+        "The model needs more free memory. Try a smaller model."
+    } else if message.contains("declin")
+        || message.contains("refus")
+        || message.contains("not approved")
+    {
+        "Model access was not approved."
+    } else if message.contains("changed")
+        || message.contains("no longer")
+        || message.contains("restore the")
+    {
+        "Model or runtime files changed. Check Models before using them again."
+    } else if message.contains("another operation") {
+        "Another operation is still running."
+    } else if message.contains("evidence")
+        || message.contains("receipts")
+        || message.contains("signature")
+    {
+        "The plan receipt could not be verified."
+    } else {
+        "The selected model could not finish planning."
+    };
+    let outline = parts
+        .iter()
+        .enumerate()
+        .map(|(i, part)| {
+            let pick = Pick {
+                tool: "unsupported".into(),
+                subject: String::new(),
+                count: 1,
+                uses: 0,
+            };
+            policy::bind(
+                part,
+                pick,
+                if part.sequential {
+                    i.checked_sub(1)
+                } else {
+                    None
+                },
+            )
+        })
+        .collect();
+    Review::Outline {
+        goal: goal.into(),
+        notice,
+        outline,
+    }
 }
 
 fn schema(n: usize) -> Value {
@@ -254,17 +321,23 @@ pub async fn queue_plan(
     goal: String,
     model: String,
     count: usize,
-) -> Result<Plan> {
-    work(state,move|t,stop|{
-        let parts=clauses::parts(&goal)?;
-        if count>4{return Err("Choose one to four workers or Recommended.".into())}
-        permissions::selected(&app,t,&model,"Share the current task text and team limit to suggest a multi-app plan. No applications or connected tools will run.",1,stop)?;
-        let source=t.chat.library.iter().find(|m|m.id==model).ok_or("Choose a model first.")?;
-        let (conn,_host)=chat::connect(source,false,stop)?;
-        let req=payload(&conn,source.provider=="Local API",&parts,count);
-        let plan=plan(&root(&app)?,&goal,&source.label,&source.id,count,&parts,req,|r|chat::call(&conn,r,stop),stop)?;
+) -> Result<Review> {
+    work(state, move |t, stop| {
+        let parts = clauses::parts(&goal)?;
+        if count > 4 { return Err("Choose one to four workers or Recommended.".into()) }
+        let outcome = (|| -> Result<Plan> {
+            permissions::selected(&app, t, &model,
+                "Share the current task text and team limit to suggest a multi-app plan. No applications or connected tools will run.", 1, stop)?;
+            let source=t.chat.library.iter().find(|m|m.id==model).ok_or("Choose a model first.")?;
+            let (conn, _host) = chat::connect(source, false, stop)?;
+            let req=payload(&conn,source.provider=="Local API",&parts,count);
+            plan(&root(&app)?, &goal, &source.label, &source.id, count, &parts, req,
+                |r| chat::call(&conn,r,stop), stop)
+        })();
         if stop.load(Ordering::SeqCst) {return Err("Planning stopped.".into())}
-        t.handoffs.planned(&plan);
-        Ok(plan)
+        match outcome {
+            Ok(plan) => {t.handoffs.planned(&plan); Ok(Review::Signed(plan))}
+            Err(reason) => Ok(fallback(&goal, &parts, &reason)),
+        }
     }).await
 }

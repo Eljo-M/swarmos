@@ -140,7 +140,7 @@ fn run(
     rows: &str,
     root: &Path,
     plan: &str,
-    key: ed25519_dalek::SigningKey,
+    key: crate::proof::Identity,
     stop: &AtomicBool,
     emit: &impl Fn(Event),
 ) -> Result<Report> {

@@ -37,6 +37,11 @@ async function check(browser,width,light){
    if(cmd==='compute_info')return {mode:'auto',threads:4,ram_mib:8192,free_mib:4096,vulkan:false,can_gpu:false,adapters:[],recommend_4b:false}
    calls.push([cmd,structuredClone(args)])
    if(cmd==='queue_plan'){
+    if(window.noMemory)return {goal:args.goal,notice:'The model needs more free memory. Try a smaller model.',outline:jobs.slice(0,2)}
+    if(window.nested)return {goal:args.goal,model:model.label,workers:1,anchor:proof(),jobs:[
+     {tool:'photos',task:'Find seven pictures of bunnies',subject:'bunnies',count:7,after:null},
+     {tool:'launch',task:'open Paint',subject:'Paint',count:1,after:0}
+    ]}
     if(window.failed)throw Error('Planner declined')
     const plan={goal:args.goal,model:model.label,workers:args.count||3,jobs:structuredClone(jobs),anchor:proof()}
     if(window.invalid)plan.jobs[2].after=5
@@ -165,6 +170,39 @@ async function check(browser,width,light){
    assert.equal(await p.evaluate(()=>taskQueue.hasPlans()),false)
   }
   await reset()
+  await p.evaluate(()=>{window.noMemory=true;calls.length=0})
+  await send()
+  assert.match(await el('.queueHeader small').first().textContent(),/Manual setup/)
+  assert.equal(await el('.queueLine').count(),2)
+  assert.equal(await row(0).locator('input').first().inputValue(),'hello')
+  assert.equal(await row(1).locator('input').first().inputValue(),'19+4')
+  assert.match(await el('#messages .status').first().textContent(),/more free memory/)
+  assert.equal(await el('.taskQueue').getByText('Plan receipt').count(),0)
+  assert.deepEqual(await p.evaluate(()=>calls.map(c=>c[0])),['queue_plan'])
+  await reset()
+  await p.evaluate(()=>{
+   window.noMemory=false
+   window.nested=true
+   window.requests=[]
+   window.runGallery=async request=>{requests.push(request)}
+  })
+  for(const [cap,expected] of [[0,7],[2,2],[1,1]]){
+   await p.evaluate(cap=>{
+    document.getElementById('recommend').checked=!cap
+    document.getElementById('size').value=String(cap||1)
+    calls.length=0
+   },cap)
+   await el('#prompt').fill('Find seven pictures of bunnies then open Paint')
+   await el('#prompt').press('Enter')
+   await p.waitForFunction(()=>!busy&&document.querySelector('.taskQueue'))
+   await expand(0)
+   assert.match(await row(0).textContent(),new RegExp(expected+' image worker'))
+   await press(0);await idle()
+   assert.deepEqual(await p.evaluate(()=>requests.at(-1)),{query:'bunnies',count:7,workers:expected})
+   assert.deepEqual(await p.evaluate(()=>calls.map(c=>c[0])),['queue_plan','queue_revision'])
+   await reset()
+  }
+  await p.evaluate(()=>{window.nested=false;document.getElementById('recommend').checked=true})
   await p.evaluate(()=>{window.invalid=true;calls.length=0})
   await send()
   assert.equal(await el('.queueLine').count(),2)

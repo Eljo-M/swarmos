@@ -147,7 +147,7 @@ impl Recorder {
         photos: &[Photo],
         complete: bool,
         anchor: &Anchor,
-        key: ed25519_dalek::SigningKey,
+        key: crate::proof::Identity,
         plan: &str,
         original: &[u8],
     ) -> Result<ReplayPin> {

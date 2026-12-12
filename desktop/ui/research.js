@@ -13,7 +13,7 @@
  function valid(r,q,count,run){
   const a=r?.anchor
   if(!a||!runID(r.run)||a.run!==r.run||run&&r.run!==run||a.v!==1||a.count!==5||
-     ![a.nonce,a.public_key,a.final_hash].every(sha)||q!==r.query||count!==r.requested||
+     !receiptFields(a)||q!==r.query||count!==r.requested||
      !Number.isSafeInteger(r.retrieved_utc_ms)||r.retrieved_utc_ms<1||!Number.isFinite(new Date(r.retrieved_utc_ms).valueOf())||
      !Array.isArray(r.providers)||r.providers.length!==2||!Array.isArray(r.sources)||r.sources.length>count||
      !int(r.abstracts,0,count)||!int(r.metadata_only,0,count)||r.complete!==(r.abstracts===count)||

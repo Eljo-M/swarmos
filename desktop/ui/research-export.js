@@ -20,7 +20,7 @@
  function validExport(result,plan){
   const a=result?.anchor
   return a?.v===1&&a.count===11&&typeof a.run==='string'&&/^[a-f0-9]{32}$/.test(a.run)&&a.run!==plan.run&&
-   [a.public_key,a.final_hash,a.nonce].every(sha)&&result.source_run===plan.run&&result.plan_hash===plan.hash&&
+   receiptFields(a)&&result.source_run===plan.run&&result.plan_hash===plan.hash&&
    result.folder==='research-'+a.run&&Array.isArray(result.files)&&result.files.length===3&&
    files.every(name=>result.files.some(f=>f?.name===name&&sha(f.hash)&&Number.isSafeInteger(f.bytes)&&f.bytes>0))
  }
@@ -184,7 +184,7 @@
       })
       if(stop!==stopGeneration||!active()||!dialog.open||!same(ids(),plan.ids))throw Error()
       const response=await invoke('research_export',{run:r.run,ids:plan.ids,approval:plan.hash})
-      if(stop!==stopGeneration||!validExport(response,plan))throw Error()
+      if(stop!==stopGeneration||!validExport(response,plan)||response.anchor.public_key!==r.anchor.public_key)throw Error()
       result=response
      }catch{
       message.textContent=stop!==stopGeneration?'Export stopped. Check Saved files for partial output.':

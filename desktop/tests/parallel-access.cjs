@@ -75,6 +75,7 @@ async function scenario(mode){
  }
  ctx.window=ctx
  const session=vm.createContext(ctx)
+ vm.runInContext(require('./receipt-fields.cjs'),session)
  for(const code of sources)vm.runInContext(code,session)
  ctx.openAccess({compare:true})
  assert.deepEqual(calls,[])

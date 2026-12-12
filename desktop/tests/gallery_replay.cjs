@@ -25,7 +25,7 @@ async function check(browser,width,light){
   window.requests=[]
   const sha='a'.repeat(64),run='1'.repeat(32)
   window.createMovie=(count=7,workers=7,complete=true)=>{
-   const anchor={run,v:1,nonce:sha,final_hash:sha,public_key:sha,count:count*3+2}
+   const anchor={run,v:1,nonce:sha,final_hash:sha,public_key:light?'04'+sha+sha:sha,count:count*3+2}
    const events=[],sources=[]
    function add(t,slot,stage){
     const agent=slot%workers
@@ -136,6 +136,7 @@ async function check(browser,width,light){
    for(const mutate of [
     r=>r.version=9,r=>r.events[1].seq=1,r=>r.events[0].stage='ready',r=>r.events[3].agent=1,
     r=>r.events[10].elapsed_ms=0,r=>r.anchor.final_hash='b'.repeat(64),r=>r.query='other',
+    r=>r.anchor.public_key='04'+'b'.repeat(128),r=>r.anchor.public_key='c'.repeat(64),
     r=>r.sources.pop(),r=>r.sources[0].hash='e'.repeat(64),r=>r.sources[0].title='replaced',
     r=>r.sources.push(r.sources[0]),()=>window.rejectReplay=true]){
     window.movie=structuredClone(original)

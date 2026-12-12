@@ -322,7 +322,8 @@ $('homeConnections').onclick=()=>window.openMcpConnections($('prompt').value)
 function scrollEnd(){$('stream').scrollTop=$('stream').scrollHeight}
 function evidence(name,anchor){
  const d=make('details')
- d.append(make('summary',name+' · '+anchor.count+' signed records'),make('pre',JSON.stringify(anchor,null,2)))
+ const status=receiptFields(anchor)?anchor.count+' signed record'+(anchor.count===1?'':'s'):'Receipt details'
+ d.append(make('summary',name+' · '+status),make('p',receiptLabel(anchor)),make('pre',JSON.stringify(anchor,null,2)))
  $('chatProof').prepend(d)
  return d
 }

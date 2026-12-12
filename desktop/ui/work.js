@@ -86,6 +86,7 @@
   $('workFigures').hidden=!table
   $('sourceDetails').hidden=!source
   $('workClearSource').hidden=!source
+  window.codeReview?.sync(source,!delivery&&uses('edit')&&!revision,frozen)
   $('workPlan').textContent=busy==='Planning work'?'Planning…':planError?'Retry planning':jobs.length?'Replan':'Plan with model'
  }
  window.syncWork=sync
@@ -192,6 +193,7 @@
   const picked=await invoke('work_source')
   if(!picked)return
   source=picked
+  window.codeReview?.reset()
   text('sourceName',picked.name+' · '+bytes(picked.bytes))
   text('sourceExcerpt',picked.lines+' lines · '+picked.words+' words\n\n'+picked.excerpt+'\n\nSHA-256\n'+picked.digest)
   text('workSource','Change source')
@@ -257,6 +259,7 @@
  $('workPlan').onclick=propose
  function editPlan(){
   if(active||busy)return
+  window.swarmActivity?.release('work')
   $('workDelivery').hidden=true;$('workEditor').hidden=false
   result=null;pending=null;runPlan=null;receipt=null
   workStatus('Review the updated plan before creating new files.')
@@ -505,7 +508,7 @@
   redraw()
  }
 
- let lanes=[]
+ let lanes=[],activity=null
  const progressSteps={waiting:'Waiting',working:'Working',verified:'File integrity checked',failed:'Failed',blocked:'Blocked'}
  function progress(e){
   if(!active||!e||!Number.isInteger(e.slot)||!lanes[e.slot]||!Object.hasOwn(progressSteps,e.stage))return
@@ -514,6 +517,7 @@
   lane.stage=e.stage;lane.state.textContent=progressSteps[e.stage]
   lane.button.dataset.stage=e.stage
   lane.detail.textContent=e.message||lane.job.task
+  activity?.step(e.slot,e.stage)
   if(e.slot===chosen)showArtifact(chosen)
   const finished=lanes.filter(l=>l.stage==='verified').length
   workStatus('File integrity checked · '+finished+' of '+lanes.length+' · Esc to stop')
@@ -573,6 +577,7 @@
   await action('Running work',async()=>{
    try{
     if(!await eventsReady||stopAt!==stopGeneration)throw Error('Stopped before starting work.')
+    activity=window.swarmActivity?.work(lanes,tools,showArtifact)
     const kind=uses('mcp')?'approval':jobs.some(j=>writing(j.tool))?'files':''
     const observe=kind?window.taskQueue?.capture(kind,goal()):null
     const done=await invoke('work_run',{approval:runPlan.plan_hash})
@@ -602,6 +607,7 @@
      chosen=result.results[0]?.slot??0
     }
     receipt=evidence('Work · '+goal().slice(0,70),done.anchor)
+    activity?.finish(result.results)
     if(observe&&done.plan_hash===runPlan.plan_hash){
      const scopes=(runPlan.mcp||[]).map(c=>c.label+' · '+c.tool+' → '+c.destination)
      const files=done.results.map(r=>r.file+' · SHA-256 '+r.hash)
@@ -622,7 +628,7 @@
     workStatus('Incomplete · '+saved+' of '+lanes.length+' files verified. Check '+runPlan.folder)
     showArtifact(chosen)
     throw err
-   }finally{active=false}
+   }finally{active=false;activity=null}
   })
   sync()
  }
@@ -638,6 +644,7 @@
  window.hasWorkDrafts=()=>!!(jobs.length||revision||result||source||goal()||$('workFind').value||$('workReplace').value||
   window.mcpOfferCount?.()||$('offerTool')?.value||$('offerKind')?.value)
  window.resetWorkSession=()=>{
+  window.swarmActivity?.release('work')
   leaveReview()
   clearRevision()
   jobs=[];lanes=[];source=null;table='';pending=null;result=null;receipt=null;runPlan=null

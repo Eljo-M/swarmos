@@ -503,28 +503,28 @@ pub fn run(
     if read(&plan.dir.join("anchor.json"), 4096)? != bytes(&anchor)? {
         return Err("Stored receipt anchor changed. Inspect the workspace.".into());
     }
+    let total = plan.preview.jobs.len();
+    let noun = if total == 1 { "file" } else { "files" };
     let mut message = if !plan.calls.is_empty() {
-        format!("{} of {} files verified. Tool results are server reports. Confirm external changes in the connected apps.",results.len(),plan.preview.jobs.len())
+        format!("{} of {total} {noun} verified. Tool results are server reports. Confirm external changes in the connected apps.",results.len())
     } else if plan
         .model
         .as_ref()
         .is_some_and(|m| online::is_online(&m.provider))
     {
         format!(
-            "{} of {} local files verified using approved online requests.",
-            results.len(),
-            plan.preview.jobs.len()
+            "{} of {total} local {noun} verified using approved online requests.",
+            results.len()
         )
     } else if complete {
         format!(
-            "{} files saved and verified. Nothing sent or published.",
+            "{} {noun} saved and verified. Nothing sent or published.",
             results.len()
         )
     } else {
         format!(
-            "{} of {} files verified. Review incomplete tasks before retrying.",
-            results.len(),
-            plan.preview.jobs.len()
+            "{} of {total} {noun} verified. Review incomplete tasks before retrying.",
+            results.len()
         )
     };
     let flagged = results.iter().filter(|p| !p.review.is_empty()).count();

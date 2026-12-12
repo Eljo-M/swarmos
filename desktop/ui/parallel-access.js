@@ -115,7 +115,7 @@ window.bindParallelAccess=({windowsTask,resetList,proof,name,sameWindow})=>{
  function valid(r,p){
   const t=r?.timeline,a=r?.anchor,interval=n=>Number.isSafeInteger(n)&&n>=0&&n<=30000000
   if(!a||a.run!==p.run||a.v!==1||a.count!==p.windows.length+3||r.approval!==p.approval||
-     ![a.nonce,a.public_key,a.final_hash].every(s=>typeof s==='string'&&/^[\da-f]{64}$/.test(s))||
+     !receiptFields(a)||
      t?.version!==1||!Array.isArray(t.lanes)||t.lanes.length!==p.windows.length)return false
   let overlap=0
   const scans=[]

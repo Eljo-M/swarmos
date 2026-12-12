@@ -13,7 +13,7 @@
  const number=n=>Number.isSafeInteger(n)&&n>=0
  const clean=s=>typeof s==='string'&&s.length>0&&!/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/.test(s)
  const component=s=>clean(s)&&!/[\\/:]/.test(s)&&!s.startsWith('.')
- const signed=a=>a?.v===1&&id(a.run)&&a.count===2&&sha(a.public_key)&&sha(a.nonce)&&sha(a.final_hash)
+ const signed=a=>a?.v===1&&id(a.run)&&a.count===2&&receiptFields(a)
  function valid(r,request,run){
   if(!signed(r?.anchor)||r.anchor.run!==r.run||run&&r.run!==run||r.mode!==request.mode||!component(r.folder)||
     ![r.scanned,r.skipped,r.groups,r.workers,r.total].every(number)||r.workers>(request.workers||4)||

@@ -17,7 +17,7 @@
  const readers=window.bindParallelAccess?.({windowsTask,resetList,proof,name,sameWindow})
  let compareRequested=false
  const readAnchor=a=>a?.v===1&&a.count===2&&/^[a-f0-9]{32}$/.test(a.run||'')&&
-  [a.nonce,a.public_key,a.final_hash].every(s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s))
+  receiptFields(a)
  const position=c=>[c.x,c.y].every(Number.isSafeInteger)?'('+c.x+', '+c.y+')':''
  const limit=180000
  let windows=[],inspection=null,choice=null,screen='',due=0,expiry=0,approval=null,revision=0,listUntil=0

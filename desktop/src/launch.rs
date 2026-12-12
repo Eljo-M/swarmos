@@ -106,7 +106,7 @@ impl Target {
     }
 }
 
-fn standard_user() -> Result<()> {
+pub(crate) fn standard_user() -> Result<()> {
     use windows_sys::Win32::{
         Foundation::CloseHandle,
         Security::{GetTokenInformation, TokenElevation, TokenUIAccess, TOKEN_QUERY},

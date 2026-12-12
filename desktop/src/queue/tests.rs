@@ -89,6 +89,38 @@ fn shared_verb_launch_list_is_preserved_without_replacing_names() {
     }
 }
 #[test]
+fn failed_model_keeps_literal_tasks_without_credentials_or_a_false_receipt() {
+    let goal = "Open Notepad and type hello, then open Calculator and calculate 19+4";
+    let split = parts(goal).unwrap();
+    let review = fallback(goal, &split, "memory failure at sensitive-host.invalid");
+    let text = serde_json::to_string(&review).unwrap();
+    assert!(
+        !text.contains("sensitive-host")
+            && !text.contains("anchor")
+            && !text.contains("public_key")
+    );
+    let Review::Outline {
+        notice, outline, ..
+    } = review
+    else {
+        panic!()
+    };
+    assert!(notice.contains("memory"));
+    assert_eq!(outline.len(), 2);
+    assert_eq!(outline[0].subject, "hello");
+    assert_eq!(outline[1].subject, "19+4");
+    assert_eq!(outline[1].after, Some(0));
+}
+#[test]
+fn app_inspection_and_connected_calendar_are_two_distinct_scopes() {
+    let goal = "Open Settings and inspect display options then check my calendar";
+    let split = parts(goal).unwrap();
+    let (_, j) = read(&split, &pair("launch", "control").to_string(), 0).unwrap();
+    assert_eq!(j[0].tool, "control");
+    assert_eq!(j[1].tool, "approval");
+    assert_eq!(j[1].after, Some(0));
+}
+#[test]
 fn ordering_clamps_parallelism_and_cannot_expand_scope() {
     let p = parts("Open Notepad and type hello, then open Calculator and calculate 19+4").unwrap();
     let mut data = pair("files", "launch");

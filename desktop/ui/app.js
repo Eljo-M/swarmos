@@ -1,6 +1,23 @@
 'use strict'
 const $=id=>document.getElementById(id)
 const {invoke}=window.__TAURI__.core
+// Shape check for native receipt payloads. Signature verification belongs to
+// the native verifier. A public point alone cannot attest its hardware origin.
+function receiptSigner(key){
+ if(typeof key!=='string')return null
+ if(/^[0-9a-f]{64}$/.test(key))return 'Ed25519-SW'
+ if(/^04[0-9a-f]{128}$/.test(key))return 'ES256-TPM-PCP'
+ return null
+}
+function receiptFields(a){
+ return !!receiptSigner(a?.public_key)&&[a.nonce,a.final_hash].every(s=>typeof s==='string'&&/^[0-9a-f]{64}$/.test(s))
+}
+function receiptLabel(a){
+ if(!receiptFields(a))return 'Receipt key or digest unavailable. Verify the original evidence before relying on it.'
+ return receiptSigner(a.public_key)==='ES256-TPM-PCP'
+  ?'Signer · ES256-TPM-PCP · ECDSA P-256 public key. Hardware origin has not been independently verified. For offline verification, add --algorithm ES256-TPM-PCP.'
+  :'Signer · Ed25519-SW · Ed25519 software key. No hardware attestation.'
+}
 const icons={
  pointer:'M3 3l18 8-8 2-3 8z M14 14l6 6',
  chat:'M4 4h16v13H9l-5 4z M8 9h8 M8 12h5',
@@ -116,6 +133,8 @@ function group(label,rows,extra){
  $('details').append(g)
 }
 function resetSeats(){
+ if(busy==='Running editors')window.swarmActivity?.startSeats()
+ else window.swarmActivity?.release('seats')
  $('appsPanel').open=false
  $('suggestion').hidden=true
  $('seatIntro').textContent='Use Swarm + WSL in Chat to write notes, or run reports from a file audit.'
@@ -154,7 +173,7 @@ function render(){
  text('num',active.length||'');text('nproof',out?.events.length||'')
  text('id',plan&&current==='files'?'RUN  '+plan.run.slice(0,12):'This PC')
  text('crumb',title[current])
- text('proofTop',out?out.events.length+' Ed25519 signatures verified with the local device key. Verify this key independently before sharing the evidence.':'The file receipt chain appears after an approved import. Report receipts are stored beside each report.')
+ text('proofTop',out?(receiptFields(out.anchor)?out.events.length+' signatures verified locally. Check the signing key independently before sharing. ':'')+receiptLabel(out.anchor):'The file receipt chain appears after an approved import. Report receipts are stored beside each report.')
  if(!plan){
  group('Access',[['Inputs','None selected'],['Network','None'],['Source files','Read only']])
  group('Workflow',[],'Review the planned folders, then approve the import. SwarmOS creates a snapshot before moving any copies.')
@@ -199,6 +218,7 @@ function render(){
 }
 async function action(label,fn){
  if(busy)return
+ window.swarmActivity?.release()
  busy=label;notice('');lock()
  try{await fn()}
  catch(e){
@@ -206,7 +226,7 @@ async function action(label,fn){
  if(label==='Organizing'||label==='Restoring'){
  try{out=await invoke('inspect_run')}catch{notice('Cannot verify the run. Open Saved files to inspect the workspace.')}
  }
- }finally{busy='';render()}
+ }finally{busy='';window.swarmActivity?.settle();render()}
 }
 function pick(sample){
  if((out?.state==='organized'||out?.state==='partial')&&!confirm('Starting a new audit ends one-click restore for this run. Saved files and snapshots stay on disk. Continue?'))return
@@ -220,7 +240,7 @@ $('sample').onclick=()=>pick(true)
 async function reveal(kind){try{await invoke('reveal',{kind})}catch(e){notice(e)}}
 for(const b of document.querySelectorAll('[data-show]'))b.onclick=()=>reveal(b.dataset.show)
 let stopGeneration=0
-$('stop').onclick=async()=>{stopGeneration++;text('progress','Stop requested');await invoke('halt')}
+$('stop').onclick=async()=>{stopGeneration++;window.swarmActivity?.release();text('progress','Stop requested');await invoke('halt')}
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!$('stop').hidden)$('stop').click()
  if(e.ctrlKey&&e.key.toLowerCase()==='o'){e.preventDefault();if(!busy)pick(false)}
@@ -266,6 +286,7 @@ function paint(t){
  if(c.pendingClick && Math.hypot(c.x-c.clickX,c.y-c.clickY)<4){c.clickAt=t;c.pendingClick=false}
  const age=t-c.clickAt
  if(age>=0&&age<380){g.strokeStyle=color;g.beginPath();g.arc(c.clickX,c.clickY,4+age/16,0,2*Math.PI);g.stroke();more=true}
+ window.swarmActivity?.frame(c)
  if(more===false&&c.complete)c.image=null
  }
  if(more)raf=requestAnimationFrame(paint)
@@ -303,6 +324,7 @@ function finishSeats(){
  const details=make('details');details.append(make('summary','Read saved text'),make('pre',r.text));card.card.append(details)
  }
  text('seatsCount',summaries.length);$('showReports').hidden=false
+ window.swarmActivity?.finishSeats(summaries)
 }
 $('source').onclick=()=>{$('sources').hidden=!$('sources').hidden}
 $('modelType').onchange=()=>{

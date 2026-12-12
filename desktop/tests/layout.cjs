@@ -13,7 +13,7 @@ Object.assign(process.env, {TMP:scratch, TEMP:scratch, TMPDIR:scratch})
 const {chromium} = require(require.resolve('playwright', {
   paths:[__dirname,path.dirname(path.dirname(process.execPath))]
 }))
-const assets = new Map(['index.html','app.js','chat.js','commands.js','app.css','chat.css','replay.js','replay.css','studio.js','studio.css','work.js','work.css','connections.js','connections.css','mcp.js','mcp.css','parallel-access.js','parallel-access.css','access.js','access.css','gallery.js','gallery-replay.js','gallery-replay.css','gallery.css','sources.js','sources.css','local-search.js','local-search.css','web-reader.js','research.js','research-export.js','queue.js','queue.css','research-export.css','research.css','web-reader.css','intents.js','launch.js','launch.css','compute.js','compute.css','skills.js','skills.css'].map(file => [
+const assets = new Map(['index.html','app.js','chat.js','commands.js','app.css','chat.css','replay.js','replay.css','studio.js','studio.css','work.js','work.css','code-review.js','code-review.css','connections.js','connections.css','mcp.js','mcp.css','parallel-access.js','parallel-access.css','access.js','access.css','gallery.js','gallery-replay.js','gallery-replay.css','gallery.css','sources.js','sources.css','local-search.js','local-search.css','web-reader.js','research.js','research-export.js','queue.js','queue.css','activity.js','activity.css','research-export.css','research.css','web-reader.css','intents.js','launch.js','launch.css','compute.js','compute.css','skills.js','skills.css'].map(file => [
   'http://swarm.test/'+file, {
     contentType:({'html':'text/html','css':'text/css','js':'application/javascript'})[file.split('.').pop()]+'; charset=utf-8',
     body:fs.readFileSync(path.join(ui,file))

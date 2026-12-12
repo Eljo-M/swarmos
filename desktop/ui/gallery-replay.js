@@ -16,7 +16,7 @@
  function valid(data,done,workers){
   const {anchor:a,count,events,sources,complete}=data||{}
   if(data?.version!==1||!a||a.v!==1||typeof a.run!=='string'||!/^[0-9a-f]{32}$/.test(a.run)||
-    ![a.final_hash,a.public_key,a.nonce].every(sha)||!number(a.count)||!a.count||
+    !receiptFields(a)||!number(a.count)||!a.count||
     !['v','run','count','public_key','nonce','final_hash'].every(k=>a[k]===done.anchor[k])||
     !number(count)||!count||count>12||done.count!==count||done.query!==data.query||typeof data.query!=='string'||
     data.workers!==workers||!number(workers)||!workers||workers>count||typeof complete!=='boolean'||

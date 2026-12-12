@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: MIT
+mod pcp;
+#[cfg(test)]
+mod tests;
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
@@ -67,14 +70,15 @@ pub(crate) fn dpapi(data: &[u8], seal: bool) -> Result<Zeroizing<Vec<u8>>> {
         Ok(out)
     }
 }
-pub fn identity(dir: &Path) -> Result<SigningKey> {
+fn software(dir: &Path) -> Result<SigningKey> {
     let path = dir.join("device.dpapi");
     if !path.exists() {
         let k = SigningKey::generate(&mut OsRng);
         let raw = Zeroizing::new(k.to_bytes());
         create(&path, &dpapi(&raw[..], true)?)?;
     }
-    let sealed = fs::read(path).map_err(|e| e.to_string())?;
+    let sealed = crate::dispatch::read_output(&path, 16384)
+        .map_err(|_| "Could not read the protected receipt key.")?;
     let plain = dpapi(&sealed, false)?;
     Ok(SigningKey::from_bytes(
         plain
@@ -84,6 +88,104 @@ pub fn identity(dir: &Path) -> Result<SigningKey> {
     ))
 }
 const DOMAIN: &[u8] = b"SwarmOS/receipt/v1\0";
+const ED: &str = "Ed25519-SW";
+const PCP: &str = "ES256-TPM-PCP";
+
+#[derive(Clone)]
+enum Private {
+    Platform(pcp::Key),
+    Software(SigningKey),
+}
+#[derive(Clone)]
+pub struct Identity(Private);
+impl From<SigningKey> for Identity {
+    fn from(key: SigningKey) -> Self {
+        Self(Private::Software(key))
+    }
+}
+impl Identity {
+    pub(crate) fn public_key(&self) -> String {
+        match &self.0 {
+            Private::Platform(key) => hex::encode(key.public()),
+            Private::Software(key) => hex::encode(key.verifying_key().to_bytes()),
+        }
+    }
+    fn sign(&self, body: &[u8]) -> Result<(&'static str, [u8; 64])> {
+        let input = [DOMAIN, body].concat();
+        match &self.0 {
+            Private::Platform(key) => Ok((PCP, key.sign(&input)?)),
+            Private::Software(key) => Ok((ED, key.sign(&input).to_bytes())),
+        }
+    }
+}
+
+fn platform_session() -> Result<pcp::Key> {
+    // Resolve the provider and self-test before the first observation. The
+    // self-test is not a receipt and cannot validate in the receipt domain.
+    let key = pcp::Key::ephemeral()?;
+    let mut sample = b"SwarmOS/session-key-check/v1\0".to_vec();
+    sample.extend_from_slice(&rand::random::<[u8; 32]>());
+    let sig = key.sign(&sample)?;
+    pcp::verify(&key.public(), &sample, &sig)?;
+    Ok(key)
+}
+
+/// A session has exactly one backend. A signing failure after initialization
+/// propagates to the operation. It must never trigger a mid-chain downgrade.
+/// The ephemeral platform key rotates on process exit. Existing receipt files
+/// can always be verified with their independently retained public anchors.
+pub fn identity(dir: &Path) -> Result<Identity> {
+    crate::audit::directory(dir)?;
+    #[cfg(not(test))]
+    {
+        static SESSION: std::sync::OnceLock<Option<pcp::Key>> = std::sync::OnceLock::new();
+        if let Some(key) = SESSION.get_or_init(|| platform_session().ok()) {
+            return Ok(Identity(Private::Platform(key.clone())));
+        }
+    }
+    software(dir).map(Identity::from)
+}
+
+// The independent anchor pins both the exact public key and its algorithm.
+// Decode according to the v1 key encodings, never an algorithm chosen by a
+// single untrusted envelope. No TPM is required to verify another PC's logs.
+enum Trust {
+    Platform([u8; 65]),
+    Software(VerifyingKey),
+}
+impl Trust {
+    fn parse(s: &str) -> Result<Self> {
+        let bad = "Invalid receipt key.";
+        if s.len() == 64 {
+            let key = VerifyingKey::from_bytes(&raw(s)?).map_err(|_| bad)?;
+            if key.is_weak() {
+                return Err(bad.into());
+            }
+            return Ok(Self::Software(key));
+        }
+        if s.len() != 130 || !s.starts_with("04") || s.bytes().any(|b| b.is_ascii_uppercase()) {
+            return Err(bad.into());
+        }
+        let mut public = [0u8; 65];
+        hex::decode_to_slice(s, &mut public).map_err(|_| bad)?;
+        Ok(Self::Platform(public))
+    }
+    fn algorithm(&self) -> &'static str {
+        match self {
+            Self::Software(_) => ED,
+            Self::Platform(_) => PCP,
+        }
+    }
+    fn verify(&self, body: &[u8], signature: &[u8; 64]) -> Result<()> {
+        let input = [DOMAIN, body].concat();
+        match self {
+            Self::Platform(public) => pcp::verify(public, &input, signature),
+            Self::Software(key) => key
+                .verify_strict(&input, &Signature::from_bytes(signature))
+                .map_err(|_| "Receipt signature rejected.".into()),
+        }
+    }
+}
 fn raw(d: &str) -> Result<[u8; 32]> {
     if d.len() != 64
         || d.bytes()
@@ -159,19 +261,21 @@ pub struct Body {
     pub status: String,
 }
 pub struct Chain {
-    key: SigningKey,
+    key: Identity,
     leaves: Vec<[u8; 32]>,
     pub anchor: Anchor,
     file: fs::File,
+    failed: bool,
 }
 impl Chain {
-    pub fn new(path: &Path, run: &str, nonce: &str, key: SigningKey) -> Result<Self> {
+    pub fn new(path: &Path, run: &str, nonce: &str, key: impl Into<Identity>) -> Result<Self> {
         raw(nonce)?;
+        let key = key.into();
         let anchor = Anchor {
             v: 1,
             run: run.to_string(),
             nonce: nonce.to_string(),
-            public_key: hex::encode(key.verifying_key().to_bytes()),
+            public_key: key.public_key(),
             final_hash: "0".repeat(64),
             count: 0,
         };
@@ -180,6 +284,7 @@ impl Chain {
             key,
             anchor,
             leaves: vec![],
+            failed: false,
         })
     }
     pub fn record(
@@ -192,8 +297,14 @@ impl Chain {
         status: &str,
         rollback: &str,
     ) -> Result<()> {
+        if self.failed {
+            return Err("Receipt log interrupted. Start a new run.".into());
+        }
         let a = &mut self.anchor;
-        self.leaves.push(leaf(after)?);
+        let next = leaf(after)?;
+        self.leaves.push(next);
+        let merkle_root = root(&self.leaves);
+        self.leaves.pop();
         let b = Body {
             v: 1,
             run: a.run.clone(),
@@ -206,22 +317,25 @@ impl Chain {
             policy_proof: policy.into(),
             rollback_pointer: rollback.into(),
             previous: a.final_hash.clone(),
-            merkle_root: root(&self.leaves),
+            merkle_root,
             status: status.into(),
         };
         let body = bytes(&b)?;
-        let sig = self.key.sign(&[DOMAIN, &body].concat());
+        self.failed = true;
+        let (alg, sig) = self.key.sign(&body)?;
         let mut line = bytes(&Envelope {
-            alg: "Ed25519-SW".into(),
+            alg: alg.into(),
             public_key: a.public_key.clone(),
             body: hex::encode(&body),
-            signature: hex::encode(sig.to_bytes()),
+            signature: hex::encode(sig),
         })?;
         line.push(10);
         self.file
             .write_all(&line)
             .and_then(|_| self.file.sync_data())
             .map_err(|e| e.to_string())?;
+        self.leaves.push(next);
+        self.failed = false;
         a.final_hash = hash(body);
         a.count += 1;
         Ok(())
@@ -245,7 +359,7 @@ pub fn verify(input: &[u8], a: &Anchor) -> Result<Vec<Body>> {
     }
     raw(&a.nonce)?;
     raw(&a.final_hash)?;
-    let key = VerifyingKey::from_bytes(&raw(&a.public_key)?).map_err(|_| fail())?;
+    let key = Trust::parse(&a.public_key).map_err(|_| fail())?;
     let mut last = "0".repeat(64);
     let mut leaves = vec![];
     let mut records = vec![];
@@ -254,7 +368,7 @@ pub fn verify(input: &[u8], a: &Anchor) -> Result<Vec<Body>> {
             return Err(fail());
         }
         let e: Envelope = serde_json::from_slice(line).map_err(|_| fail())?;
-        if e.alg != "Ed25519-SW"
+        if e.alg != key.algorithm()
             || e.public_key != a.public_key
             || e.body.len() > 32768
             || e.signature.len() != 128
@@ -266,10 +380,9 @@ pub fn verify(input: &[u8], a: &Anchor) -> Result<Vec<Body>> {
             return Err(fail());
         }
         let body = hex::decode(e.body).map_err(|_| fail())?;
-        let sig = Signature::from_slice(&hex::decode(e.signature).map_err(|_| fail())?)
-            .map_err(|_| fail())?;
-        key.verify_strict(&[DOMAIN, &body].concat(), &sig)
-            .map_err(|_| fail())?;
+        let mut sig = [0u8; 64];
+        hex::decode_to_slice(e.signature, &mut sig).map_err(|_| fail())?;
+        key.verify(&body, &sig).map_err(|_| fail())?;
         let b: Body = serde_json::from_slice(&body).map_err(|_| fail())?;
         let printable =
             |s: &str| !s.is_empty() && s.len() <= 256 && s.bytes().all(|c| (32..=126).contains(&c));

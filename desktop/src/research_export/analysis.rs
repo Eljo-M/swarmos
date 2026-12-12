@@ -7,6 +7,7 @@
 use super::{Brief, Finding, Source};
 use std::collections::{BTreeMap, BTreeSet};
 mod comparison;
+mod highlights;
 #[cfg(test)]
 mod tests;
 
@@ -77,7 +78,10 @@ fn timeline(out: &mut Vec<Finding>, rows: &[&Source], date: &str) {
 }
 fn venues(out: &mut Vec<Finding>, rows: &[&Source]) {
     let mut labels = BTreeMap::<String, Vec<&Source>>::new();
-    for s in rows.iter().filter(|s| inert(&s.venue)) {
+    for s in rows
+        .iter()
+        .filter(|s| inert(&s.venue) && highlights::clean(&s.venue))
+    {
         labels.entry(s.venue.to_lowercase()).or_default().push(*s);
     }
     let named: usize = labels.values().map(Vec::len).sum();
@@ -151,6 +155,7 @@ pub(super) fn synthesize(b: &mut Brief) {
                 && inert(&s.excerpt)
                 && s.excerpt.chars().count() <= 240
                 && s.excerpt.split_whitespace().count() <= 22
+                && highlights::clean(&s.excerpt)
         })
         .collect::<Vec<_>>();
     let n = excerpts.len();
@@ -214,42 +219,49 @@ pub(super) fn synthesize(b: &mut Brief) {
         b.cautions.push("No usable abstract excerpts were selected. Bibliographic records alone cannot establish a study’s results.".into());
         return;
     }
-    let pair = comparison::find(&excerpts);
+    let pair = comparison::find(&highlights::comparison_candidates(&excerpts));
+    let mut omit = Vec::new();
     if let Some((a, b_id, word, opposite)) = pair {
+        omit.extend([a, b_id]);
         add(&mut b.findings,"Check a possible disagreement",
-            format!("The cited excerpts use “{word}” and “{opposite}” in otherwise matching sentences. Compare the original methods, outcome definitions and samples before drawing a conclusion."),
+            format!("Excerpt [{a}] uses “{word}” and [{b_id}] uses “{opposite}” in otherwise matching sentences. Compare the original methods, outcome definitions and samples before drawing a conclusion."),
             vec![a,b_id]);
     }
+    let mut quoted = highlights::select(&mut b.findings, &excerpts, &b.topic, &omit);
     phrase(&mut b.findings, &excerpts, &topic);
     timeline(&mut b.findings, &excerpts, &b.date);
     venues(&mut b.findings, &excerpts);
     // Direct quotations retain all qualifiers. Never turn a fragment, title
     // or computed similarity into a claim about an underlying observation.
-    let mut quoted = BTreeSet::new();
+    let mut fallback = 0;
+    let mut quoted_dois: BTreeSet<_> = excerpts
+        .iter()
+        .filter(|r| quoted.contains(r.excerpt.as_str()))
+        .map(|r| r.doi.to_lowercase())
+        .collect();
     for r in related.iter().chain(excerpts.iter()) {
-        let e = r.excerpt.trim();
-        if b.findings.len() >= 6 || quoted.len() >= 2 {
+        let e = r.excerpt.as_str();
+        if b.findings.len() >= 6 || fallback >= 2 {
             break;
         }
-        if !e.ends_with(['.', '!', '。', '！', '।'])
-            || e.contains('…')
-            || e.contains("...")
-            || e.chars().count() < 25
-            || e.contains(['“', '”'])
-            || !quoted.insert(e)
+        if !highlights::complete(e)
+            || quoted.contains(e)
+            || !quoted_dois.insert(r.doi.to_lowercase())
         {
             continue;
         }
+        quoted.insert(e);
+        fallback += 1;
         add(
             &mut b.findings,
             "From an indexed abstract",
-            format!("“{e}”"),
+            format!("[{}] «{e}»", r.id),
             vec![r.id],
         );
     }
     b.cautions.push("Only short indexed excerpts were inspected. Check each full article for methods, sample sizes, qualifications and context before relying on a claim.".into());
     b.cautions.push("Counts describe this selection. Citations give up to five examples per finding. Multiple works may report the same underlying study.".into());
-    b.cautions.push("Literal word matches can miss synonyms, inflections and languages without word spaces. Shared terminology does not establish agreement.".into());
+    b.cautions.push("Word matches miss synonyms and some languages. Compare settings, time windows and measurements across paired excerpts. Associations alone cannot establish cause.".into());
     b.cautions.push(if pair.is_some(){
         "The wording check is a lead for manual review. Similar sentences do not establish comparable study designs or a real conflict."
     }else{

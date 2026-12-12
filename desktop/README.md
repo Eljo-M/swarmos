@@ -16,6 +16,20 @@ Keep the extracted folder together. Run SwarmOS.exe as a regular Windows x64 use
 
 Inference has no general desktop or command privileges. Model output is text. These user-selected workflows run reviewed code. Escape requests an in-app stop on supported operations. Independently hosted servers may continue a request. The CPU runner exits after each turn. Larger models can take longer or fail to load. No general Windows app automation or fact checking is implied.
 
+## Review assignments and results
+
+Chat can suggest several linked tasks. Read each proposed destination before continuing. Literal task outlines remain available when there is no planner response. An outline has no model or execution claim. Accept a completed result explicitly before handing it to a dependent task. Partial results and stopped runs cannot satisfy that dependency.
+
+In Work, follow an active assignment to see its state and inspect its output after delivery. Briefs, checklists and email drafts are separate tasks. A revision keeps the previous files and starts a fresh signed run. Review names, numbers and content before using a draft.
+
+For a single text replacement, select an original, enter the current and replacement text, and use **Compare** to inspect the difference. Save two local text copies or authorize an optional [VS Code comparison](VS_CODE.md). Read back saved changes as a separate Reviewed.txt. The original stays untouched. Opening a real editor can take focus.
+
+## What a receipt proves
+
+On Windows the app tries a fresh nonpersistent signing key through the Microsoft Platform Crypto Provider for TPM 2.0. It checks the key before selecting ES256-TPM-PCP for the session. A PC without a usable provider uses a local DPAPI-protected Ed25519-SW identity. A failed signing operation cannot switch the algorithm partway through a chain. Restarting can rotate the platform key. Retain the complete anchor, including its public key, challenge, record count and final hash, separately from the output files.
+
+Offline verifiers in [eval/desktop_examples](../eval/desktop_examples) require an independently selected signing profile. The default is Ed25519-SW. Pass `--algorithm ES256-TPM-PCP` to check a platform run. A valid signature establishes integrity under the pinned key. It does not prove which machine held the key, whether a person approved an action, or whether a model's answer was accurate. Explicit hardware attestation is separate.
+
 ## Use this PC
 
 This optional tab is separate from the WSL Computers view. Review the proposed text under each role. **Approve once** opens temporary Windows notes, one per specialist or one for a direct answer. Each note uses its own visible RichTextBox, inserts text with the control API, activates its Save button programmatically and verifies a new UTF-8 file in a private run directory. One native Windows surface hosts independent editors. It pauses if the controls are covered and stops after seven seconds of obstruction. The window closes after readback and the app expands each contribution for inspection. The colored overlays are click-through and track the real control targets. The physical Windows pointer stays under your control.

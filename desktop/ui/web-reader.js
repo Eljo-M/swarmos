@@ -30,7 +30,7 @@
  function valid(r,urls,run){
   const a=r?.anchor
   if(!a||a.v!==1||!runID(a.run)||a.run!==r.run||run&&r.run!==run||
-    ![a.public_key,a.nonce,a.final_hash].every(sha)||a.count!==urls.length*2+1||
+    !receiptFields(a)||a.count!==urls.length*2+1||
     !Array.isArray(r.pages)||r.pages.length!==urls.length||r.workers!==Math.min(urls.length,2))return false
   return r.pages.every((p,i)=>p?.url===urls[i]&&p.worker===1+i%r.workers&&
    (p.status==='read'?sha(p.digest)&&Number.isSafeInteger(p.bytes)&&p.bytes>0&&p.bytes<=1048576&&
