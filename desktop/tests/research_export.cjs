@@ -5,7 +5,27 @@
 const path=require('node:path')
 const assert=require('node:assert/strict')
 const {chromium}=require(require.resolve('playwright',{paths:[__dirname,path.dirname(path.dirname(process.execPath))]}))
-const ui=path.resolve(__dirname,'../ui'),base='http://swarm.test/'
+const ui=path.resolve(__dirname,'../ui'),base='https://swarm.test/'
+// Generate an indexed and a true-color 1600 x 900 fixture without Office.
+function sample(indexed){
+ const zlib=require('node:zlib')
+ const word=v=>{const n=Buffer.alloc(4);n.writeUInt32BE(v);return n}
+ const chunk=(tag,data)=>{
+  const bytes=Buffer.concat([Buffer.from(tag),data])
+  return Buffer.concat([word(data.length),bytes,word(zlib.crc32(bytes))])
+ }
+ const width=1600,height=900,stride=1+width*(indexed?1:3)
+ const raw=Buffer.alloc(stride*height)
+ for(let y=0;y<height;y++)raw.fill(indexed?1:222,y*stride+1,y*stride+stride)
+ for(let y=55;y<100;y++)raw.fill(0,y*stride+101,y*stride+600)
+ const hdr=Buffer.concat([word(width),word(height),Buffer.from([8,indexed?3:2,0,0,0])])
+ return Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',hdr),
+  ...(indexed?[chunk('PLTE',Buffer.from([46,84,130,212,239,250]))]:[]),
+  chunk('IDAT',zlib.deflateSync(raw)),chunk('IEND',Buffer.alloc(0))])
+}
+const examples=[sample(true),sample(false)].map((bytes,i)=>({
+ image:bytes.toString('base64'),file:{name:'Slide-0'+(i+1)+'.png',bytes:bytes.length,hash:require('node:crypto').createHash('sha256').update(bytes).digest('hex')}
+}))
 async function check(browser,width,light){
  const p=await browser.newPage({viewport:{width,height:width===840?580:850},offline:true,serviceWorkers:'block',reducedMotion:'reduce'})
  p.setDefaultTimeout(4000)
@@ -19,7 +39,7 @@ async function check(browser,width,light){
   }
   return route.fulfill({path:path.join(ui,file)})
  })
- await p.addInitScript(light=>{
+ await p.addInitScript(({light,examples})=>{
   localStorage.theme=light?'light':'dark'
   window.calls=[];window.subscriptions=0
   const run='1'.repeat(32),saved='2'.repeat(32),sha='a'.repeat(64),hash='b'.repeat(64)
@@ -64,6 +84,28 @@ async function check(browser,width,light){
     return r
    }
    if(cmd==='halt'||cmd==='reveal')return
+   if(cmd==='powerpoint_slide'){
+    const {run:id,slide}=args
+    const page={...structuredClone(examples[slide-1]),anchor:{...anchor,run:id,count:6},
+     source_run:saved,source_hash:sha,width:1600,height:900,slide,total:2}
+    if(window.holdImage)await new Promise(resolve=>window.resumeImage=resolve)
+    switch(window.imageFault){
+     case 'pin':page.anchor.final_hash=hash;break
+     case 'key':page.anchor.public_key='c'.repeat(64);break
+     case 'name':page.file.name='Slide-20.png';break
+     case 'hash':page.file.hash='c'.repeat(64);break
+     case 'bytes':page.file.bytes++;break
+     case 'source':page.source_hash=hash;break
+     case 'run':page.source_run=id;break
+     case 'order':page.slide=2;break
+     case 'total':page.total=19;break
+     case 'dimension':page.height=40;break
+     case 'image':page.image=page.image.slice(0,100)+'AABB'+page.image.slice(104);break
+     case 'url':page.image='https://example.test/image.png';break
+     case 'revoked':throw Error('Stale PRIVATE FILE')
+    }
+    return page
+   }
    if(cmd==='powerpoint_export'){
     const source=args.run,id='3'.repeat(32)
     const emit=(stage,slide=0,total=2,source_run=source)=>slides({payload:{source_run,stage,slide,total}})
@@ -76,9 +118,11 @@ async function check(browser,width,light){
     emit('closed',0,2,run)
     emit('opened')
     if(window.waitSlides)await new Promise(resolve=>window.slidesReady=resolve)
-    emit('rendered',2);emit('closed')
+    emit('rendered',2)
+    if(window.closing)await new Promise(resolve=>window.finishClosing=resolve)
+    emit('closed')
     const r={source_run:source,source_hash:sha,folder:'slides-'+id,width:1600,height:900,
-     anchor:{...anchor,run:id,count:6},files:[{name:'Slide-01.png',hash:sha,bytes:6700},{name:'Slide-02.png',hash,bytes:7500}]}
+     anchor:{...anchor,run:id,count:6},files:examples.map(row=>structuredClone(row.file))}
     switch(window.slideFault){
      case 'key':r.anchor.public_key='c'.repeat(64);break
      case 'nonce':r.anchor.nonce='invalid';break
@@ -89,7 +133,7 @@ async function check(browser,width,light){
      case 'deck':r.source_hash=hash;break
      case 'dimensions':r.height=1200;break
      case 'missing':r.files.pop();r.anchor.count=5;break
-     case 'duplicate':r.files[0].hash=hash;break
+     case 'duplicate':r.files[0].hash=r.files[1].hash;break
      case 'oversize':r.files[0].bytes=8388609;break
      case 'name':r.files[0].name='../Hidden.png';break
      case 'denied':throw Error('SECRET · cancelled')
@@ -120,7 +164,7 @@ async function check(browser,width,light){
    }
    throw Error('Unexpected IPC')
   }}}
- },light)
+ },{light,examples})
  try{
   await p.goto(base+'index.html')
   await p.waitForFunction(()=>!scanning)
@@ -246,11 +290,66 @@ async function check(browser,width,light){
   assert.equal(await p.evaluate(()=>calls.at(-1)[0]),'halt')
   assert.equal(await el('#chatProof details').count(),2)
   const callsBefore=await p.evaluate(()=>calls.length)
+  await p.evaluate(()=>window.closing=true)
   await p.evaluate(()=>{const b=document.querySelector('.rxSlides button');b.click();b.click()})
+  await p.waitForFunction(()=>window.finishClosing)
+  assert.match(await el('.rxSlides [role=status]').textContent(),/2 of 2 rendered.*Waiting for PowerPoint to close/)
+  assert.equal(await button('Inspect slides').count(),0)
+  if(width===840)await el('.rxWait').getByText(/since the last slide/).waitFor({timeout:2400})
+  await p.evaluate(()=>{window.closing=false;finishClosing()})
   await button('Open images ↗').waitFor()
   assert.deepEqual(await p.evaluate(n=>calls.slice(n),callsBefore),[['powerpoint_export',{run:'2'.repeat(32)}]])
   assert.equal(await render.count(),0)
   assert.equal(await el('#chatProof details').count(),3)
+  const viewer=el('.rxViewer'),inspect=button('Inspect slides')
+  const image=viewer.locator('img'),ready=async n=>{
+   await viewer.getByText('Slide '+n+' matches the signed file',{exact:false}).waitFor()
+   assert.equal(await image.count(),1)
+   assert.deepEqual(await image.evaluate(x=>[x.naturalWidth,x.naturalHeight]),[1600,900])
+   assert.match(await viewer.locator('code').textContent(),new RegExp(examples[n-1].file.hash))
+   assert(await viewer.evaluate(e=>e.scrollWidth<=e.clientWidth+1))
+  }
+  const closeViewer=async()=>{
+   await p.keyboard.press('Escape')
+   await viewer.waitFor({state:'detached'})
+   assert(await inspect.evaluate(el=>el===document.activeElement))
+  }
+  await inspect.press('Enter');await ready(1)
+  assert.deepEqual(await p.evaluate(()=>calls.at(-1)),['powerpoint_slide',{run:'3'.repeat(32),slide:1}])
+  await p.keyboard.press('End');await ready(2)
+  await viewer.getByRole('button',{name:'Actual size'}).click()
+  assert.equal(await image.evaluate(x=>x.getBoundingClientRect().width),1600)
+  await p.keyboard.press('ArrowRight')
+  await p.waitForFunction(()=>document.querySelector('.rxFrame').scrollLeft>0)
+  await viewer.getByRole('button',{name:'Fit'}).click()
+  await p.keyboard.press('Home');await ready(1)
+  await p.evaluate(()=>window.imageFault='revoked')
+  await viewer.getByRole('button',{name:'Next'}).click()
+  await viewer.getByText(/could not be verified/).waitFor()
+  assert.equal(await image.count(),0)
+  assert.doesNotMatch(await viewer.textContent(),/PRIVATE FILE/)
+  await p.evaluate(()=>window.imageFault='')
+  await viewer.getByRole('button',{name:'Check again'}).click()
+  await ready(2);await closeViewer()
+  if(width===840){
+   for(const fault of ['pin','key','name','hash','bytes','source','run','order','total','dimension','image','url']){
+    await p.evaluate(f=>window.imageFault=f,fault)
+    await inspect.click()
+    await viewer.getByText(/could not be verified/).waitFor()
+    assert.equal(await image.count(),0)
+    await closeViewer()
+   }
+  }
+  await p.evaluate(()=>{window.imageFault='';window.holdImage=true})
+  await inspect.click();await p.waitForFunction(()=>window.resumeImage)
+  await closeViewer()
+  const beforeRetry=await p.evaluate(()=>calls.length)
+  await inspect.click()
+  assert.equal(await p.evaluate(()=>calls.length),beforeRetry)
+  await p.evaluate(()=>{window.holdImage=false;resumeImage()})
+  await ready(1)
+  assert.equal(await p.evaluate(()=>calls.length),beforeRetry+1)
+  await closeViewer()
   await el('.rxSlides summary').press('Enter')
   assert.match(await el('.rxSlides').innerText(),/Slide-02.png/)
   assert(await modal.evaluate(e=>e.scrollWidth<=e.clientWidth+1))

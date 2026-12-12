@@ -72,6 +72,7 @@ struct Task {
     research: research::Cache,
     research_pending: Option<research_export::Pending>,
     powerpoint: Option<research_export::Done>,
+    slide_history: windows::powerpoint::History,
     source_revisions: std::collections::HashSet<u64>,
     gallery_links: std::collections::HashMap<(String, usize), String>,
     gallery_replays: std::collections::HashMap<String, gallery::ReplayPin>,
@@ -116,6 +117,7 @@ impl Task {
         self.local_search = Default::default();
         self.research = Default::default();
         self.powerpoint = None;
+        self.slide_history = Default::default();
         self.research_pending = None;
         self.source_revisions.clear();
         self.gallery_links.clear();
@@ -972,6 +974,7 @@ fn main() {
             research_export::research_preview,
             research_export::research_export,
             windows::powerpoint::powerpoint_export,
+            windows::powerpoint::powerpoint_slide,
             web_reader::web_read,
             permissions::online_saved,
             permissions::online_connect,

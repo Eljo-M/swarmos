@@ -26,6 +26,145 @@
     sha(file.hash)&&Number.isSafeInteger(file.bytes)&&file.bytes>0&&file.bytes<=8388608)&&
    new Set(list.map(f=>f.hash)).size===list.length
  }
+ // The native reader verifies the pinned manifest, chain and actual PNG.
+ // Before handing those bytes to WebView, also match the exact selected file,
+ // header, dimensions and digest. Never resolve filenames into paths or URLs.
+ async function checkedSlide(r,slide,data){
+  const file=r.files[slide-1],a=data?.anchor
+  if(!file||!receiptFields(a)||!['v','count','run','nonce','final_hash','public_key'].every(k=>a[k]===r.anchor[k])||
+     data.source_run!==r.source_run||data.source_hash!==r.source_hash||data.slide!==slide||data.total!==r.files.length||
+     data.width!==1600||data.height!==900||!['name','bytes','hash'].every(k=>file[k]===data.file?.[k])||
+     typeof data.image!=='string'||data.image.length!==4*Math.ceil(file.bytes/3))throw Error()
+  const raw=atob(data.image)
+  if(raw.length!==file.bytes||btoa(raw)!==data.image||!raw.startsWith('\x89PNG\r\n\x1a\n'))throw Error()
+  const bytes=new Uint8Array(raw.length)
+  for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i)
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')
+  if(digest!==file.hash)throw Error()
+  const view=new DataView(bytes.buffer),seen=new Set()
+  let palette=0,pixels=0
+  for(let i=8;i+12<=raw.length;){
+   const n=view.getUint32(i),tag=raw.slice(i+4,i+8),j=i+8
+   if(n>raw.length-i-12)throw Error()
+   if(i===8){
+    if(tag!=='IHDR'||n!==13||view.getUint32(j)!==1600||view.getUint32(j+4)!==900||
+       bytes[24]!==8||![2,3,6].includes(bytes[25])||bytes[26]||bytes[27]||bytes[28])throw Error()
+   }else if(tag==='IDAT'){
+    if(bytes[25]===3&&!palette)throw Error()
+    pixels+=n
+   }else if(tag==='IEND'){
+    if(n||!pixels||i+12!==raw.length)throw Error()
+    return 'data:image/png;base64,'+data.image
+   }else{
+    if(seen.has(tag)||pixels)throw Error()
+    seen.add(tag)
+    if(tag==='PLTE'){
+     if(bytes[25]!==3||n<3||n>768||n%3)throw Error()
+     palette=n/3
+    }else if(!({sRGB:!palette&&n===1&&bytes[j]<=3,pHYs:n===9&&bytes[j+8]<=1,
+      gAMA:!palette&&n===4&&view.getUint32(j)!==0,cHRM:!palette&&n===32,
+      bKGD:palette?n===1&&bytes[j]<palette:n===6&&!bytes[j]&&!bytes[j+2]&&!bytes[j+4]})[tag])throw Error()
+   }
+   i+=n+12
+  }
+  throw Error()
+ }
+ // One local read at a time, including across close/reopen. There is no
+ // persistent thumbnail cache. Changing slides discards the previous image.
+ let pendingSlide=null
+ function inspectSlides(r,parent,trigger){
+  if(busy||!parent.open||!trigger.isConnected||document.querySelector('.rxViewer[open]'))return
+  const viewer=make('dialog','','rxViewer'),header=line('','rxBar'),title=make('h2','Slide inspection')
+  const frame=line('','rxFrame'),controls=line('','rxBar'),jump=make('select'),msg=make('p','','rxNote')
+  const digest=make('details','','rxFileInfo'),filename=make('summary'),hash=make('code')
+  viewer.setAttribute('aria-label','Inspect PowerPoint images')
+  msg.setAttribute('role','status')
+  header.append(title)
+  const back=addButton(header,'Back',()=>viewer.close())
+  const prev=addButton(controls,'Previous',()=>load(index-1))
+  jump.setAttribute('aria-label','Choose slide')
+  r.files.forEach((_,i)=>jump.add(new Option('Slide '+(i+1)+' of '+r.files.length,String(i+1))))
+  controls.append(jump)
+  const next=addButton(controls,'Next',()=>load(index+1))
+  const zoom=addButton(controls,'Actual size',()=>{
+   const full=frame.classList.toggle('rxFull')
+   zoom.textContent=full?'Fit':'Actual size'
+   frame.scrollTo(0,0)
+   if(full)frame.focus()
+  })
+  const retry=addButton(controls,'Check again',()=>load(index))
+  frame.tabIndex=0;frame.setAttribute('role','region')
+  frame.setAttribute('aria-label','Slide image. Use arrow keys to pan at actual size.')
+  digest.append(filename,hash)
+  viewer.append(header,controls,frame,msg,digest)
+  document.body.append(viewer)
+  let index=1,img=null,reading=false,revision=0
+  const active=()=>viewer.open&&parent.open&&trigger.isConnected&&current==='chat'
+  function clear(){
+   img?.removeAttribute('src');img=null;frame.replaceChildren()
+   frame.classList.remove('rxFull');zoom.textContent='Actual size'
+   frame.scrollTo(0,0);digest.hidden=true;digest.open=false
+  }
+  function sync(){
+   prev.disabled=reading||index<=1;next.disabled=reading||index>=r.files.length
+   jump.disabled=reading;zoom.disabled=!img||reading;retry.hidden=!!img||reading
+  }
+  async function load(slide){
+   if(!active()||reading||!validTotal(slide)||slide>r.files.length)return
+   const seq=++revision
+   reading=true;index=slide;jump.value=String(slide)
+   clear();sync()
+   msg.textContent='Checking the saved slide against its receipt…'
+   const fresh=()=>active()&&revision===seq
+   async function read(){
+    if(!fresh())return
+    const data=await invoke('powerpoint_slide',{run:r.anchor.run,slide})
+    if(!fresh())return
+    const src=await checkedSlide(r,slide,data)
+    if(!fresh())return
+    img=new Image()
+    img.alt='Rendered PowerPoint slide '+slide+' of '+r.files.length
+    img.src=src
+    await img.decode()
+    if(!fresh())return
+    if(img.naturalWidth!==1600||img.naturalHeight!==900)throw Error()
+    frame.append(img)
+    const f=r.files[slide-1]
+    filename.textContent=f.name+' · '+f.bytes.toLocaleString()+' bytes'
+    hash.textContent='SHA-256 · '+f.hash
+    digest.hidden=false
+    msg.textContent='Slide '+slide+' matches the signed file · 1600 × 900. Check layout and content yourself.'
+   }
+   const task=(pendingSlide||Promise.resolve()).then(read)
+   const settled=task.catch(()=>{})
+   pendingSlide=settled
+   try{await task}
+   catch{
+    if(fresh()){
+     clear()
+     msg.textContent='Slide '+slide+' could not be verified. Check the original export or try again. No image is shown.'
+    }
+   }finally{
+    if(pendingSlide===settled)pendingSlide=null
+    if(fresh()){reading=false;sync()}
+    else if(viewer.open)viewer.close()
+   }
+  }
+  jump.onchange=()=>load(Number(jump.value))
+  viewer.onkeydown=e=>{
+   if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.target===jump||
+      e.target===frame&&frame.classList.contains('rxFull'))return
+   const target={ArrowLeft:index-1,ArrowRight:index+1,Home:1,End:r.files.length}[e.key]
+   if(Number.isInteger(target)){e.preventDefault();if(target!==index)load(target)}
+  }
+  const leave=()=>{if(viewer.open)viewer.close()}
+  parent.addEventListener('close',leave)
+  viewer.onclose=()=>{
+   revision++;clear();viewer.remove();parent.removeEventListener('close',leave)
+   if(parent.open&&trigger.isConnected)trigger.focus({preventScroll:true})
+  }
+  viewer.showModal();back.focus();load(1)
+ }
  function slidesOutput({report,receipt},dialog){
   const section=make('section','','rxSlides')
   const files=make('details'),bar=line('','rxBar')
@@ -33,6 +172,8 @@
   for(const file of report.files){
    files.append(note(file.name+' · '+file.bytes.toLocaleString()+' bytes'),make('code','SHA-256 · '+file.hash))
   }
+  const inspect=addButton(bar,'Inspect slides',()=>inspectSlides(report,dialog,inspect),'primary')
+  inspect.setAttribute('aria-haspopup','dialog')
   addButton(bar,'Open images ↗',()=>reveal(report.folder))
   addButton(bar,'Slides receipt',()=>{dialog.close();openReceipt(receipt)})
   section.append(make('b','Rendered with PowerPoint'),note('1600 × 900 per image. Inspect the images to check slide layout.'),files,bar)
@@ -253,11 +394,17 @@
     const stop=stopGeneration
     message.textContent=''
     const progress=line('','rxProgress'),status=line('Waiting for Windows approval…')
+    const elapsed=make('small','','rxWait')
+    elapsed.setAttribute('aria-live','off')
+    let clock
+    function endClock(){
+     clearInterval(clock);elapsed.textContent=''
+    }
     status.setAttribute('role','status')
-    progress.append(status)
+    progress.append(status,elapsed)
     const cancel=addButton(progress,'Stop',()=>{
      if(stop!==stopGeneration||!writing)return
-     $('stop').click();cancel.disabled=true;status.textContent='Stop requested…'
+     $('stop').click();cancel.disabled=true;status.textContent='Stop requested…';endClock()
     })
     box.replaceChildren(progress)
     let unlisten,report,total=0,seen=0,closed=false,ended=false,warning=''
@@ -271,8 +418,18 @@
         total=e.total;status.textContent='PowerPoint opened · '+total+' slides'
        }else if(e.stage==='rendered'&&e.slide>seen&&e.slide<=e.total){
         total=e.total;seen=e.slide;status.textContent='Rendered slide '+seen+' of '+total
+        if(seen===total){
+         const since=performance.now()
+         status.textContent=total+' of '+total+' rendered · Waiting for PowerPoint to close…'
+         elapsed.textContent='Images still need a final check. Closing can take a minute.'
+         clock=setInterval(()=>{
+          if(ended||closed||stop!==stopGeneration||!eligible()){endClock();return}
+          const seconds=Math.floor((performance.now()-since)/1000)
+          elapsed.textContent=seconds+' s since the last slide. Images still need a final check.'
+         },1000)
+        }
        }else if(e.stage==='closed'&&e.slide===0){
-        total=e.total;closed=true;status.textContent='PowerPoint closed · Checking images…'
+        total=e.total;closed=true;endClock();status.textContent='PowerPoint closed · Checking images…'
        }
       })
       if(stop!==stopGeneration||!eligible())return
@@ -282,7 +439,7 @@
       report=response
      }catch(e){
       if(typeof e==='string'&&e.startsWith('PowerPoint must be closed'))warning='Close desktop PowerPoint before trying again.'
-     }finally{ended=true;unlisten?.()}
+     }finally{ended=true;endClock();unlisten?.()}
     })
     writing=false
     for(const control of controls)control.disabled=false

@@ -130,3 +130,85 @@ fn closed_requires_every_ordered_file_and_the_original_source() {
     fs::remove_file(file).unwrap();
     fs::remove_dir(dir).unwrap();
 }
+
+#[test]
+fn view_only_the_exact_signed_slide_and_stop_on_drift() {
+    let base = std::env::temp_dir().join(format!("swarmos-slide-view-{}", token()));
+    fs::create_dir(&base).unwrap();
+    let id = token();
+    let folder = format!("slides-{id}");
+    let dir = base.join(&folder);
+    fs::create_dir(&dir).unwrap();
+    let key = identity(&base).unwrap();
+    let source = Anchor {
+        v: 1,
+        run: token(),
+        public_key: key.public_key(),
+        nonce: hash("source"),
+        final_hash: hash("fixture"),
+        count: 11,
+    };
+    let digest = hash("synthetic slide deck");
+    let (data, policy) = manifest(&id, &source, &digest, 1).unwrap();
+    let plan = hash(&data);
+    create(&dir.join("plan.json"), &data).unwrap();
+    let raw = image(true);
+    let slide_hash = hash(&raw);
+    create(&dir.join("Slide-01.png"), &raw).unwrap();
+    let files = vec![picture(&dir, 1, &slide_hash).unwrap()];
+    let list = bytes(&files).unwrap();
+    create(&dir.join("files.json"), &list).unwrap();
+    let mut log = Log {
+        chain: Chain::new(&dir.join("receipts.jsonl"), &id, &hash("test nonce"), key).unwrap(),
+        policy,
+        plan: plan.clone(),
+        current: source.final_hash.clone(),
+    };
+    log.event("powerpoint.review", "prepared", plan).unwrap();
+    log.event("powerpoint.opened", "observed", digest.clone())
+        .unwrap();
+    log.event("powerpoint.slide.1", "verified", slide_hash)
+        .unwrap();
+    log.event("powerpoint.closed", "observed", digest.clone())
+        .unwrap();
+    log.event("powerpoint.finish", "verified", hash(&list))
+        .unwrap();
+    let report = Report {
+        anchor: log.finish(&dir).unwrap(),
+        folder,
+        source_run: source.run.clone(),
+        source_hash: digest,
+        width: SIZE[0],
+        height: SIZE[1],
+        files,
+    };
+    let read = |n: usize, cancel| inspect(&base, &source, &report, n, &AtomicBool::new(cancel));
+    let response = read(1, false).unwrap();
+    assert_eq!(STANDARD.decode(response.image).unwrap(), raw);
+    assert_eq!(response.slide, 1);
+    assert!(read(1, true).is_err());
+    for n in [0, 2, usize::MAX] {
+        assert!(read(n, false).is_err())
+    }
+    for name in [
+        "anchor.json",
+        "files.json",
+        "plan.json",
+        "receipts.jsonl",
+        "Slide-01.png",
+    ] {
+        let path = dir.join(name);
+        let original = fs::read(&path).unwrap();
+        let mut altered = original.clone();
+        altered[0] ^= 1;
+        fs::write(&path, altered).unwrap();
+        assert!(read(1, false).is_err(), "{name}");
+        fs::write(&path, &original).unwrap();
+    }
+    let mut wrong = source.clone();
+    wrong.final_hash = hash("unrelated");
+    assert!(inspect(&base, &wrong, &report, 1, &AtomicBool::new(false)).is_err());
+    assert!(History::default().get(&id).is_err());
+    assert!(read(1, false).is_ok());
+    fs::remove_dir_all(&base).unwrap();
+}
