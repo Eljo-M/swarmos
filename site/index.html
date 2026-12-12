@@ -9,13 +9,16 @@
 <link rel="icon" href="mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <script defer src="measurements.js"></script>
+<script defer src="records.js"></script>
 <script defer src="site.js"></script>
+<script defer src="trials.js"></script>
+<script defer src="lab.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="wrap">
 <a class="brand" href="#main"><img alt="" src="mark.svg" width="38" height="38">SwarmOS</a>
-<nav aria-label="Sections"><a href="#system">Architecture</a><a href="#results">Benchmarks</a><a href="#paper">Research</a></nav>
+<nav aria-label="Sections"><a href="#lab">Verification lab</a><a href="#models">Model trials</a><a href="#results">Benchmarks</a><a href="#paper">Research</a></nav>
 <a class="repo" href="https://github.com/Eljo-M/swarmos">GitHub <span aria-hidden="true">↗</span></a>
 </header>
 <main id="main">
@@ -24,17 +27,17 @@
 <p class="eyebrow"><i></i> Local-first systems research</p>
 <h1 id="name">SwarmOS</h1>
 <h2>A shared workspace for agents you can inspect.</h2>
-<p class="desc">Run agents on your machine. Follow their decisions, check the evidence and control what leaves the workspace.</p>
-<div class="actions"><a class="primary" href="../web/index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1 14 8 3 15Z" fill="currentColor"/></svg>Explore replay</a>
-<a class="secondary" href="../paper/swarmos_paper.pdf">Read paper <span aria-hidden="true">↗</span></a></div>
+<p class="desc">Run agents on your machine. Check a signed result in your browser, change one detail and see which checks catch it.</p>
+<div class="actions"><a class="primary" href="#lab"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1 14 8 3 15Z" fill="currentColor"/></svg>Check a receipt</a>
+<a class="secondary" href="../web/index.html">Explore replay <span aria-hidden="true">↗</span></a></div>
 </div>
 <figure class="field">
 <div class="visual">
-<canvas aria-hidden="true"></canvas>
+<canvas role="img" aria-label="Illustration of a rotating point cloud. Drag or use the arrow keys to rotate, Home to reset." tabindex="0"></canvas>
 <span class="cross c1" aria-hidden="true">+</span><span class="cross c2" aria-hidden="true">+</span>
 <span class="cross c3" aria-hidden="true">+</span><span class="cross c4" aria-hidden="true">+</span>
 </div>
-<figcaption><span>Fig. 01 &nbsp; / &nbsp; Swarm field</span>
+<figcaption><span class="spinHint">Drag to rotate</span><button class="orientation" id="resetSpin" title="Reset orientation" aria-label="Reset orientation">↺</button><span>Swarm field</span>
 <button id="motion" type="button" aria-label="Pause animation"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2h3v12H4zm5 0h3v12H9Z"/></svg></button></figcaption>
 </figure>
 </section>
@@ -45,8 +48,31 @@
 <div><small>Async prefetch</small><strong id="speed"></strong><p>elapsed speedup at 20 ms simulated delay</p></div>
 </div>
 </div>
+<section id="lab" class="wrap block">
+<div class="heading"><p class="eyebrow">01 / Verification lab</p><h2>Can you trust the answer?</h2></div>
+<div class="labGrid">
+<div class="experiment">
+<div class="mini"><span>Signed example</span><span class="pager"><button id="prev" aria-label="Previous example">←</button><output id="which"></output><button id="next" aria-label="Next example">→</button></span></div>
+<label for="proposal">Edit the recorded answer</label>
+<div class="math"><span id="equation"></span><input id="proposal" inputmode="numeric" maxlength="6" autocomplete="off" spellcheck="false"></div>
+<div class="tools"><button id="change">Change answer</button><button id="flip" aria-pressed="false">Flip one bit</button><button id="restore">Restore</button></div>
+<p class="note">These examples came from a local kernel run. Your browser checks each edit locally. The original stays intact.</p>
+</div>
+<div class="verdicts" aria-live="polite">
+<div class="mini"><span>Local checks</span><span id="validity"></span></div>
+<div id="arithmetic" class="decision"><i></i><div><b>Arithmetic</b><span></span></div></div>
+<div id="execution" class="decision"><i></i><div><b>Execution receipt</b><span></span></div></div>
+<div id="binding" class="decision"><i></i><div><b>Answer signature</b><span></span></div></div>
+</div>
+</div>
+<details class="raw"><summary>Inspect the signed record</summary>
+<p>The receipt signs a digest of the execution. A second signature binds that receipt to the exact example. A trusted producer must control the signing key. This exercise checks the bundled key and cannot authenticate a third party.</p>
+<dl><dt>Ed25519 public key</dt><dd id="key"></dd><dt>Execution digest on this copy</dt><dd id="digest"></dd><dt>Recorded at</dt><dd id="when"></dd></dl>
+<button id="audit">Verify all 32 pairs</button><output id="auditCount" aria-live="polite"></output>
+</details>
+</section>
 <section id="system" class="wrap block">
-<div class="heading"><p class="eyebrow">01 / Architecture</p><h2>When agents disagree</h2></div>
+<div class="heading"><p class="eyebrow">02 / Architecture</p><h2>When agents disagree</h2></div>
 <div class="split">
 <div>
 <p class="lead">Two records support a release. A correction contradicts them. The work is finished. Should the release go ahead?</p>
@@ -59,7 +85,7 @@
 </div></div>
 </section>
 <section id="results" class="wrap block">
-<div class="heading"><p class="eyebrow">02 / Benchmarks</p><h2>Where the time goes</h2></div>
+<div class="heading"><p class="eyebrow">03 / Benchmarks</p><h2>Where the time goes</h2></div>
 <div class="split">
 <div>
 <p class="lead">How much time does prefetching save when the next tool call is predictable?</p>
@@ -67,7 +93,8 @@
 <div class="switch delays" role="group" aria-label="Simulated tool delay"></div>
 </div>
 <figure class="chart">
-<figcaption class="eyebrow">Elapsed time / both trials</figcaption>
+<figcaption class="eyebrow" id="metricTitle">Elapsed time / both trials</figcaption>
+<div class="switch metric" role="group" aria-label="Benchmark measure"><button aria-pressed="true">Total time</button><button aria-pressed="false">p95 wait</button><button aria-pressed="false">Cache hits</button></div>
 <div id="bars" aria-live="polite"></div>
 <p id="ratio"></p>
 </figure>
@@ -78,14 +105,44 @@
 <a class="lineLink" href="../results/kernel_benchmarks.json">Kernel measurements ↗</a> &nbsp; &nbsp; <a class="lineLink" href="../results/e2e_benchmarks.json">Application measurements ↗</a>
 </details>
 </section>
+<section class="wrap block" id="mix">
+<div class="heading"><p class="eyebrow">04 / Evidence explorer</p><h2>When does pooling help?</h2></div>
+<div class="split"><div>
+<p class="lead">Five scouts repeat one shared observation. Should it count five times or once?</p>
+<p class="muted">Here a hidden profile means the common vote is wrong and the private signals favor the truth. Move the slider to reweight the two observed groups. You can see the winner reverse.</p>
+<a class="lineLink" href="../paper/swarmos_paper.pdf#page=14">Read the analysis ↗</a></div>
+<div class="calculator">
+<div class="mini"><label for="balance">Hidden profiles</label><output id="share" for="balance"></output></div>
+<input id="balance" type="range" min="0" max="10000" step="1">
+<div class="ruler"><span>0%</span><button id="original">Observed mix</button><span>100%</span></div>
+<div class="pair"><div>Count once<strong id="once"></strong></div><div>Count five times<strong id="five"></strong></div></div>
+<p id="advantage" aria-live="polite"></p>
+<p class="note" id="basis"></p></div></div></section>
+<section id="models" class="wrap block">
+<div class="heading"><p class="eyebrow">05 / Recorded local model trials</p><h2>Right answer, wrong format?</h2></div>
+<div class="split">
+<div><p class="lead">Compare two real responses to the same question. Choose what counts as correct.</p>
+<p class="muted">Each prompt asks for a bare integer. Exact match requires just that number. The alternative scores the last integer in the reply. That can overlook errors in the reasoning.</p>
+<div class="switch scoring" role="group" aria-label="Scoring rule"><button aria-pressed="true">Exact match</button><button aria-pressed="false">Last integer</button></div>
+</div>
+<div class="calculator">
+<label for="trial">Choose a recorded prompt</label>
+<select id="trial"></select>
+<div id="replies" aria-live="polite"></div>
+</div></div>
+<details><summary>How we ran the comparison</summary>
+<p>Both models ran locally on the same 12 held-out prompts. We trained a low-rank adapter on 32 signed addition examples for four optimizer steps. We merged the adapter, converted the result to GGUF and reloaded it through the local server.</p>
+<p>The base and tuned files also differ in how their weights were quantized. The result measures these two files on a small set of related prompts. The observed difference cannot be attributed solely to training.</p>
+</details>
+</section>
 <section id="paper" class="wrap block">
-<div class="heading"><p class="eyebrow">03 / Research paper</p></div>
+<div class="heading"><p class="eyebrow">06 / Research paper</p></div>
 <div class="paper">
 <div><h2>Evidence and authority in a shared agent workspace</h2>
 <p>Eljo Mustafaj &amp; Frensis (Frensissss) &nbsp; / &nbsp; December 2026</p></div>
 <a class="primary" href="../paper/swarmos_paper.pdf">Read the PDF <span aria-hidden="true">↗</span></a></div>
 </section>
 </main>
-<footer class="wrap"><a class="brand" href="#main"><img src="mark.svg" alt="" width="32" height="32">SwarmOS</a><span>v1.0.0 &nbsp; / &nbsp; MIT license</span><a href="#main">Back to top ↑</a></footer>
+<footer class="wrap"><a class="brand" href="#main"><img src="mark.svg" alt="" width="32" height="32">SwarmOS</a><span>v1.1.0 &nbsp; / &nbsp; MIT license</span><a href="#main">Back to top ↑</a></footer>
 </body>
 </html>

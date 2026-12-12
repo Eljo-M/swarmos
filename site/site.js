@@ -21,6 +21,15 @@ switcher.firstElementChild.click();
 find('#mutations').textContent = results.mutations.toLocaleString('en-US');
 find('#pool').textContent = (100*results.pool).toFixed(1)+'%';
 const delays = find('.delays');
+let metric = 0;
+const controls = find('.metric');
+controls.querySelectorAll('button').forEach((btn, i) => {
+  btn.onclick = () => {
+    metric = i;
+    choose(controls,btn);
+    delays.querySelector('[aria-pressed="true"]').click();
+  };
+});
 for (const row of results.timings) {
   const button = document.createElement('button');
   button.textContent = row.delay+' ms';
@@ -30,18 +39,30 @@ for (const row of results.timings) {
     choose(delays, button);
     const bars = find('#bars');
     bars.replaceChildren();
-    for (const [name,time] of [['Demand only',row.baseline],['Async prefetch',row.asyncMs]]) {
+    const [heading,baseline,asyncValue] = [
+      ['Elapsed time / both trials', row.baseline, row.asyncMs],
+      ['Foreground wait / p95', row.baselineP95, row.asyncP95],
+      ['Hits / '+row.demands+' calls', row.baselineHits, row.asyncHits]
+    ][metric];
+    find('#metricTitle').textContent = heading;
+    for (const [name,time] of [['Demand only',baseline],['Async prefetch',asyncValue]]) {
       const group = document.createElement('div');
       const label = document.createElement('p');
       const ms = document.createElement('span');
       const bar = document.createElement('i');
-      ms.textContent = time.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1})+' ms';
+      const precision = metric===1 ? 3 : 1;
+      ms.textContent = metric===2 ? time.toString() :
+        time.toLocaleString('en-US',{minimumFractionDigits:precision,maximumFractionDigits:precision})+' ms';
       label.append(name, ms);
-      bar.style.width = 100*time/Math.max(row.baseline,row.asyncMs)+'%';
+      bar.style.width = 100*time/(metric===2 ? row.demands : Math.max(baseline,asyncValue))+'%';
       group.append(label, bar);
       bars.append(group);
     }
-    find('#ratio').textContent = ratio+' elapsed speedup with '+row.delay+' ms of simulated service per call.';
+    find('#ratio').textContent = [
+      ratio+' elapsed speedup with '+row.delay+' ms of simulated service per call.',
+      'The p95 wait fell by '+(baseline-asyncValue).toFixed(3)+' ms. This excludes review time.',
+      (asyncValue-baseline)+' more requests were served from cache. The total work stayed the same.'
+    ][metric];
   };
   if (row.delay === 20) {
     button.click();
@@ -58,6 +79,31 @@ let animate = !reduced.matches, visible = true, frame, previous = 0, clock = 0;
 const tau = 2*Math.PI;
 const {sin,cos} = Math;
 const colors = ['#9fbaf6','#789aed','#5279ed','#355fe8','#244de2','#1c42d1','#1435b2','#0b279c','#071b76'];
+let yaw = 0, tilt = 0, held = null;
+function rotateField(dx,dy) {
+  yaw = (yaw+dx)%tau;
+  tilt = Math.max(-1.2,Math.min(1.2,tilt+dy));
+  render();
+}
+canvas.addEventListener('pointerdown', e=>{
+  if (e.button!==0||held) return;
+  canvas.setPointerCapture(e.pointerId);
+  held = {x:e.clientX,y:e.clientY,id:e.pointerId};
+});
+canvas.addEventListener('pointermove',e=>{
+  if (!held||held.id!==e.pointerId) return;
+  rotateField((e.clientX-held.x)*.009,(e.clientY-held.y)*.009);
+  held.x=e.clientX;held.y=e.clientY;
+});
+canvas.addEventListener('lostpointercapture',()=>{held=null;});
+find('#resetSpin').onclick=()=>{yaw=tilt=clock=0;resize();};
+canvas.onkeydown=e=>{
+  const moves={ArrowLeft:[-.18,0],ArrowRight:[.18,0],ArrowUp:[0,-.18],ArrowDown:[0,.18]};
+  if (e.key==='Home'){e.preventDefault();find('#resetSpin').click();}
+  if (!Object.hasOwn(moves,e.key)) return;
+  e.preventDefault();
+  rotateField(...moves[e.key]);
+};
 function render() {
   const w = canvas.width, h = canvas.height;
   ctx.clearRect(0,0,w,h);
@@ -66,6 +112,7 @@ function render() {
   ctx.translate(w*.5,h*.51);
   ctx.scale(scale*1.11, scale*.95);
   ctx.rotate(-.33+.06*sin(clock*.45));
+  const cy=cos(yaw), sy=sin(yaw), ct=cos(tilt), st=sin(tilt);
   const layers = colors.map(()=>new Path2D());
   for (let i=0; i<360; i++) {
     const t = tau*i/360+clock*.085;
@@ -77,12 +124,16 @@ function render() {
       const a = tau*j/48+3*t+clock*.18;
       const r = band*(1+.20*cos(3*a+4*t)+.10*cos(5*a+clock));
       const lateral = r*cos(a);
-      const depth = z+r*sin(a);
-      const px = x+dy*lateral/length;
-      const py = y-dx*lateral/length+.46*depth;
+      const baseZ = z+r*sin(a);
+      const baseX = x+dy*lateral/length;
+      const baseY = y-dx*lateral/length;
+      const px = cy*baseX+sy*baseZ;
+      const zTurn = cy*baseZ-sy*baseX;
+      const depth = zTurn*ct-baseY*st;
+      const py = ct*baseY+st*zTurn+.46*depth;
       const light = .48+.23*depth+.145*cos(a+2*t);
       const path = layers[Math.max(0,Math.min(8,Math.round(8*light)))];
-      const radius = .009+.013*light+.003*sin(3*a);
+      const radius = Math.max(.004,.009+.013*light+.003*sin(3*a));
       path.moveTo(px+radius,py);
       path.arc(px,py,radius,0,tau);
     }
