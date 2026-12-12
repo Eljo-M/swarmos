@@ -68,8 +68,7 @@ pub(crate) struct Connection {
     pub(crate) role_gate: Option<crate::roles::Gate>,
     online: Option<crate::online::Route>,
     server: Option<crate::endpoints::Route>,
-    url: String,
-    key: String,
+    bundled: Option<planner::loopback::Endpoint>,
     pub(crate) model: String,
     pub(crate) ollama: bool,
 }
@@ -84,8 +83,7 @@ pub(crate) fn connect(
                 online: Some(crate::online::connect(source)?),
                 role_gate: None,
                 server: None,
-                url: String::new(),
-                key: String::new(),
+                bundled: None,
                 model: source.label.clone(),
                 ollama: false,
             },
@@ -99,8 +97,7 @@ pub(crate) fn connect(
                 online: None,
                 server: Some(crate::endpoints::connect(source, stop)?),
                 role_gate: None,
-                url: String::new(),
-                key: String::new(),
+                bundled: None,
                 model: source.label.clone(),
                 ollama: source.provider == "Ollama API",
             },
@@ -121,10 +118,8 @@ pub(crate) fn connect(
         .and_then(|s| s.local_addr())
         .map_err(|e| e.to_string())?
         .port();
-    let key = hash(rand::random::<[u8; 32]>());
-    let mut server = planner::start(&home, file, port, &key, dual, source.bytes, stop)?;
+    let mut server = planner::start(&home, file, port, dual, source.bytes, stop)?;
     let t = Instant::now();
-    let client = planner::client()?;
     loop {
         if stop.load(Ordering::SeqCst) {
             return Err("Canceled".into());
@@ -141,13 +136,7 @@ pub(crate) fn connect(
                     .into(),
             );
         }
-        if client
-            .get(format!("http://127.0.0.1:{port}/health"))
-            .bearer_auth(&key)
-            .timeout(Duration::from_secs(1))
-            .send()
-            .is_ok_and(|r| r.status().is_success())
-        {
+        if server.endpoint.ready(stop)? {
             break;
         }
         thread::sleep(Duration::from_millis(180))
@@ -156,9 +145,8 @@ pub(crate) fn connect(
         Connection {
             online: None,
             server: None,
-            url: format!("http://127.0.0.1:{port}/v1/chat/completions"),
+            bundled: Some(server.endpoint.clone()),
             role_gate: None,
-            key,
             model: "local".into(),
             ollama: false,
         },
@@ -193,38 +181,8 @@ fn completion(conn: &Connection, request: Value, stop: &AtomicBool) -> Result<(S
     if let Some(route) = &conn.server {
         return crate::endpoints::call(route, request, stop).map(|text| (text, false));
     }
-    const FAILED: &str = "The local model did not respond.";
-    let client = reqwest::Client::builder()
-        .http1_only()
-        .pool_max_idle_per_host(0)
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .retry(reqwest::retry::never())
-        .referer(false)
-        .connect_timeout(Duration::from_millis(750))
-        .timeout(Duration::from_secs(150))
-        .build()
-        .map_err(|_| FAILED)?;
-    let mut builder = client.post(&conn.url).json(&request);
-    if !conn.key.is_empty() {
-        builder = builder.bearer_auth(&conn.key)
-    }
-    let req = builder.build().map_err(|_| FAILED)?;
-    let reply = crate::model_http::transfer(
-        client,
-        req,
-        crate::model_http::Limits {
-            bytes: 524288,
-            failed: FAILED,
-            oversize: "Model reply too large.",
-            stopped: "Canceled.",
-        },
-        stop,
-    )?;
-    if reply.status != 200 {
-        return Err(format!("Local model returned HTTP {}.", reply.status));
-    }
-    let v: Value = serde_json::from_slice(&reply.data).map_err(|_| "Invalid local model reply.")?;
+    let endpoint = conn.bundled.as_ref().ok_or("Missing bundled model identity.")?;
+    let v = endpoint.complete(&request, Duration::from_secs(150), stop)?;
     let msg = &v["choices"][0]["message"];
     let result = msg["content"].as_str().unwrap_or_default().trim();
     if result.is_empty()
@@ -234,7 +192,7 @@ fn completion(conn: &Connection, request: Value, stop: &AtomicBool) -> Result<(S
         || !msg["function_call"].is_null()
         || (!msg["tool_calls"].is_null() && msg["tool_calls"] != json!([]))
         || crate::online::sensitive(result)
-        || (!conn.key.is_empty() && result.contains(&conn.key))
+        || endpoint.contains_key(result)
     {
         return Err("Model returned no usable text.".into());
     }

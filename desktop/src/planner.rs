@@ -19,8 +19,11 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub(crate) mod loopback;
+
 pub(crate) struct Host {
     pub(crate) process: Worker,
+    pub(crate) endpoint: loopback::Endpoint,
     _pins: Vec<fs::File>,
     pub(crate) device: Option<String>,
 }
@@ -28,7 +31,6 @@ pub(crate) fn start(
     path: &Path,
     model: &Path,
     port: u16,
-    key: &str,
     dual: bool,
     model_bytes: u64,
     stop: &AtomicBool,
@@ -68,11 +70,12 @@ pub(crate) fn start(
         engine.device.is_some(),
         crate::compute::cpu_percent(),
     )?;
+    let key = zeroize::Zeroizing::new(hash(rand::random::<[u8; 32]>()));
     let mut command = Command::new(exe);
     command
         .current_dir(&runtime)
         .env_clear()
-        .env("LLAMA_API_KEY", key)
+        .env("LLAMA_API_KEY", key.as_str())
         .env(
             "SystemRoot",
             std::env::var_os("SystemRoot").unwrap_or_default(),
@@ -110,9 +113,11 @@ pub(crate) fn start(
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     let mut process = Worker::start_suspended(&mut command, job)?;
+    let endpoint = loopback::Endpoint::new(process.process_handle()?, port, &key)?;
     process.resume(stop)?;
     let host = Host {
         process,
+        endpoint,
         _pins: engine.pins,
         device: engine.device,
     };
@@ -244,8 +249,6 @@ pub fn suggest(
         return Err("Enter a short selection request.".into());
     }
     let local = port == 0;
-    let client = client()?;
-    let secret = hash(rand::random::<[u8; 32]>());
     let mut host = None;
     let (port, model, label) = if local {
         let here = std::env::current_exe()
@@ -268,7 +271,7 @@ pub fn suggest(
             .map_err(|e| e.to_string())?
             .port();
         let size = fs::metadata(&file).map_err(|_| "GGUF unavailable.")?.len();
-        let mut server = start(&here, &file, port, &secret, false, size, stop)?;
+        let mut server = start(&here, &file, port, false, size, stop)?;
         let t = Instant::now();
         loop {
             if t.elapsed().as_secs() > 150
@@ -281,13 +284,7 @@ pub fn suggest(
             {
                 return Err("Local model stopped or failed to load.".into());
             }
-            if client
-                .get(format!("http://127.0.0.1:{port}/health"))
-                .bearer_auth(&secret)
-                .timeout(Duration::from_secs(1))
-                .send()
-                .is_ok_and(|v| v.status().is_success())
-            {
+            if server.endpoint.ready(stop)? {
                 break;
             }
             std::thread::sleep(Duration::from_millis(160))
@@ -328,40 +325,49 @@ pub fn suggest(
         "prepared",
         "none",
     )?;
-    let mut req = client
-        .post(format!("http://127.0.0.1:{port}/v1/chat/completions"))
-        .json(&body);
-    if local {
-        req = req.bearer_auth(&secret)
-    }
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(
-            req.send()
-                .map_err(|_| "Local inference failed.".to_string())
-                .and_then(response),
-        );
-    });
-    let value = loop {
-        if stop.load(Ordering::SeqCst) {
-            proof.record(
-                &p.plan_hash,
-                &policy,
-                &pre,
-                &pre,
-                "model.cancel",
-                "blocked",
-                "none",
-            )?;
-            return Err("Local request canceled. An external server may finish processing.".into());
-        }
-        match rx.recv_timeout(Duration::from_millis(80)) {
-            Ok(r) => break r?,
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
-            Err(_) => return Err("Inference stopped.".into()),
+    let result = if let Some(server) = &host {
+        server.endpoint.complete(&body, Duration::from_secs(35), stop)
+    } else {
+        let req = client()?
+            .post(format!("http://127.0.0.1:{port}/v1/chat/completions"))
+            .json(&body);
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(
+                req.send()
+                    .map_err(|_| "Local inference failed.".to_string())
+                    .and_then(response),
+            );
+        });
+        loop {
+            if stop.load(Ordering::SeqCst) {
+                break Err("Local request canceled.".into());
+            }
+            match rx.recv_timeout(Duration::from_millis(80)) {
+                Ok(r) => break r,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(_) => return Err("Inference stopped.".into()),
+            }
         }
     };
     drop(host);
+    if stop.load(Ordering::SeqCst) {
+        proof.record(
+            &p.plan_hash,
+            &policy,
+            &pre,
+            &pre,
+            "model.cancel",
+            "blocked",
+            "none",
+        )?;
+        return Err(if local {
+            "Local request canceled.".into()
+        } else {
+            "Local request canceled. An external server may finish processing.".into()
+        });
+    }
+    let value = result?;
     let raw = value["choices"][0]["message"]["content"]
         .as_str()
         .ok_or("No text from local model.")?;

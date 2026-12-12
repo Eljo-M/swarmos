@@ -11,7 +11,41 @@ fn quiet_child() {
     let Ok(mode) = std::env::var(FIXTURE) else {
         return;
     };
-    if mode == "echo" {
+    if mode == "parent" || mode == "restricted" {
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.args([
+            "--exact",
+            "windows::worker::tests::quiet_child",
+            "--nocapture",
+        ])
+        .env(
+            FIXTURE,
+            if mode == "parent" {
+                "hold"
+            } else {
+                "unexpected"
+            },
+        )
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null());
+        if mode == "parent" {
+            // Deliberately let the direct worker exit. The job still owns the
+            // short-lived child, which publishes its own marker to this pipe.
+            let descendant = cmd.stdout(Stdio::inherit()).spawn().unwrap();
+            drop(descendant);
+        } else {
+            // Windows can reject creation or terminate a disallowed process
+            // before user code runs. Both must prevent the sentinel.
+            if let Ok(output) = cmd.output() {
+                assert!(!output.status.success());
+                assert!(!String::from_utf8_lossy(&output.stdout).contains("unexpected-child-ran"));
+            }
+            println!("process-limit-confirmed");
+        }
+    } else if mode == "unexpected" {
+        println!("unexpected-child-ran");
+    } else if mode == "echo" {
         let mut input = Vec::new();
         io::stdin().take(300_000).read_to_end(&mut input).unwrap();
         assert_eq!(input, vec![b'x'; 256 * 1024]);
@@ -52,6 +86,48 @@ fn await_marker(output: ChildStdout, marker: &'static str) {
     assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(true));
 }
 
+#[test]
+fn reaps_descendants_after_leader_exit_even_with_another_job_handle() {
+    let (mut worker, _, output) = fixture("parent", 1);
+    let count = worker.job.as_ref().unwrap().retained_probe();
+    worker.resume(&AtomicBool::new(false)).unwrap();
+    await_marker(output, "worker-holding");
+    assert_eq!(
+        unsafe { WaitForSingleObject(worker.child.as_raw_handle(), 2500) },
+        WAIT_OBJECT_0
+    );
+    // The descendant sent the marker. Count can include a console host in
+    // addition to the fixture. The important transition is to an empty job.
+    assert!(count().is_some_and(|n| n > 0));
+    worker.shutdown();
+    let start = std::time::Instant::now();
+    while count() != Some(0) && start.elapsed() < Duration::from_secs(1) {
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(count(), Some(0));
+}
+#[test]
+fn inference_and_probe_jobs_block_descendants_before_user_code() {
+    for job in [
+        Job::probe().unwrap(),
+        Job::model(491400032, false, false, 60).unwrap(),
+    ] {
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.args([
+            "--exact",
+            "windows::worker::tests::quiet_child",
+            "--nocapture",
+        ])
+        .env(FIXTURE, "restricted")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+        let mut worker = Worker::start_suspended(&mut cmd, job).unwrap();
+        let output = worker.take_stdout().unwrap();
+        worker.resume(&AtomicBool::new(false)).unwrap();
+        await_marker(output, "process-limit-confirmed");
+    }
+}
 #[test]
 fn cancellation_preserves_suspension_and_reaps_only_that_worker() {
     let (mut first, _, _) = fixture("hold", 2);

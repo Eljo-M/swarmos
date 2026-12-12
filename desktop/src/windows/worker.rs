@@ -95,6 +95,14 @@ impl Worker {
         self.child.id()
     }
 
+    /// Duplicate the already held child handle for local IPC verification.
+    /// Never reopen by a numeric PID that may have been recycled.
+    pub(crate) fn process_handle(&self) -> Result<std::os::windows::io::OwnedHandle> {
+        use std::os::windows::io::AsHandle;
+        self.child.as_handle().try_clone_to_owned()
+            .map_err(|_| "Cannot retain the model worker identity.".into())
+    }
+
     pub(crate) fn resume(&mut self, stop: &AtomicBool) -> Result<()> {
         if self.started {
             return Err("This Windows worker has already started.".into());
@@ -119,16 +127,17 @@ impl Worker {
         self.child.try_wait()
     }
     pub(crate) fn shutdown(&mut self) {
-        // Release the last, non-inheritable job handle first, including on
-        // IPC errors or unwinding. Bound the wait even if a driver stalls.
+        // Stop all assigned processes first. Kill-on-close also applies if
+        // the supervisor crashes before it reaches this shutdown path.
         let Some(job) = self.job.take() else { return };
+        job.terminate_tree();
         drop(job);
         if unsafe { WaitForSingleObject(self.child.as_raw_handle(), 100) } != 0 {
             // A failed recheck may have found that kill-on-close itself
             // changed. Target the held child handle only, never a recycled PID.
             let _ = self.child.kill();
             unsafe {
-                WaitForSingleObject(self.child.as_raw_handle(), 900);
+                WaitForSingleObject(self.child.as_raw_handle(), 750);
             }
         }
     }

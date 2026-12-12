@@ -16,6 +16,7 @@ pub(crate) struct Job {
     handle: HANDLE,
     rate: u32,
     memory: usize,
+    single_process: bool,
 }
 impl Drop for Job {
     fn drop(&mut self) {
@@ -58,11 +59,11 @@ impl Job {
         // Windows expresses a child job's rate relative to a capped parent.
         let cpus = std::thread::available_parallelism().map_or(1, |n| n.get() as u32);
         let rate = (10_000 / cpus).clamp(2500, 6000) / workers as u32;
-        Self::bounded(rate, MEMORY)
+        Self::bounded(rate, MEMORY, false)
     }
 
     pub(crate) fn probe() -> Result<Self> {
-        Self::bounded(5000, 1024 * 1024 * 1024)
+        Self::bounded(5000, 1024 * 1024 * 1024, true)
     }
 
     /// Host commit only. Model weights can be mapped, and the runtime also
@@ -79,10 +80,17 @@ impl Job {
             .and_then(|mib| mib.checked_mul(MIB))
             .and_then(|cap| usize::try_from(cap).ok())
             .ok_or("Unsupported local model size.")?;
-        Self::bounded(u32::from(percent) * 100, memory)
+        Self::bounded(u32::from(percent) * 100, memory, true)
     }
 
-    fn bounded(rate: u32, memory: usize) -> Result<Self> {
+    fn flags(single_process: bool) -> u32 {
+        if single_process {
+            FLAGS | JOB_OBJECT_LIMIT_ACTIVE_PROCESS
+        } else {
+            FLAGS
+        }
+    }
+    fn bounded(rate: u32, memory: usize, single_process: bool) -> Result<Self> {
         let raw = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
         if raw.is_null() {
             return Err("Could not create a Windows job.".into());
@@ -91,9 +99,11 @@ impl Job {
             handle: raw,
             rate,
             memory,
+            single_process,
         };
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        limits.BasicLimitInformation.LimitFlags = FLAGS;
+        limits.BasicLimitInformation.LimitFlags = Self::flags(single_process);
+        limits.BasicLimitInformation.ActiveProcessLimit = u32::from(single_process);
         limits.JobMemoryLimit = memory;
         job.set(JobObjectExtendedLimitInformation, &limits)?;
         let cpu = JOBOBJECT_CPU_RATE_CONTROL_INFORMATION {
@@ -130,6 +140,52 @@ impl Job {
         self.verify_limits()
     }
 
+    fn active(handle: HANDLE) -> Option<u32> {
+        let mut basic = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+        let size = std::mem::size_of_val(&basic) as u32;
+        let mut length = 0;
+        // SAFETY: Job or an owned test duplicate retains this exact handle.
+        let ok = unsafe {
+            QueryInformationJobObject(
+                handle,
+                JobObjectBasicAccountingInformation,
+                std::ptr::from_mut(&mut basic).cast(),
+                size,
+                &mut length,
+            )
+        };
+        (ok != 0 && length == size).then_some(basic.ActiveProcesses)
+    }
+
+    /// The leader may have exited while helpers still hold a pipe. Request
+    /// termination even if another handle delays last-close semantics. Never
+    /// target the caller's ambient job or enumerate unrelated processes.
+    pub(super) fn terminate_tree(&self) {
+        if Self::active(self.handle) == Some(0) {
+            return;
+        }
+        // SAFETY: assigned only our suspended worker, never a user app.
+        if unsafe { TerminateJobObject(self.handle, 1) } == 0 {
+            return;
+        }
+        let start = std::time::Instant::now();
+        while start.elapsed() < std::time::Duration::from_millis(150) {
+            match Self::active(self.handle) {
+                None | Some(0) => return,
+                Some(_) => std::thread::sleep(std::time::Duration::from_millis(5)),
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn retained_probe(&self) -> impl Fn() -> Option<u32> + 'static {
+        use std::os::windows::io::BorrowedHandle;
+        let owned = unsafe { BorrowedHandle::borrow_raw(self.handle) }
+            .try_clone_to_owned()
+            .unwrap();
+        move || Self::active(owned.as_raw_handle())
+    }
+
     fn verify_limits(&self) -> Result<()> {
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         let mut cpu = JOBOBJECT_CPU_RATE_CONTROL_INFORMATION::default();
@@ -146,10 +202,13 @@ impl Job {
             )
         } == 0
             || length != size
-            || limits.BasicLimitInformation.LimitFlags != FLAGS
+            || limits.BasicLimitInformation.LimitFlags != Self::flags(self.single_process)
+            || (self.single_process && limits.BasicLimitInformation.ActiveProcessLimit != 1)
             || limits.JobMemoryLimit != self.memory
         {
-            return Err("Windows did not confirm the worker memory cap and kill-on-close.".into());
+            return Err(
+                "Windows did not confirm the worker memory, process and lifetime limits.".into(),
+            );
         }
         let size = std::mem::size_of_val(&cpu) as u32;
         if unsafe {
@@ -197,6 +256,17 @@ mod tests {
         assert!(Job::model(u64::MAX, false, false, 60).is_err());
     }
 
+    #[test]
+    fn changed_model_process_limit_is_refused() {
+        let job = Job::probe().unwrap();
+        job.verify_limits().unwrap();
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        limits.BasicLimitInformation.LimitFlags = Job::flags(true);
+        limits.BasicLimitInformation.ActiveProcessLimit = 2;
+        limits.JobMemoryLimit = job.memory;
+        job.set(JobObjectExtendedLimitInformation, &limits).unwrap();
+        assert!(job.verify_limits().is_err());
+    }
     #[test]
     fn changed_memory_or_lifetime_policy_is_refused() {
         // Modify only empty, unnamed fixture jobs. No process is ever bound.
