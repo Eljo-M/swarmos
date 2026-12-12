@@ -7,8 +7,10 @@ python check_research.py --source-proof REDACTED_DIR --source-pin TRUSTED_ANCHOR
 Acquire {anchor, source_anchor, plan_hash} outside the export, from the reviewed
 session. Use a separate source anchor for standalone redacted checks. Use fixed
 local copies. No files are executed, rendered, extracted or sent anywhere.
-This verifies software provenance and files, not factuality, origin server
-identity, peer review, human approval or the elapsed time of a run.
+Use --algorithm ES256-TPM-PCP for independently pinned platform receipts.
+Both checks default to Ed25519-SW. Signing provenance and local file integrity
+cannot establish hardware attestation, factuality, server identity, peer
+review, human approval or the elapsed time of a run.
 
 A redacted list omits the full collection. Its DOI labels alone are unverified.
 With a bundle, each selected source's digest can be reconstructed from its
@@ -34,7 +36,7 @@ if __package__:
     from . import check_work as work
 else:
     import check_work as work
-from receipt_verifier.verify import Frontier, signature_checker
+from receipt_verifier.verify import Frontier
 
 require, digest, parse, binary = work.require, work.digest, work.parse, work.binary
 OUTPUTS = ["Study.pdf", "Briefing.pptx", "Evidence.xlsx"]
@@ -101,26 +103,27 @@ def inventory(folder, expected):
     require(not remaining, "missing file")
 
 
-def anchor(a, count, schemas):
+def anchor(a, count, schemas, *, algorithm=work.SOFTWARE):
     require(schemas["anchor"].is_valid(a), "invalid anchor")
     integer(a["v"], 1, 1)
     integer(a["count"], count, count)
     require(RUN.fullmatch(a["run"]), "invalid run identifier")
-    for key in ("public_key", "nonce", "final_hash"):
+    work.pinned_checker(algorithm, a["public_key"])
+    for key in ("nonce", "final_hash"):
         binary(a[key], 32)
 
 
-def ledger(data, a, plan, policy, schemas):
+def ledger(data, a, plan, policy, schemas, *, algorithm=work.SOFTWARE):
     """Validate the same envelope bytes used for subsequent typed edge checks."""
     require(data.endswith(b"\n") and data.count(b"\n") == a["count"], "wrong receipt count")
-    check = signature_checker("Ed25519-SW", a["public_key"])
+    check = work.pinned_checker(algorithm, a["public_key"])
     tree = Frontier()
     previous = "0" * 64
     steps = []
     for i, line in enumerate(data[:-1].split(b"\n")):
         require(0 < len(line) <= 35000, "invalid line size")
         env = parse(line)
-        require(schemas["envelope"].is_valid(env) and env["alg"] == "Ed25519-SW"
+        require(schemas["envelope"].is_valid(env) and env["alg"] == algorithm
                 and env["public_key"] == a["public_key"], "untrusted envelope")
         raw = binary(env["body"])
         try:
@@ -222,15 +225,15 @@ def project(row, locator, provider_hash):
     return ordered
 
 
-def verify_sources(folder, trusted_anchor, brief=None):
+def verify_sources(folder, trusted_anchor, brief=None, *, algorithm=work.SOFTWARE):
     folder = directory(folder)
     inventory(folder, {"locators.json", "receipts.jsonl"})
     doc = parse(load(folder / "locators.json", 131072))
     fields(doc, "anchor providers retrieved_utc_ms topic requested abstracts metadata_only complete locators note")
     schemas = work.validators()
     a = trusted_anchor
-    anchor(a, 5, schemas)
-    anchor(doc["anchor"], 5, schemas)
+    anchor(a, 5, schemas, algorithm=algorithm)
+    anchor(doc["anchor"], 5, schemas, algorithm=algorithm)
     require(doc["anchor"] == a, "unexpected source anchor")
     text(doc["topic"], 120)
     integer(doc["requested"], 1, 60)
@@ -241,7 +244,8 @@ def verify_sources(folder, trusted_anchor, brief=None):
             "inconsistent source count")
     inputs = requests(doc["topic"], doc["requested"])
     plan = digest(encode(["research/v1", a["run"], doc["topic"], doc["requested"], inputs]))
-    steps = ledger(load(folder / "receipts.jsonl", 65536), a, plan, SOURCE_POLICY, schemas)
+    steps = ledger(load(folder / "receipts.jsonl", 65536), a, plan, SOURCE_POLICY, schemas,
+                   algorithm=algorithm)
     providers = doc["providers"]
     require(type(providers) is list and len(providers) == 2, "wrong provider roster")
     for i, (name, item) in enumerate(zip(PROVIDERS, providers)):
@@ -300,6 +304,7 @@ def verify_sources(folder, trusted_anchor, brief=None):
             require(digest(encode(collection)) == steps[4][3], "signed collection does not match evidence")
             reconstructed = True
     return dict(source_run=a["run"], source_receipts=5, source_chain_verified=True,
+                algorithm=algorithm, hardware_attested=False,
                 provider_response_hashes=[item["hash"] for item in providers],
                 signed_collection_digest=steps[4][3], selected_projections_checked=len(projections),
                 redacted_locator_count=len(locators), full_collection_reconstructed=reconstructed,
@@ -334,14 +339,14 @@ def renderer(name, data):
         raise work.Rejected("unreadable Office container") from exc
 
 
-def verify(folder, pin_path, source_proof=None, *, commitments_only=False):
+def verify(folder, pin_path, source_proof=None, *, commitments_only=False, algorithm=work.SOFTWARE):
     folder = directory(folder)
     pin = external(pin_path, folder)
     fields(pin, "anchor source_anchor plan_hash")
     schemas = work.validators()
     a, source = pin["anchor"], pin["source_anchor"]
-    anchor(a, 11, schemas)
-    anchor(source, 5, schemas)
+    anchor(a, 11, schemas, algorithm=algorithm)
+    anchor(source, 5, schemas, algorithm=algorithm)
     require(a["run"] != source["run"] and a["nonce"] != source["nonce"]
             and a["public_key"] == source["public_key"], "wrong source signer or reused identity")
     expected = {"files.json", "receipts.jsonl", "anchor.json"}
@@ -349,7 +354,7 @@ def verify(folder, pin_path, source_proof=None, *, commitments_only=False):
         expected.update([*OUTPUTS, "plan.json"])
     inventory(folder, expected)
     disk_anchor = parse(load(folder / "anchor.json", 4096))
-    anchor(disk_anchor, 11, schemas)
+    anchor(disk_anchor, 11, schemas, algorithm=algorithm)
     require(disk_anchor == a, "wrong export anchor")
     plan_hash = pin["plan_hash"]
     binary(plan_hash, 32)
@@ -360,11 +365,12 @@ def verify(folder, pin_path, source_proof=None, *, commitments_only=False):
         plan = parse(raw)
         fields(plan, "v run source_anchor ids brief outputs")
         integer(plan["v"], 1, 1)
-        anchor(plan["source_anchor"], 5, schemas)
+        anchor(plan["source_anchor"], 5, schemas, algorithm=algorithm)
         require(plan["run"] == a["run"] and plan["source_anchor"] == source
                 and plan["outputs"] == OUTPUTS, "wrong research export scope")
         brief_check(plan["brief"], plan["ids"])
-    steps = ledger(load(folder / "receipts.jsonl", 131072), a, plan_hash, BUNDLE_POLICY, schemas)
+    steps = ledger(load(folder / "receipts.jsonl", 131072), a, plan_hash, BUNDLE_POLICY, schemas,
+                   algorithm=algorithm)
     require(steps[0] == ("research.approve", "prepared", source["final_hash"], plan_hash),
             "missing approved source link")
     manifest = load(folder / "files.json", 4096)
@@ -400,15 +406,16 @@ def verify(folder, pin_path, source_proof=None, *, commitments_only=False):
     if commitments_only:
         result = dict(complete=False, commitments_verified=True, output_bytes_checked=False,
                       run=a["run"], source_run=source["run"], receipts=11, files=files,
+                      algorithm=algorithm, hardware_attested=False,
                       source_chain_verified=False, plan_checked=False, answer_accuracy_checked=False)
         if source_proof is not None:
-            result.update(verify_sources(source_proof, source))
+            result.update(verify_sources(source_proof, source, algorithm=algorithm))
         return result
     result = dict(complete=True, output_bytes_checked=True, plan_checked=True, run=a["run"], source_run=source["run"], receipts=11, files=files,
-                  selected=len(plan["ids"]), source_chain_verified=False, hardware_attested=False,
+                  selected=len(plan["ids"]), source_chain_verified=False, hardware_attested=False, algorithm=algorithm,
                   answer_accuracy_checked=False, rendered_content_checked=False)
     if source_proof is not None:
-        result.update(verify_sources(source_proof, source, plan["brief"]))
+        result.update(verify_sources(source_proof, source, plan["brief"], algorithm=algorithm))
     return result
 
 
@@ -418,15 +425,17 @@ def main():
     cli.add_argument("pin", nargs="?")
     cli.add_argument("--source-proof")
     cli.add_argument("--source-pin")
+    work.algorithm_arg(cli)
     cli.add_argument("--commitments-only", action="store_true",
                      help="Verify a redacted receipt set. Excludes the plan and document bytes.")
     args = cli.parse_args()
     try:
         if args.folder and args.pin and not args.source_pin:
-            result = verify(args.folder, args.pin, args.source_proof, commitments_only=args.commitments_only)
+            result = verify(args.folder, args.pin, args.source_proof, commitments_only=args.commitments_only,
+                            algorithm=args.algorithm)
         elif not args.commitments_only and not args.folder and not args.pin and args.source_pin and args.source_proof:
             folder = directory(args.source_proof)
-            result = verify_sources(folder, external(args.source_pin, folder))
+            result = verify_sources(folder, external(args.source_pin, folder), algorithm=args.algorithm)
         else:
             cli.error("provide an export and independent pin, or source proof and source pin")
     except work.Rejected as exc:

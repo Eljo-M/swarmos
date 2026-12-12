@@ -7,6 +7,8 @@ returned anchor and server responses (the two JSON-RPC *result* objects, in
 slot order). Supply integer-only JSON data. Optionally supply overlap, a list
 of {slot, entered_ns, released_ns} recorded at the servers on one monotonic
 clock. If present, both handler intervals must overlap.
+Pass --algorithm ES256-TPM-PCP for independently pinned platform receipts.
+The default is Ed25519-SW. Either profile requires a trusted public key.
 
 The input is private. This script never contacts servers, prints arguments,
 runs tools or reads paths from model text. Preserve the pin independently of
@@ -195,7 +197,7 @@ def corroboration(pin, outstanding):
     return elapsed
 
 
-def verify(folder, pin_path):
+def verify(folder, pin_path, *, algorithm=work.SOFTWARE):
     folder = Path(folder).absolute()
     pin_path = Path(pin_path).absolute()
     work.safe_directory(folder)
@@ -221,7 +223,8 @@ def verify(folder, pin_path):
         data = projected_bytes(response, pin["mcp"][i]["version"])
         require(work.load(folder / name, work.MAX_FILE) == data, "server output projection mismatch")
         expected.append((commitments[i], digest(encode(response)), digest(data), digest(data)))
-    steps = work.records(work.load(folder / "receipts.jsonl", 1024 * 1024), pin, plan["grant"], schemas)
+    steps = work.records(work.load(folder / "receipts.jsonl", 1024 * 1024), pin, plan["grant"], schemas,
+                         algorithm=algorithm)
     outstanding = replay(steps, expected)
     overlap = corroboration(pin, outstanding)
     return {"complete": True, "plan_hash": pin["plan_hash"], "receipts": len(steps),
@@ -229,16 +232,17 @@ def verify(folder, pin_path):
                       for call, result, file, _ in expected],
             "both_prepared_before_first_response": outstanding,
             "observed_handler_overlap_ns": overlap, "timings_signed": False,
-            "server_effects_verified": False, "hardware_attested": False}
+            "server_effects_verified": False, "algorithm": algorithm, "hardware_attested": False}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder")
     parser.add_argument("pin")
+    work.algorithm_arg(parser)
     args = parser.parse_args()
     try:
-        result = verify(args.folder, args.pin)
+        result = verify(args.folder, args.pin, algorithm=args.algorithm)
     except work.Rejected as exc:
         sys.exit("Evidence rejected: " + str(exc))
     except (OSError, ValueError, RecursionError, RuntimeError, TypeError):

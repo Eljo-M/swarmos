@@ -18,10 +18,10 @@ def encoded(v):
 def h(v):
     return sha256(v).hexdigest()
 
-def fixture(root, mode='complete'):
+def fixture(root, mode='complete', *, key=None):
     folder = root / 'work-test'
     folder.mkdir()
-    key=Ed25519PrivateKey.generate()
+    key=key or Ed25519PrivateKey.generate()
     pub=key.public_key().public_bytes_raw().hex()
     nonce=h(b'n')
     products=[('Analyst','table','tsv',b'column\tblank\tnumeric\tsum\n1\t0\t1\t2\n'),
@@ -96,7 +96,7 @@ def fixture(root, mode='complete'):
                     tool_invocations=[event],policy_proof=h(encoded(grant)),rollback_pointer='none',
                     previous=prior,merkle_root=level[0].hex(),status=status))
         sig=key.sign(b'SwarmOS/receipt/v1\x00'+rec)
-        ledger+=encoded(dict(alg='Ed25519-SW',body=rec.hex(),public_key=pub,signature=sig.hex()))+b'\n'
+        ledger+=encoded(dict(alg=getattr(key,'fixture_algorithm','Ed25519-SW'),body=rec.hex(),public_key=pub,signature=sig.hex()))+b'\n'
         prior,state=h(rec),post
     (folder/'receipts.jsonl').write_bytes(ledger)
     a=dict(v=1,run='test',public_key=pub,nonce=nonce,count=len(actions),final_hash=prior)

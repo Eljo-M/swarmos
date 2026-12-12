@@ -1,0 +1,46 @@
+{
+  "copies": {
+    "anchor": {
+      "v": 1,
+      "run": "7050d37df7bb29cc681364d03fb5e616",
+      "nonce": "1c4d066e552807736aeb16eb922a4684f973f4e45131c2b5c78d38c92906d894",
+      "public_key": "049567a98ec8b9f418a76449643e407f5a61089daab5d1f038740abf7863594cb8561e0441a9199e0cb8d03d3b5513289b284453d0ad8c9c2ca635ab1868884f64",
+      "final_hash": "36ecb9d816fb511f326728606a441503c250e7e903c969dcc5c7158130aba025",
+      "count": 3
+    },
+    "plan_hash": "fef1a4927a0f847c044b06790e7c3a9c5a3ec24172d4f3659c6d4b0b62ec0cb0"
+  },
+  "copies-read": {
+    "anchor": {
+      "v": 1,
+      "run": "a07e690658cc10e6157ec7a288a87b06",
+      "nonce": "2940de7d5119a1858b6ecb3581e0a04659d6fafed23343a5b3b4a621c5239827",
+      "public_key": "049567a98ec8b9f418a76449643e407f5a61089daab5d1f038740abf7863594cb8561e0441a9199e0cb8d03d3b5513289b284453d0ad8c9c2ca635ab1868884f64",
+      "final_hash": "5c4cc7eedbd4215abc70b05957f26a20fd030045290934eaee194a7a1f57ff7d",
+      "count": 2
+    },
+    "plan_hash": "56b2e2611c77600773f18e9f7cef6b5e24a31ffba864b23a4bed32b6793bb84a"
+  },
+  "editor": {
+    "anchor": {
+      "v": 1,
+      "run": "73c9454255e9150d63712d24fa6fdb8d",
+      "nonce": "99b3a1f028c5b1a03c536c40f20b31e0c3a3c91b1c46bdd468281714ccf8d6e1",
+      "public_key": "049567a98ec8b9f418a76449643e407f5a61089daab5d1f038740abf7863594cb8561e0441a9199e0cb8d03d3b5513289b284453d0ad8c9c2ca635ab1868884f64",
+      "final_hash": "0b06604fe3f02c30f0a73f402d6136c67ccae23ae3f9e44032c08cc5bd690488",
+      "count": 4
+    },
+    "plan_hash": "12509448cec432d5a079cc19073ca9255c1ece409b559506bfa6bcb4fd29f2ca"
+  },
+  "editor-read": {
+    "anchor": {
+      "v": 1,
+      "run": "3f939445058559d886164cbaa9e515bd",
+      "nonce": "042b7eeca8010e76e2daf231a6605ac6007d1f7af226447acea5d6f942c5cd3d",
+      "public_key": "049567a98ec8b9f418a76449643e407f5a61089daab5d1f038740abf7863594cb8561e0441a9199e0cb8d03d3b5513289b284453d0ad8c9c2ca635ab1868884f64",
+      "final_hash": "c43f00dfcdf2fd482877474ca4b3cc4f0d2822a371d4894fcd421b7d55cdceec",
+      "count": 2
+    },
+    "plan_hash": "113c2ae89250f5ef738f258937c257f9e28cb367ec35737bfbdca3305d6920e3"
+  }
+}

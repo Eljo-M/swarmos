@@ -39,17 +39,17 @@ def sign(folder, anchor, plan_hash, policy, sequence, key):
                             pre_state_hash=state, post_state_hash=post, merkle_root=level[0].hex(),
                             tool_invocations=[event], rollback_pointer="none", status=status))
             signature = key.sign(b"SwarmOS/receipt/v1\0" + body)
-            f.write(raw(dict(alg="Ed25519-SW", body=body.hex(), public_key=anchor["public_key"],
+            f.write(raw(dict(alg=getattr(key,"fixture_algorithm","Ed25519-SW"), body=body.hex(), public_key=anchor["public_key"],
                              signature=signature.hex())) + b"\n")
             previous, state = h(body), post
     anchor.update(count=len(sequence), final_hash=previous)
     (folder / "anchor.json").write_bytes(raw(anchor))
 
 
-def fixture(root, mode="good"):
+def fixture(root, mode="good", *, key=None):
     folder = root / "work-demo"
     folder.mkdir()
-    key = Ed25519PrivateKey.generate()
+    key = key or Ed25519PrivateKey.generate()
     anchor = dict(v=1, run="demo", nonce=h(b"session"),
                   public_key=key.public_key().public_bytes_raw().hex())
     files, jobs, summaries, results, nodes, apps = [], [], [], [], [], []

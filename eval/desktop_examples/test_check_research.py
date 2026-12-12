@@ -48,7 +48,8 @@ def chain(key, run, plan, policy, rows, error):
                 body[k] = value
         data = encode(body)
         signature = key.sign(b"SwarmOS/receipt/v1\0" + data)
-        raw += encode(dict(alg="Ed25519-SW", public_key=pub, body=data.hex(), signature=signature.hex())) + b"\n"
+        raw += encode(dict(alg=getattr(key,"fixture_algorithm","Ed25519-SW"), public_key=pub,
+                           body=data.hex(), signature=signature.hex())) + b"\n"
         previous = h(data)
     return dict(v=1, run=run, nonce=nonce, public_key=pub, final_hash=previous, count=len(rows)), raw
 
@@ -61,12 +62,12 @@ def package(kind):
     return out.getvalue()
 
 
-def fixture(root, mode=None):
+def fixture(root, mode=None, *, key=None):
     root = Path(root)
     bundle, source = root/"bundle", root/"source"
     bundle.mkdir()
     source.mkdir()
-    key = Ed25519PrivateKey.generate()
+    key = key or Ed25519PrivateKey.generate()
     query = "solar photovoltaic energy"
     runs = ["a"*32, "b"*32]
     requests = checker.requests(query, 3)

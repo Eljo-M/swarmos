@@ -8,7 +8,9 @@ returned Done.anchor under keys plan_hash, files and anchor. Do not derive it
 from the folder under test. Verify a stationary local copy. Files are never
 executed. Exit 0 means complete, 2 means a valid partial run, 1 means rejected.
 
-Verification binds the graph, signed software receipts and current bytes.
+The default profile is Ed25519-SW. Pass --algorithm ES256-TPM-PCP only
+when the independent signing policy specifies the P-256 profile.
+Verification binds the graph, signed receipts and current bytes.
 It cannot establish answer accuracy, model identity, hardware attestation,
 historical grant timing or the contents of unpublished argument commitments.
 """
@@ -26,7 +28,21 @@ from jsonschema import Draft202012Validator
 
 EVAL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(EVAL))
-from receipt_verifier.verify import Rejected, binary, require, unique, verify as verify_receipts
+from receipt_verifier.verify import Rejected, binary, require, signature_checker, unique, verify as verify_receipts
+
+SOFTWARE = "Ed25519-SW"
+ALGORITHMS = (SOFTWARE, "ES256-TPM-PCP")
+
+
+def algorithm_arg(parser):
+    parser.add_argument("--algorithm", choices=ALGORITHMS, default=SOFTWARE,
+                        help="Pin the signing profile independently. Signature verification cannot establish hardware attestation.")
+
+
+def pinned_checker(algorithm, public_key):
+    """Use the caller's policy, never an envelope's advertised algorithm."""
+    require(type(algorithm) is str and algorithm in ALGORITHMS, "unsupported signing profile")
+    return signature_checker(algorithm, public_key)
 
 # Locked v1 schema digests. Resolve only bundled files, never a URL from a run.
 SCHEMAS = {
@@ -125,12 +141,13 @@ def graph(plan, anchor, files):
     return tools, needs
 
 
-def records(raw, pin, grant, schemas):
+def records(raw, pin, grant, schemas, *, algorithm=SOFTWARE):
     anchor = pin["anchor"]
     require(raw.endswith(b"\n") and raw.count(b"\n") == anchor["count"] <= 26,
             "receipt count mismatch")
     # Use the same signed byte stream for cryptographic and semantic checks.
-    chain = verify_receipts(BytesIO(raw), **anchor)
+    pinned_checker(algorithm, anchor["public_key"])
+    chain = verify_receipts(BytesIO(raw), algorithm=algorithm, **anchor)
     require(chain["plan_hash"] == chain["initial_state"] == pin["plan_hash"],
             "chain differs from approved plan")
     policy = digest(json.dumps(grant, separators=(",", ":"), ensure_ascii=False).encode())
@@ -194,7 +211,7 @@ def replay(steps, tools, needs):
     return complete, saved
 
 
-def verify(folder, pin_path):
+def verify(folder, pin_path, *, algorithm=SOFTWARE):
     folder = Path(folder).absolute()
     pin_path = Path(pin_path).absolute()
     safe_directory(folder)
@@ -212,7 +229,8 @@ def verify(folder, pin_path):
     plan = parse(manifest)
     require(schemas["plan"].is_valid(plan), "invalid plan")
     tools, needs = graph(plan, anchor, pin["files"])
-    steps = records(load(folder / "receipts.jsonl", 1024*1024), pin, plan["grant"], schemas)
+    steps = records(load(folder / "receipts.jsonl", 1024*1024), pin, plan["grant"], schemas,
+                    algorithm=algorithm)
     complete, saved = replay(steps, tools, needs)
     files = {pin["files"][i]: expected for i, expected in saved.items()}
     inventory = set(files) | {"anchor.json", "plan.json", "receipts.jsonl"}
@@ -223,16 +241,17 @@ def verify(folder, pin_path):
     for name, expected in files.items():
         require(digest(load(folder / name, MAX_FILE)) == expected, "saved content mismatch")
     return {"complete": complete, "run": anchor["run"], "receipts": len(steps), "files": files,
-            "hardware_attested": False, "answer_accuracy_checked": False}
+            "algorithm": algorithm, "hardware_attested": False, "answer_accuracy_checked": False}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder")
     parser.add_argument("pin")
+    algorithm_arg(parser)
     args = parser.parse_args()
     try:
-        result = verify(args.folder, args.pin)
+        result = verify(args.folder, args.pin, algorithm=args.algorithm)
     except Rejected as exc:
         sys.exit("Evidence rejected: " + str(exc))
     except (OSError, ValueError, RecursionError, RuntimeError):

@@ -6,6 +6,10 @@ Python: check_queue.verify(workspace, pin_path) returns a redacted summary or
 raises Rejected on invalid or inaccessible evidence. CLI exits 0 for every current
 task accepted, 2 for an intact partial plan, 1 for rejection. Never supply
 an untrusted pin derived from the directories under review.
+The whole queue uses the same externally selected signing profile and key.
+Use --algorithm ES256-TPM-PCP or algorithm="ES256-TPM-PCP" for platform
+receipts. The default Ed25519-SW rejects platform receipts. A signature
+alone cannot establish hardware attestation.
 
 Pin v1 API (JSON, UTF-8)
   {v:1, source:QUEUE_ANCHOR_OR_NULL, proposal?:{goal,model,workers,jobs},
@@ -26,6 +30,11 @@ Use local stationary copies named queue-RUN, handoff-RUN and the native
 prefix-RUN. Copy anchor.json and receipts.jsonl for each. Include
 commitments.json in each handoff directory. No original output files,
 credentials, model calls or HTTP services are required or opened.
+
+Optional --files-with-host SHA256 requests strict on-disk validation for every
+accepted operation. Supply the trusted Windows helper digest separately. This
+profile requires literal jobs and all locally saved replay and gallery files.
+Only Calculator and photo results are supported. Other tools fail closed.
 
 The signed proof binds task order, dependencies, result anchors and operator
 acceptance. Distinct sibling acceptances have no signed total order. Receipt
@@ -118,8 +127,10 @@ def proposal_commitment(p):
 
 
 class Proof:
-    def __init__(self, base):
+    def __init__(self, base, *, algorithm=fmt.work.SOFTWARE):
         self.root = fmt.directory(base)
+        require(type(algorithm) is str and algorithm in fmt.work.ALGORITHMS, "unsupported signing profile")
+        self.algorithm = algorithm
         self.schemas = fmt.work.validators()
         self.signer = None
         self.seen = set()
@@ -127,7 +138,7 @@ class Proof:
 
     def read(self, prefix, anchor, count=None):
         integer(anchor["count"], 1, 1024)
-        fmt.anchor(anchor, count or anchor["count"], self.schemas)
+        fmt.anchor(anchor, count or anchor["count"], self.schemas, algorithm=self.algorithm)
         self.signer = self.signer or anchor["public_key"]
         require(self.signer == anchor["public_key"], "different signing identity")
         for field in ("run", "nonce", "final_hash"):
@@ -140,7 +151,7 @@ class Proof:
                 expected.add("commitments.json")
             fmt.inventory(folder, expected)
         disk = parse(fmt.load(folder / "anchor.json", 4096))
-        fmt.anchor(disk, anchor["count"], self.schemas)
+        fmt.anchor(disk, anchor["count"], self.schemas, algorithm=self.algorithm)
         require(disk == anchor, "pin differs from local anchor")
         data = fmt.load(folder / "receipts.jsonl", 4*1024*1024)
         self.total += len(data)
@@ -151,7 +162,7 @@ class Proof:
         plan, policy = first["plan_hash"], first["policy_proof"]
         binary(plan, 32)
         binary(policy, 32)
-        rows = fmt.ledger(data, anchor, plan, policy, self.schemas)
+        rows = fmt.ledger(data, anchor, plan, policy, self.schemas, algorithm=self.algorithm)
         return folder, plan, policy, rows
 
     def handoff(self, event, kind, before):
@@ -259,10 +270,16 @@ def work_result(rows, external):
             and ("mcp" in tools.values()) == external, BAD)
 
 
-def native(proof, a, job, subject):
+def native(proof, a, job, subject, files_with_host=None):
     name, count = job["tool"], job["count"]
     require(name in PREFIX and (subject is None or subject.strip()), BAD)
-    _, plan, policy, rows = proof.read(PREFIX[name], a)
+    folder, plan, policy, rows = proof.read(PREFIX[name], a)
+    if files_with_host is not None:
+        if __package__:
+            from .queue_files import check
+        else:
+            from queue_files import check
+        check(folder, a, job, subject, rows, files_with_host, policy, plan, algorithm=proof.algorithm)
     if name == "research":
         return research(rows, plan, policy, subject, a["run"])
     if name == "photos":
@@ -321,8 +338,10 @@ def native(proof, a, job, subject):
     require(rows[-1][3] == digest(encode(saved)), BAD)
 
 
-def _verify(workspace, pin_path):
-    proof = Proof(workspace)
+def _verify(workspace, pin_path, files_with_host=None, *, algorithm=fmt.work.SOFTWARE):
+    if files_with_host is not None:
+        binary(files_with_host, 32)
+    proof = Proof(workspace, algorithm=algorithm)
     name, raw = Path(pin_path), os.fspath(pin_path)
     require(not raw.startswith(("//", "\\\\")) and name.name and ":" not in name.name, "invalid external pin")
     path = fmt.directory(name.parent) / name.name
@@ -387,7 +406,7 @@ def _verify(workspace, pin_path):
             row = rows[i]
             dep = row["after"]
             require(dep is None or dep in accepted, "unaccepted prerequisite")
-            native(proof, evidence, row, subjects[i])
+            native(proof, evidence, row, subjects[i], files_with_host)
             doc = proof.handoff(event, kind, evidence["final_hash"])
             binary(doc["summary"], 32)
             integer(doc["slot"], 0, len(rows)-1)
@@ -400,13 +419,14 @@ def _verify(workspace, pin_path):
                 proposal_signed=source is not None, proposal_contents_bound=proposal is not None,
                 revision_subjects_recomputed=bool(rows) and not redacted, accepted_events=decisions,
                 current_slots=len(rows), accepted_slots=sorted(accepted), revision=revision,
-                source_files_checked=False, operator_presence_checked=False,
-                wall_time_verified=False, factual_accuracy_checked=False, hardware_attested=False)
+                source_files_checked=files_with_host is not None and decisions > 0, operator_presence_checked=False,
+                wall_time_verified=False, factual_accuracy_checked=False, algorithm=algorithm,
+                hardware_attested=False)
 
 
-def verify(workspace, pin_path):
+def verify(workspace, pin_path, *, files_with_host=None, algorithm=fmt.work.SOFTWARE):
     try:
-        return _verify(workspace, pin_path)
+        return _verify(workspace, pin_path, files_with_host, algorithm=algorithm)
     except (UnicodeError, ValueError, KeyError, TypeError, OSError, RecursionError, OverflowError, IndexError):
         raise Rejected("incomplete or malformed queue evidence") from None
 
@@ -415,9 +435,11 @@ def main():
     parser = argparse.ArgumentParser(description="Verify offline signed queue handoffs")
     parser.add_argument("workspace")
     parser.add_argument("pin")
+    fmt.work.algorithm_arg(parser)
+    parser.add_argument("--files-with-host", help="verify original Calculator/Commons outputs with a pinned Windows helper SHA-256")
     args = parser.parse_args()
     try:
-        result = verify(args.workspace, args.pin)
+        result = verify(args.workspace, args.pin, files_with_host=args.files_with_host, algorithm=args.algorithm)
     except Rejected:
         print("Queue rejected. Check the trusted pin and evidence copies.", file=sys.stderr)
         return 1
