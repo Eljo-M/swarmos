@@ -1,0 +1,148 @@
+name: SwarmOS verification
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  portable:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      kernel: ${{ steps.source.outputs.kernel }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Only the standalone control-plane branch may borrow a kernel.
+      # Resolve its peer once so both native builds test the same revision.
+      - name: Resolve the matching kernel branch
+        if: github.ref == 'refs/heads/laptop-2/controlplane' && hashFiles('engine/CMakeLists.txt') == ''
+        uses: actions/checkout@v4
+        with:
+          ref: refs/heads/laptop-1/kernel
+          path: kernel-source
+          persist-credentials: false
+          sparse-checkout: contracts
+      - name: Record kernel revision and check contract identity
+        id: source
+        run: |
+          if [[ -f engine/CMakeLists.txt ]]; then
+            revision=$(git rev-parse HEAD)
+          else
+            test "$GITHUB_REF" = refs/heads/laptop-2/controlplane
+            revision=$(git -C kernel-source rev-parse HEAD)
+            cmp contracts/v1.sha256 kernel-source/contracts/v1.sha256
+            (cd kernel-source/contracts && sha256sum --check v1.sha256)
+          fi
+          echo "Kernel revision: $revision"
+          echo "kernel=$revision" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: controlplane/go.mod
+          cache: false
+      - name: Install contract and calibration dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++ python3-jsonschema python3-pytest
+      - name: Check ABI lock, C11 and C++20 headers, and JSON vectors
+        run: /usr/bin/python3 contracts/verify.py
+      - name: Verify portable bridge with race instrumentation
+        env:
+          CGO_ENABLED: '1'
+        run: |
+          go -C controlplane vet -tags=nocgo ./...
+          go -C controlplane test -tags=nocgo -race -count=1 ./...
+      - name: Test calibration and hidden-profile evaluation
+        run: /usr/bin/python3 -m pytest -q eval/research_ablation
+      - name: Parse all inline Observatory programs
+        run: |
+          node <<'JS'
+          const fs = require('node:fs');
+          const {execFileSync} = require('node:child_process');
+          const page = fs.readFileSync('web/index.html', 'utf8');
+          const scripts = [...page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
+          if (!scripts.length) throw Error('No inline program found');
+          for (const [, attributes, source] of scripts) {
+            if (/\bsrc\s*=/i.test(attributes) || !source.trim()) throw Error('Expected a self-contained program');
+            execFileSync(process.execPath, ['--check'], {input:source, stdio:['pipe', 'inherit', 'inherit']});
+          }
+          JS
+
+  native:
+    needs: portable
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: Release
+            sanitize: 'OFF'
+          - mode: Debug
+            sanitize: 'ON'
+    name: Kernel ${{ matrix.mode }} (sanitizers ${{ matrix.sanitize }})
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check out the recorded kernel for a split-branch build
+        if: needs.portable.outputs.kernel != github.sha
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.portable.outputs.kernel }}
+          path: kernel-source
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            contracts
+            eval/kernel_formal
+      - name: Assemble the isolated integration tree
+        if: needs.portable.outputs.kernel != github.sha
+        run: |
+          test "$GITHUB_REF" = refs/heads/laptop-2/controlplane
+          test ! -e engine
+          cmp contracts/v1.sha256 kernel-source/contracts/v1.sha256
+          cp -R kernel-source/engine engine
+          if [[ -d kernel-source/eval/kernel_formal ]]; then
+            test ! -e eval/kernel_formal
+            cp -R kernel-source/eval/kernel_formal eval/kernel_formal
+          fi
+      - name: Install kernel dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake g++ libssl-dev libseccomp-dev pkg-config nlohmann-json3-dev python3-jsonschema python3-pytest
+      - name: Build C++20 kernel and run CTest
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=${{ matrix.mode }} -DSWARMOS_SANITIZE=${{ matrix.sanitize }} -DBUILD_TESTING=ON
+          cmake --build engine/build --parallel 2
+          test -s engine/build/libswarmos_kernel.a
+          ctest --test-dir engine/build --output-on-failure --no-tests=error
+      - uses: actions/setup-go@v5
+        if: matrix.mode == 'Release'
+        with:
+          go-version-file: controlplane/go.mod
+          cache: false
+      - name: Verify native bridge and jailed execution receipts
+        if: matrix.mode == 'Release'
+        env:
+          CGO_ENABLED: '1'
+        run: |
+          go -C controlplane vet ./...
+          go -C controlplane test -race -count=1 ./...
+      - name: Test formal kernel properties
+        if: matrix.mode == 'Release' && (needs.portable.outputs.kernel == github.sha || hashFiles('eval/kernel_formal/**/*.py') != '')
+        run: /usr/bin/python3 -m pytest -q eval/kernel_formal
