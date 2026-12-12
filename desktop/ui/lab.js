@@ -546,6 +546,108 @@
   }
   blocklist.append(make('p','Change the source to retest. Model repair can only revise app.js. To change the goal or a check, choose Edit as new for a separate run.'))
  }
+ // The guest recorded element bounds before each attempted action, then
+ // returned one final image. Neither pointer location nor per-step time was
+ // recorded. Each seat is browsed separately, with no playback clock.
+ function targetInspector(card,seats){
+  const head=block(card,'labRow labInspect')
+  const help='Final screenshots · Outlines show earlier target bounds. Content may have moved.'
+  let enabled=false
+  const views=[]
+  const toggle=button(head,'','Inspect targets',()=>{
+   enabled=!enabled
+   toggle.setAttribute('aria-pressed',String(enabled))
+   note.textContent=enabled?help:'Final screenshots · Times cover each full browser run.'
+   for(const refresh of views)refresh()
+  })
+  toggle.setAttribute('aria-pressed','false')
+  toggle.hidden=!seats.some(s=>s.image&&s.results.some(r=>r.box))
+  const note=put(head,make('small','Final screenshots · Times cover each full browser run.'))
+  return (pane,seat,title)=>{
+   if(!seat.image){
+    pane.append(make('p','No screenshot returned.','labNoFrame'))
+    return
+   }
+   const rows=seat.results
+   let j=Math.max(0,rows.length-1)
+   const frame=button(pane,'','',()=>{
+    const {d}=dialog(title+' · Final screenshot',frame)
+    const zoom=button(d.firstElementChild,'','Actual size',()=>{
+     const actual=d.classList.toggle('labActual')
+     zoom.textContent=actual?'Fit':'Actual size'
+     if(actual)showBounds()
+    })
+    if(enabled)put(d,make('small',help))
+    const scroll=block(d,'labZoom');scroll.tabIndex=0
+    scroll.setAttribute('aria-label',title+' screenshot')
+    // The full-size view uses the very same bounds and selected step.
+    // Move the controls back on close without touching another seat.
+    scroll.append(still)
+    if(enabled)d.append(controls)
+    d.addEventListener('close',()=>{
+     frame.append(still);frame.after(controls)
+    },{once:true})
+    d.showModal()
+   },'labFrame')
+   frame.setAttribute('aria-label','Enlarge '+title.toLowerCase()+' final screenshot')
+   const still=put(frame,make('span','','labStill'))
+   still.style.setProperty('--ratio',String(seat.width/seat.height))
+   still.style.setProperty('--native',seat.width+'px')
+   const img=put(still,make('img'))
+   img.width=seat.width;img.height=seat.height
+   img.alt=title+' browser · final screenshot'
+   img.src='data:image/png;base64,'+seat.image
+   const marker=put(still,make('span','','labTarget'))
+   marker.setAttribute('aria-hidden','true')
+   const controls=block(pane,'labTrace')
+   controls.setAttribute('role','group')
+   controls.setAttribute('aria-label',title+' recorded steps')
+   const back=button(controls,'','‹',()=>select(j-1))
+   const info=block(controls,'labStepInfo')
+   info.setAttribute('role','status')
+   info.setAttribute('aria-atomic','true')
+   const next=button(controls,'','›',()=>select(j+1))
+   back.setAttribute('aria-label',title+' previous step')
+   next.setAttribute('aria-label',title+' next step')
+   controls.onkeydown=e=>{
+    if(e.altKey||e.metaKey||e.ctrlKey||e.shiftKey)return
+    const index={ArrowLeft:j-1,ArrowRight:j+1,Home:0,End:rows.length-1}[e.key]
+    if(Number.isInteger(index)){e.preventDefault();select(index)}
+   }
+   function select(index){
+    if(enabled&&rows[index]){j=index;refresh()}
+   }
+   function showBounds(){
+    const scroll=still.closest('.labActual .labZoom')
+    if(!scroll||marker.hidden)return
+    // Scroll the enlarged image only. Do not move keyboard focus, the other
+    // browser or the report, even for a target at the edge of the viewport.
+    const [x,y,w,h]=rows[j].box
+    if(x<scroll.scrollLeft||x+w>scroll.scrollLeft+scroll.clientWidth)
+     scroll.scrollLeft=Math.max(0,x+(w-scroll.clientWidth)/2)
+    if(y<scroll.scrollTop||y+h>scroll.scrollTop+scroll.clientHeight)
+     scroll.scrollTop=Math.max(0,y+(h-scroll.clientHeight)/2)
+   }
+   function refresh(){
+    const row=rows[j]
+    controls.hidden=!enabled
+    marker.hidden=!enabled||!row?.box
+    if(!enabled)return
+    back.setAttribute('aria-disabled',String(j===0))
+    next.setAttribute('aria-disabled',String(j>=rows.length-1))
+    if(!row){info.textContent='No recorded steps';return}
+    const op=(j+1)+' / '+rows.length+' · '+labels[row.op]+' #'+row.id
+    const status=row.ok?'Passed':'Failed'
+    info.replaceChildren(make('b',op),make('small',status+' · '+(row.box?'Bounds '+row.box.join(', ')+' px':'No recorded bounds')))
+    if(!row.box)return
+    const [x,y,w,h]=row.box
+    Object.assign(marker.style,{left:x/seat.width*100+'%',top:y/seat.height*100+'%',
+     width:w/seat.width*100+'%',height:h/seat.height*100+'%'})
+    showBounds()
+   }
+   views.push(refresh);refresh()
+  }
+ }
  function showReport(result,source){
   const card=block(report,'labCard')
   const failed=result.seats.filter(s=>s.code!=='pass')
@@ -583,26 +685,12 @@
   }
   if(result.passed)put(card,make('p','These checks cover the listed interactions only. Save creates a new folder after Windows approval.'))
   else failureHelp(card,result,source,failed)
-  const pair=block(card,'labPair')
+  const inspect=targetInspector(card,result.seats),pair=block(card,'labPair')
   for(const [i,seat] of result.seats.entries()){
    const title=i?'Mobile':'Desktop',pane=block(pair,'labSeat')
    const bar=block(pane,'labRow')
    bar.append(make('b',title),make('small',seat.width+' × '+seat.height),make('small',seat.elapsed_ms+' ms'))
-   if(seat.image){
-    const frame=button(pane,'','',()=>{
-     const {d}=dialog(title+' · Recorded screenshot',frame)
-     const zoom=button(d.firstElementChild,'','Actual size',()=>{
-      const actual=d.classList.toggle('labActual')
-      zoom.textContent=actual?'Fit':'Actual size'
-     })
-     const scroll=block(d,'labZoom');scroll.tabIndex=0
-     scroll.append(img.cloneNode())
-     d.showModal()
-    },'labFrame')
-    const img=put(frame,make('img'))
-    img.alt='Enlarge '+title.toLowerCase()+' screenshot from the test'
-    img.src='data:image/png;base64,'+seat.image
-   }else pane.append(make('p','No screenshot returned.','labNoFrame'))
+   inspect(pane,seat,title)
    const ok=seat.code==='pass'
    const state=(seat.step===null?'':'Step '+(seat.step+1)+' · ')+(ok?'Passed':failures[seat.code])
    pane.append(make('b',state,ok?'labGood':'labIssue'))

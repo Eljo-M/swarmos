@@ -81,8 +81,22 @@ body[data-view=lab] .bar{padding-block:16px}
 .labPair{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(245px,1fr);gap:16px}
 .labSeat{display:grid;align-content:start;min-width:0;gap:8px}
 #lab .labFrame,#lab .labNoFrame{width:100%;height:clamp(150px,29vh,340px);padding:0;background:var(--base);border:1px solid var(--edge);border-radius:8px;display:grid;place-items:center;overflow:hidden}
-#lab .labFrame{cursor:zoom-in}
-.labFrame img{height:100%;width:100%;object-fit:contain;min-height:0}
+#lab .labFrame{cursor:zoom-in;grid-template:minmax(0,1fr)/minmax(0,1fr);container-type:size}
+.labInspect{margin-block:12px}
+.labInspect small{flex:1 1 210px}
+#lab .labInspect [aria-pressed=true]{color:var(--accent);border-color:currentColor;background:var(--shade)}
+.labStill{display:block;position:relative;overflow:hidden;--target:#73dcff}
+.labStill:has(img[width="390"]){--target:#ffd57a}
+.labFrame .labStill{width:min(100cqw,calc(100cqh * var(--ratio)))}
+.labStill img{display:block;width:100%;height:auto}
+.labTarget{position:absolute;pointer-events:none;outline:1px solid var(--target);box-shadow:0 0 0 2px #121826d9,inset 0 0 0 1px var(--target),inset 0 0 0 2px #121826d9}
+.labTrace{display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto;gap:8px}
+#lab .labTrace button,.labDialog .labTrace button{width:32px;height:34px;font:21px/1 'Segoe UI',sans-serif;padding:0}
+.labTrace button[aria-disabled=true]{opacity:.42;cursor:default}
+.labStepInfo{display:grid;gap:2px;font-size:12.5px;overflow-wrap:anywhere}
+.labStepInfo b{font-weight:600}
+.labStepInfo small{font-variant-numeric:tabular-nums}
+.labDialog .labTrace{margin-top:12px}
 .labOutcome{display:grid;gap:4px;padding:7px 0;border-top:1px solid var(--edge);font-size:13px;overflow-wrap:anywhere}
 .labOutcome code{font-size:11px;color:var(--dim)}
 .labDialog{width:min(92vw,730px);max-height:90dvh;overflow:auto;padding:20px;font:14px/1.5 'Segoe UI',sans-serif;color:var(--fg);background:var(--panel);border:1px solid var(--edge);border-radius:14px}
@@ -93,8 +107,8 @@ body[data-view=lab] .bar{padding-block:16px}
 .labConfirmBar{position:sticky;bottom:-20px;background:var(--panel);padding:12px 0}
 .labDialog:has(.labZoom){width:min(94vw,1160px)}
 .labZoom{margin-top:12px;display:flex;overflow:auto;max-height:70vh}
-.labZoom img{max-height:70vh;max-width:100%;margin:auto;object-fit:contain}
-.labActual img{max-width:none;max-height:none}
+.labZoom .labStill{width:min(100%,calc(65vh * var(--ratio)),var(--native));margin:auto;flex:none}
+.labActual .labZoom .labStill{width:var(--native)}
 @media(max-width:985px){
  .labDesk{grid-template-columns:minmax(0,1fr) minmax(260px,1fr);gap:10px}
  .labLead{gap:10px}

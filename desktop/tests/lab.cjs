@@ -89,7 +89,8 @@ async function check(browser,width,height,light){
      const results=[]
      for(const s of d.steps){
       const mismatch=slot===1&&s.op==='text'&&fault==='fail'
-      results.push({op:s.op,id:s.id,ok:!mismatch,actual_hash:s.op==='click'?null:await digest(mismatch?'0':s.text),box:[5,14,98,20]})
+      const box=s.op==='click'?[5,14,98,20]:[width-81,height-36,81,36]
+      results.push({op:s.op,id:s.id,ok:!mismatch,actual_hash:s.op==='click'?null:await digest(mismatch?'0':s.text),box})
      }
      const failed=results.findIndex(r=>!r.ok)
      seats.push({slot,width,height,elapsed_ms:310+slot*8,code:failed>=0?'mismatch':'pass',step:failed>=0?failed:null,results,image:screen(width,height)})
@@ -215,11 +216,46 @@ async function check(browser,width,height,light){
   assert(await el('labGoal').evaluate(el=>el.readOnly))
   assert(await el('labAdd').isDisabled())
   await fits()
+  const inspect=el('labReport').getByRole('button',{name:'Inspect targets'})
+  const seats=el('labReport').locator('.labSeat')
+  const assertTarget=async (root,expected)=>{
+   const geom=await root.evaluate(p=>{
+    const target=p.querySelector('.labTarget'),image=p.querySelector('img')
+    const t=target.getBoundingClientRect(),i=image.getBoundingClientRect()
+    const x=image.naturalWidth/i.width,y=image.naturalHeight/i.height
+    return {bounds:[(t.x-i.x)*x,(t.y-i.y)*y,t.width*x,t.height*y].map(Math.round),
+     visible:!target.hidden&&i.width>20&&i.height>20,animations:target.getAnimations().length}
+   })
+   assert.deepEqual(geom,{bounds:expected,visible:true,animations:0})
+  }
+  const beforeInspect=await p.evaluate(()=>calls.length)
+  assert.equal(await el('labReport').locator('.labTarget:visible').count(),0)
+  await inspect.press('Enter')
+  assert.match(await el('labReport').locator('.labInspect').textContent(),/Final screenshots.*earlier target bounds/)
+  assert.match(await seats.last().locator('.labStepInfo').textContent(),/Check text #out.*Failed/)
+  await assertTarget(seats.first(),[1019,684,81,36])
+  await assertTarget(seats.last(),[309,744,81,36])
+  await seats.first().getByRole('button',{name:'Desktop previous step'}).press('Enter')
+  await assertTarget(seats.first(),[5,14,98,20])
+  await assertTarget(seats.last(),[309,744,81,36])
+  await fits()
   await el('labReport').locator('.labFrame').first().press('Enter')
-  await p.locator('.labDialog button').last().click()
+  await assertTarget(p.locator('.labDialog'),[5,14,98,20])
+  await p.locator('.labDialog').getByRole('button',{name:'Actual size'}).click()
+  assert.equal(await p.locator('.labDialog img').evaluate(img=>img.getBoundingClientRect().width),1100)
+  await p.locator('.labDialog .labTrace button').last().press('ArrowRight')
+  await assertTarget(p.locator('.labDialog'),[1019,684,81,36])
+  assert(await p.locator('.labZoom').evaluate(z=>{
+   const b=z.getBoundingClientRect(),target=z.querySelector('.labTarget').getBoundingClientRect()
+   return target.right<=b.left+z.clientWidth+1&&target.bottom<=b.top+z.clientHeight+1
+  }))
+  await p.locator('.labDialog .labTrace button').last().press('Home')
+  assert(await p.locator('.labZoom').evaluate(z=>!z.scrollLeft&&!z.scrollTop))
   await p.keyboard.press('Escape')
   await p.waitForFunction(()=>!document.querySelector('.labDialog'))
   assert(await p.evaluate(()=>document.activeElement.matches('.labFrame')))
+  await assertTarget(seats.first(),[5,14,98,20])
+  assert.equal(await p.evaluate(()=>calls.length),beforeInspect)
   await pick('checks');await click('labGenerate');await idle()
   assert.match(await el('labjs').inputValue(),/unwanted/)
   await pick('markup');await click('labRepair');await idle()
@@ -240,6 +276,10 @@ async function check(browser,width,height,light){
   assert.equal(await p.locator('.labHistory>details').count(),1)
   const first=p.locator('.labHistory>details').first()
   await first.locator('summary').first().click()
+  await assertTarget(first.locator('.labSeat').first(),[5,14,98,20])
+  await first.getByRole('button',{name:'Mobile previous step'}).press('Enter')
+  await assertTarget(first.locator('.labSeat').last(),[5,14,98,20])
+  assert.equal(await el('labReport').locator('.labTarget:visible').count(),0)
   await first.locator('.labPins summary').click()
   await first.getByRole('button',{name:'Copy test pin'}).click()
   assert.deepEqual(await p.evaluate(()=>JSON.parse(copied.at(-1))),failed)
@@ -273,6 +313,8 @@ async function check(browser,width,height,light){
   await test('timeout')
   assert.equal((await last())[1].parent,null)
   assert.match(await el('labReport').textContent(),/No screenshot returned.*Timed out/)
+  await inspect.click()
+  assert.equal(await seats.last().locator('.labTarget,.labTrace').count(),0)
   await pick('large');await click('labRepair');await idle()
   assert.match(await el('labStatus').innerText(),/too large/)
   assert(await el('labGenerate').isDisabled())
@@ -283,6 +325,8 @@ async function check(browser,width,height,light){
   await test('missing')
   const fix=el('labReport').locator('.labFixes')
   assert.equal(await fix.locator('.labFix').count(),1)
+  assert.equal(await inspect.count(),0)
+  assert.equal(await el('labReport').locator('.labTarget:visible').count(),0)
   assert.match(await fix.innerText(),/Both views · Element missing · Step 1 · Click #add/)
   assert.match(await fix.innerText(),/only revise app.js.*Edit as new/)
   const prior=await p.evaluate(()=>calls.length)
