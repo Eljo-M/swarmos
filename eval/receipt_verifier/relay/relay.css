@@ -1,0 +1,64 @@
+/* SPDX-License-Identifier: MIT */
+.relayOnly{--paper:#f8f9f6;--ink:#111925;--blue:#2049dc;--hair:#cdd3db;--muted:#4c596a;--mono:Consolas,monospace;background:var(--paper);color:var(--ink);font-family:Arial,Helvetica,sans-serif;margin:0}
+.relayOnly *{box-sizing:border-box}
+.relayOnly main{width:min(88%,1120px);margin:clamp(30px,6vh,80px) auto}
+:where(.relayOnly) button{border:0;background:transparent;font:inherit;color:inherit;cursor:pointer}
+.relayOnly :focus-visible{outline:3px solid #d96222;outline-offset:3px}
+.relayOnly h2{font-size:clamp(38px,5vw,66px);font-weight:500;letter-spacing:-.06em;line-height:1.04}
+.relayOnly small,.relayOnly .eyebrow{font:12px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.075em}
+.relayOnly .eyebrow{color:var(--blue)}
+.relayOnly p{margin:0}
+#relay{--accent:#2548ce;--reject:#923717;--accept:#095643}
+#relay h2{margin:18px 0}
+#relay .rLead,#relay .rFoot{color:var(--muted);line-height:1.55;max-width:68ch}
+#relay .rLead{font-size:clamp(17px,1.5vw,21px)}
+#relay .rFoot{margin-top:18px;font-size:14px;max-width:88ch}
+.rLab{margin-top:34px;border-block:1px solid var(--hair)}
+.rControls,.rChecks>div{display:flex;gap:10px;flex-wrap:wrap}
+.rControls{align-items:center;padding:20px 0}
+.rControls button{min-height:44px;padding:10px 18px;border:1px solid #9ca8bf;border-radius:30px;font-weight:600}
+.rControls button:last-child{margin-left:auto;border-color:transparent}
+.rControls button:hover,.rOutput:hover{background:#e7edff}
+.rControls [aria-pressed=true]{background:var(--ink);color:white}
+.rControls [aria-pressed=true]:hover{background:#253248}
+.rMap{display:grid;grid-template-columns:1fr 1.8fr 1fr;grid-template-rows:repeat(2,150px);align-items:center;
+background:radial-gradient(circle,#cad4eb 1px,transparent 1.2px) center / 18px 18px,#eff3fa;padding:24px 4%;border-radius:14px}
+.rMap svg{grid-column:2;grid-row:1/3;width:100%;height:100%;min-height:0;overflow:visible}
+.rAgent,.rOutput{padding:16px;display:grid;gap:5px;line-height:1.35;min-width:0;background:#fff;border-radius:10px;text-align:left}
+.rAgent{grid-column:1}
+.rOutput{grid-column:3;border:1px solid var(--hair)}
+.rAgent:first-child,.rOutput:first-of-type{grid-row:1}
+.rAgent:nth-child(2),.rOutput:last-child{grid-row:2}
+.rOutput[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent);border-color:transparent}
+.rMap strong{font-size:clamp(21px,2.2vw,31px);letter-spacing:-.035em;line-height:1.1}
+.rMap span{color:var(--muted);font-size:15px}
+.rMap small{color:var(--accent);letter-spacing:.035em;font-size:12px}
+.rMap path{stroke-width:3;vector-effect:non-scaling-stroke;fill:none;stroke:var(--accent)}
+.rMap .rBase{stroke:#b5c2d8;stroke-width:1;stroke-dasharray:3 5}
+#relay[data-crossed=true] .rWire{stroke:#b94920}
+.rWire:last-child{stroke-dasharray:9 5}
+@media(prefers-reduced-motion:no-preference){.rWire{transition:d .36s cubic-bezier(.2,.7,.25,1)}}
+.rChecks{padding:22px 0;display:grid;gap:12px}
+.rChecks strong{font-size:clamp(19px,2vw,24px);letter-spacing:-.02em}
+.rChecks>div{gap:10px 24px;color:var(--muted);font:14px/1.4 var(--mono)}
+#relay[data-verdict=error] .rChecks strong{color:var(--reject)}
+#relay[data-verdict=ok] .rChecks strong{color:var(--accept)}
+#rInspect{margin:0;padding:0;border:0;border-top:1px solid var(--hair)}
+#rInspect summary{padding:16px 0;color:var(--accent);font-weight:600;cursor:pointer}
+#rInspect dl{display:block;margin:16px 0}
+#rInspect dt{color:var(--muted);font-size:14px}
+#rInspect dd{font:14px/1.6 var(--mono);margin:4px 0 16px;overflow-wrap:anywhere}
+#rExplain{line-height:1.5}
+@media(max-width:840px){
+ .rMap{grid-template-columns:1fr .75fr 1.1fr;padding:12px 2%}
+}
+@media(max-width:580px){
+ .rMap{grid-template-columns:1fr .32fr 1.15fr;grid-template-rows:repeat(2,132px)}
+ .rMap small{font-size:10px;letter-spacing:0}
+ .rMap span{font-size:13px}
+ .rAgent,.rOutput{padding:10px 7px;min-height:112px;align-content:center}
+ .rControls{gap:6px;justify-content:flex-start}
+ .rControls button{padding:9px 10px;font-size:14px}
+ .rControls button:last-child{margin-left:0}
+ .rChecks>div{display:grid;gap:5px}
+}
