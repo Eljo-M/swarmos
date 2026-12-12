@@ -48,7 +48,7 @@ async function check(browser,width) {
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
     assert.deepEqual(await page.locator('#run,#review,#history').evaluateAll(nodes=>nodes.map(n=>n.id)),
                      ['run','review','history']);
-    const workspaceLink='a.primary[href="#review"]';
+    const workspaceLink='.hero a.secondary[href="#review"]';
     await seek(workspaceLink);
     await seek('#runSteps button:first-child');
     await page.waitForFunction(()=>document.getElementById('runNote').textContent.includes('78 bytes match'));

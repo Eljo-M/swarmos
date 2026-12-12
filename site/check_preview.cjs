@@ -55,7 +55,7 @@ async function test(browser,width,height){
     assert.equal(loads.size,0,'Hero must not fetch any browser test images');
     assert(await dimensions(),'Page overflow at '+width);
     if(width<=930)await el('#sections').click();
-    await el('a[href="#demo"]').click();
+    await el('#navigation a[href="#demo"]').click();
     await p.waitForFunction(()=>document.querySelectorAll('.demoPair img[data-ready]').length===2);
     assert.deepEqual([...loads].sort(),['0-checked.png','1-checked.png']);
     await p.keyboard.press('Tab');

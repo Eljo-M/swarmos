@@ -67,7 +67,9 @@ async function layout(page, full) {
   assert.equal(report.overflow,0,'Horizontal overflow');
   assert.deepEqual(report.clipped,[],'Hero content clipped: ' + report.clipped.join(', '));
   assert.deepEqual(report.covered,[],'Hero actions inaccessible on initial paint');
-  assert(report.links.includes('#review')&&report.links.includes('../web/replay.html'),'Missing workspace or replay shortcut');
+  assert.deepEqual(report.links,['#demo','#review'],'Missing Windows recording or sample workspace shortcut');
+  assert.equal(await page.locator('#navigation a[href="#run"]').count(),1,'Missing replay navigation');
+  assert.equal(await page.locator('#run a[href="../web/replay.html"]').count(),1,'Missing full replay');
   assert.equal(report.layers.length,2);
   assert(report.layers.every(l=>l.inert&&(full?l.aligned:l.hidden)),'Stage layers intercept input or have incorrect bounds');
   assert.ok(Math.abs(report.runway)<=1,'An extra scroll runway was inserted');
@@ -123,14 +125,34 @@ async function open(browser, viewport, reduced, errors, full, noGL=false) {
 async function keyboard(page) {
   await page.clock.resume();
   const canvas = page.locator('.hero canvas.weave');
-  const link = page.locator('.hero .primary[href="#review"]');
+  const recording = page.locator('.hero .primary[href="#demo"]');
+  const link = page.locator('.hero .secondary[href="#review"]');
   await canvas.focus();
   assert.equal(await canvas.evaluate(e => document.activeElement === e),true);
   for (let i=0; i<9; i++) {
     await page.keyboard.press('Tab');
-    if (await link.evaluate(e => e === document.activeElement)) break;
+    if (await recording.evaluate(e => e === document.activeElement)) break;
   }
+  assert.ok(await recording.evaluate(e=>e===document.activeElement),'Tab did not reach the Windows recording');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>{
+    const box=document.querySelector('#demo').getBoundingClientRect();
+    const title=document.querySelector('#demoTitle').getBoundingClientRect();
+    return location.hash==='#demo'&&box.top>=0&&box.top<=40&&title.bottom<innerHeight;
+  });
+  await page.keyboard.press('Tab');
+  assert.ok(await page.evaluate(()=>document.activeElement.id==='compareTest'),'Recording not reachable');
+  await page.keyboard.press('Shift+Tab');
   assert.ok(await link.evaluate(e => e === document.activeElement),'Tab did not reach workspace');
+  // Shift+Tab can start a smooth focus scroll back to the hero. Wait for
+  // that transition to finish before the next navigation supersedes it.
+  await page.waitForFunction(()=>{
+    const r=document.activeElement.getBoundingClientRect();
+    const atRest=scrollY===window.lastScroll;
+    window.lastScroll=scrollY;
+    window.stableFrames=atRest?(window.stableFrames||0)+1:0;
+    return r.top>=0&&r.bottom<=innerHeight&&window.stableFrames>=4;
+  });
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => {
     const title = document.querySelector('#reviewTitle');
