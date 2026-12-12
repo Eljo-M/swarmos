@@ -190,7 +190,7 @@ function advance(seconds){
   }
   progress=springs[5].x;
   arrival=clamp(arrival+seconds/1.65);
-  const label=progress<.22?'Scroll to assemble':progress<.64?'Scroll to unfold':'Explore the workspace';
+  const label=progress<.22?'Scroll to assemble':progress<.64?'Scroll to unfold':'Inspect the recorded result';
   if(cue.textContent!==label)cue.textContent=label;
 }
 function resetScene(){
@@ -203,10 +203,10 @@ function render() {
   ctx.clearRect(0,0,w,h);
   if (!w || !h) return;
   const small=canvas.clientWidth<610, mid=canvas.clientWidth<935;
-  const scale=Math.min(w*(small ? .495:mid ? .412:.374)/8.4,h/6.55);
-  const lanes=small?3:4, count=small?31:47, total=lanes*count;
+  const scale=Math.min(w*(small ? .90:mid ? .82:.69)/8.4,h/5.85);
+  const lanes=small?3:5, count=small?30:43, total=lanes*count;
   const orb=ease((progress-.045)/.36)*(1-ease((progress-.6)/.34));
-  const azimuth=yaw+.145*sin(clock*.55),pitch=tilt+.11*sin(clock*.77);
+  const azimuth=yaw+.245*sin(clock*.55),pitch=tilt+.15*sin(clock*.77);
   const cy=cos(azimuth), sy=sin(azimuth), ct=cos(pitch), st=sin(pitch);
   const roll=-.2+.035*sin(clock*.63)-.23*orb;
   const cr=cos(roll),sr=sin(roll);
@@ -225,7 +225,7 @@ function render() {
     const seed=(j*2.39996323)%tau;
     const t=tau*(i+lane*.435)/count+clock*.37;
     const phase=lane*tau/(lanes-1)+t*2+clock*.66;
-    const r=lane===0?0:.35+.06*sin(t*4);
+    const r=lane===0?0:.39+.085*sin(t*4);
     const baseX=loop?3.35*sin(t):.81*(sin(t)+2*sin(2*t));
     const baseY=loop?1.46*sin(2*t):.81*(cos(t)-2*cos(2*t));
     const dx=loop?3.35*cos(t):cos(t)+4*cos(2*t);
@@ -252,51 +252,80 @@ function render() {
     y+=spread*.65*sin(angle);
     z+=spread*sin(seed)*.87;
     const p=project(x,y,z);
+    const ox=p.x, oy=p.y;
     const rx=p.x-cursor[0]*w,ry=p.y-cursor[1]*h;
     const glow=influence*Math.max(0,1-(rx*rx+ry*ry)/(scale*scale*2.6))**2;
     p.x+=glow*(.45*rx-.18*ry);
     p.y+=glow*(.45*ry+.18*rx);
     const tangent=project(x+.03*dx,y+.03*dy,z);
-    const origin=project(x,y,z);
-    const direction=Math.atan2(tangent.y-origin.y,tangent.x-origin.x);
+    const direction=Math.atan2(tangent.y-oy,tangent.x-ox);
     const orbitAngle=seed+gather*2.9+Math.PI/2;
     const spin=direction+gather*(orbitAngle-direction)*(1-unfold)+unfold*(twist+clock*.92-direction)
                +3*early+gather*(1-unfold)*.45*sin(clock*.62+seed);
-    items.push({...p,angle:spin+.97,lane,shine:cos(phase-.5),glow,early});
+    items.push({...p,angle:spin+.97,lane,bank:.84*sin(phase+seed*.16)+.3*sin(az)*orb,shine:cos(phase-.5),glow,early});
   }
-  const halo=ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,scale*4.8);
-  halo.addColorStop(0,'rgba(67,199,255,'+(.10+.24*orb)+')');
-  halo.addColorStop(.63,'rgba(20,141,211,.07)');
-  halo.addColorStop(1,'rgba(20,141,211,0)');
+  // Soft illumination behind the shell and a contact glow beneath it.
+  ctx.save();
+  ctx.translate(w/2,h/2);
+  ctx.scale(scale,scale);
+  const halo=ctx.createRadialGradient(0,0,.35,0,0,4.8);
+  halo.addColorStop(0,'rgba(64,156,255,'+(.14+.27*orb)+')');
+  halo.addColorStop(.63,'rgba(21,98,210,.07)');
+  halo.addColorStop(1,'rgba(17,80,183,0)');
   ctx.fillStyle=halo;
-  ctx.fillRect(0,0,w,h);
+  ctx.fillRect(-5,-5,10,10);
+  ctx.translate(0,2.64);
+  ctx.scale(1-.33*orb,.062);
+  const pool=ctx.createRadialGradient(0,0,0,0,0,3.6);
+  pool.addColorStop(0,'rgba(107,200,255,.18)');
+  pool.addColorStop(.3,'rgba(24,123,244,.14)');
+  pool.addColorStop(1,'rgba(20,60,155,0)');
+  ctx.fillStyle=pool;
+  ctx.fillRect(-4,-4,8,8);
+  ctx.restore();
   items.sort((a,b)=>a.depth-b.depth);
   for (const p of items){
-    const light=clamp(.52+p.depth*.24+p.shine*.13+p.glow);
-    const size=scale*(small ? .56:.435)*(p.lane===0?1.18:.88)*(1+.19*orb)*15/(15-p.depth);
+    const light=clamp(.43+p.depth*.21+p.shine*.17+p.glow);
+    const size=scale*(small ? .55:.455)*(p.lane===0?1.22:.92)*(1+.27*orb)*15/(15-p.depth);
+    const edge=Math.sin(p.bank);
+    const spec=Math.max(0,Math.cos(p.bank*2.2+p.angle-.9))**8;
     ctx.save();
-    ctx.globalAlpha=(1-.32*p.early)*(.6+.4*light);
+    ctx.globalAlpha=(1-.24*p.early)*(.66+.34*light);
     ctx.translate(p.x,p.y);
     ctx.rotate(p.angle);
-    ctx.scale(size,size);
+    ctx.scale(size*Math.cos(p.bank),size);
     ctx.translate(-.34,-.48);
     ctx.lineJoin='round';
-    ctx.strokeStyle='#06182d';
-    ctx.lineWidth=.105;
+    // The cursor's bank foreshortens its face and exposes the edge of
+    // the extrusion. A narrow reflection sweeps across the polished ridge.
+    const ex=.16*edge,ey=.062+.023*p.shine;
+    ctx.translate(ex,ey);
+    ctx.strokeStyle='#010919';
+    ctx.lineWidth=.075;
     ctx.stroke(pointerBody);
-    ctx.fillStyle='hsl('+(212-23*light)+' 94% '+(30+light*66)+'%)';
+    ctx.fillStyle='hsl(217 75% '+(8+light*24)+'%)';
     ctx.fill(pointerBody);
-    ctx.fillStyle='rgba(225,252,255,'+(.2+light*.65)+')';
+    ctx.translate(-ex/2,-ey/2);
+    ctx.fillStyle='hsl(209 85% '+(20+light*34+spec*18)+'%)';
+    ctx.fill(pointerBody);
+    ctx.translate(-ex/2,-ey/2);
+    const face=ctx.createLinearGradient(.05,.07,.58,.98);
+    face.addColorStop(0,'hsl(193 100% '+(62+37*light)+'%)');
+    face.addColorStop(.45,'hsl(207 94% '+(23+47*light+spec*24)+'%)');
+    face.addColorStop(1,'hsl(223 89% '+(13+light*28)+'%)');
+    ctx.fillStyle=face;
+    ctx.fill(pointerBody);
+    ctx.fillStyle='rgba(235,252,255,'+clamp(.09+light*.7+spec*.4)+')';
     ctx.fill(pointerFace);
-    ctx.lineWidth=.028;
-    ctx.strokeStyle='rgba(210,245,255,'+(.32+.58*light)+')';
+    ctx.lineWidth=.022;
+    ctx.strokeStyle='rgba(211,245,255,'+(.18+.76*light)+')';
     ctx.stroke(pointerBody);
     ctx.restore();
   }
 }
 
 function resize(){
-  const ratio = Math.min(devicePixelRatio, 2);
+  const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(1800000/(canvas.clientWidth*canvas.clientHeight)));
   canvas.width = Math.round(canvas.clientWidth*ratio);
   canvas.height = Math.round(canvas.clientHeight*ratio);
   render();
@@ -313,6 +342,9 @@ function tick(now) {
 }
 function update(){
   cancelAnimationFrame(frame);
+  if (!animate) cue.textContent='Paused · Drag to turn';
+  canvas.setAttribute('aria-label','Cursor sculpture. '+(animate && !reduced.matches?'Scroll to assemble it. ':'')+
+    'Drag or use the arrow keys to turn. Home resets the angle.');
   if (!animate || document.hidden || !visible || reduced.matches) {clearPointer();render();}
   motion.setAttribute('aria-label', animate?'Pause animation':'Play animation');
   motion.querySelector('path').setAttribute('d',animate?'M4 2h3v12H4zm5 0h3v12H9Z':'M3 1 14 8 3 15Z');

@@ -46,7 +46,26 @@ async function check(browser,width) {
       assert(!(await el('#navigation').isVisible()));
     }
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
-    await seek('a.primary[href="#review"]');await press('Enter');
+    assert.deepEqual(await page.locator('#run,#review,#history').evaluateAll(nodes=>nodes.map(n=>n.id)),
+                     ['run','review','history']);
+    const workspaceLink='a.primary[href="#review"]';
+    await seek(workspaceLink);
+    await seek('#runSteps button:first-child');
+    await page.waitForFunction(()=>document.getElementById('runNote').textContent.includes('78 bytes match'));
+    assert.match(await el('#runNote').textContent(),/78 bytes match/);
+    await press('Enter');
+    assert.equal(await el('#runVerdict').textContent(),'CONTESTED');
+    await press('Tab');await press('Enter');
+    assert.equal(await el('#runVerdict').textContent(),'Blocked');
+    await press('Tab');await press('Enter');
+    assert.match(await el('#runBytes').textContent(),/const Cells = Rows \* Columns/);
+    await press('Tab');await press('Enter');
+    assert.equal(await el('#runVerdict').textContent(),'Restored');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    // Return to the hero to verify that the direct link skips the recording.
+    await seek(workspaceLink,true);await press('Enter');
+    await page.waitForFunction(()=>location.hash==='#review');
+    await press('Tab');assert(await focused('#resetDesk'));
     await seek('#requests button:nth-of-type(2)');await press('Space');
     await settled('request');
     assert.equal(await el('#fileCount').textContent(),'1 of 4 to move');
@@ -69,15 +88,6 @@ async function check(browser,width) {
     await seek('#approveDesk');await press('Enter');await settled('restore');
     assert.match(await el('#deskStatus').textContent(),/Restored/);
     assert.equal(await draft.inputValue(),original);
-    assert.match(await el('#runNote').textContent(),/78 bytes match/);
-    await seek('#runSteps button:first-child');await press('Enter');
-    assert.equal(await el('#runVerdict').textContent(),'CONTESTED');
-    await press('Tab');await press('Enter');
-    assert.equal(await el('#runVerdict').textContent(),'Blocked');
-    await press('Tab');await press('Enter');
-    assert.match(await el('#runBytes').textContent(),/const Cells = Rows \* Columns/);
-    await press('Tab');await press('Enter');
-    assert.equal(await el('#runVerdict').textContent(),'Restored');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
     await seek('.sequence button:first-of-type');
     await press('End');assert(await focused('.sequence button:last-of-type'));
