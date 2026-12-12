@@ -1,0 +1,139 @@
+[
+  {
+    "id": "01",
+    "image": "01.png",
+    "sha256": "0a5bebb0688c3871698d1e33bde1355004366cf8e94a709b9e488ffe6566871f",
+    "dpi": 96,
+    "frame": [
+      120,
+      44,
+      960,
+      576
+    ],
+    "target": "Show details",
+    "truth": [
+      348,
+      200,
+      612,
+      260
+    ]
+  },
+  {
+    "id": "02",
+    "image": "02.png",
+    "sha256": "af7fcc76701be57405357855dfb20ce0957b3873bc0c11b8d6c9a85fa8020a85",
+    "dpi": 120,
+    "frame": [
+      -1850,
+      114,
+      1200,
+      720
+    ],
+    "target": "Show details",
+    "truth": [
+      60,
+      425,
+      390,
+      500
+    ]
+  },
+  {
+    "id": "03",
+    "image": "03.png",
+    "sha256": "4319995532dabe67dd1734c65b49c5a142ed22370ba9387ebad9336e400ad79b",
+    "dpi": 144,
+    "frame": [
+      -1510,
+      -940,
+      1440,
+      864
+    ],
+    "target": "Show details",
+    "truth": [
+      972,
+      510,
+      1368,
+      600
+    ]
+  },
+  {
+    "id": "04",
+    "image": "04.png",
+    "sha256": "7fac86d57f144f172060ab5e8ef548697850a0ae56007acb7222ae7f6363adfb",
+    "dpi": 192,
+    "frame": [
+      20,
+      -1220,
+      1920,
+      1152
+    ],
+    "target": "Show details",
+    "truth": [
+      96,
+      400,
+      624,
+      520
+    ]
+  },
+  {
+    "id": "05",
+    "image": "05.png",
+    "sha256": "7f1ceeeb9f2a9f9ea059a793470b7c7d28d2c27d4973867aa8d8c97cd2875e77",
+    "dpi": 96,
+    "frame": [
+      320,
+      48,
+      960,
+      576
+    ],
+    "target": "Show details",
+    "truth": null
+  },
+  {
+    "id": "06",
+    "image": "06.png",
+    "sha256": "f70ae7c590f507db1ba6b99a1660bc0295c38239149868c5eb95f841f82d9bd6",
+    "dpi": 120,
+    "frame": [
+      -1700,
+      120,
+      1200,
+      720
+    ],
+    "target": "Show details",
+    "truth": null
+  },
+  {
+    "id": "07",
+    "image": "07.png",
+    "sha256": "e2c957ea2413f0a5750cdf8b3242931bb1c43c4500515cd97fad9f359c8c6e87",
+    "dpi": 144,
+    "frame": [
+      190,
+      0,
+      1440,
+      864
+    ],
+    "target": "Show details",
+    "truth": null
+  },
+  {
+    "id": "08",
+    "image": "08.png",
+    "sha256": "f08d7261944d6362c56835a2e21fc25bf0e3a6a01f005ac9fc698a379141a3b4",
+    "dpi": 96,
+    "frame": [
+      -1170,
+      -650,
+      960,
+      576
+    ],
+    "target": "Show details",
+    "truth": [
+      648,
+      200,
+      912,
+      260
+    ]
+  }
+]

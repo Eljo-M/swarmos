@@ -1,0 +1,42 @@
+[
+  {
+    "id": "01",
+    "label": "Open guide",
+    "sha256": "32c592e6359034e269cc296167a4445e7cc05741dee4ba5c7a718008a348c185"
+  },
+  {
+    "id": "02",
+    "label": "Open guide",
+    "sha256": "4fe6b7ce4f5629272fee8e419f0126448df82563d59d7e7865b634f516cb5bc3"
+  },
+  {
+    "id": "03",
+    "label": "Fit page",
+    "sha256": "5c43eee57cc839cb2f65e3ed8897f8050c5bbd7a0a976d3f896fbc377ca2f042"
+  },
+  {
+    "id": "04",
+    "label": "Fit page",
+    "sha256": "7800e99e38f61e8c1bbedb2240e1ea2f6f82addf0ccc5d0a8d96b124e2270f33"
+  },
+  {
+    "id": "05",
+    "label": "Open guide",
+    "sha256": "e18e76a80d165eb9821efcdff734cd0627489d814fe780752e815e96f59b58a8"
+  },
+  {
+    "id": "06",
+    "label": "Fit page",
+    "sha256": "f369fd4108130b69b2331ac08ae23fda693099ae02db4cc4d5a57138abefc85c"
+  },
+  {
+    "id": "07",
+    "label": "Open guide",
+    "sha256": "eafc6da0e619f151f0ea19c168b62ad731b29c7d7799dd2c17cf540abf1d5ff3"
+  },
+  {
+    "id": "08",
+    "label": "Fit page",
+    "sha256": "d1b1a4797f534d22a4999b4a7c745c999266290a8e94585aa1ff3241ba00ba19"
+  }
+]

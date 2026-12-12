@@ -1,0 +1,122 @@
+[
+  {
+    "id": "01",
+    "label": "Show filters",
+    "sha256": "dc5a4e3fae6691531732c33b0eaade701b404445aa1cebaf60bdb3352bde57b0"
+  },
+  {
+    "id": "02",
+    "label": "Preview",
+    "sha256": "8b4b8f88d06d81b6142b8797ce1233b429888814ca4cce2d6f3cbe25ede3bfea"
+  },
+  {
+    "id": "03",
+    "label": "View page info",
+    "sha256": "837dc101ea156666a643f00a89688fd1f6ef4bfb6a88d9dc47f72eba26996f29"
+  },
+  {
+    "id": "04",
+    "label": "Inspect chart",
+    "sha256": "7e81f5e889f9b1fc04bf96e94809c59594f8da7a18d2cc7c0ce76b1354f43f32"
+  },
+  {
+    "id": "05",
+    "label": "Show filters",
+    "sha256": "cdd689196cfaf226be4f24bc1b4c57c20306e25471f1afcacf16d2622e215789"
+  },
+  {
+    "id": "06",
+    "label": "Preview",
+    "sha256": "e8856936e75beabb7d8acc84000bd96f91518c1b94c6faee345c972495507454"
+  },
+  {
+    "id": "07",
+    "label": "Inspect chart",
+    "sha256": "0fe5bcf194dbe1ef271ff0ceae4787d3d93f601e41cdd79faaa90c6a53615163"
+  },
+  {
+    "id": "08",
+    "label": "Show filters",
+    "sha256": "c018ecf68b3c40fe5b10b1015df2e8b0a4b0c81e00f1199c826af0d170a49135"
+  },
+  {
+    "id": "09",
+    "label": "View page info",
+    "sha256": "787dda89f7ce09b73551dd6dfca0e6d4ceed90d873f10a8dafef7b9ebd002fca"
+  },
+  {
+    "id": "10",
+    "label": "Inspect chart",
+    "sha256": "60175dc80e6b8ee21c7520b5e1d6d9f7db5a7a3f1caa82c404f4a82ce3be1505"
+  },
+  {
+    "id": "11",
+    "label": "Preview",
+    "sha256": "299560a2ac2f268fcb4ac5366d87a541917c9c198f9b129e6d021315e8589249"
+  },
+  {
+    "id": "12",
+    "label": "Inspect chart",
+    "sha256": "b5c4fd4c4f8cc22a1e32f4b9413aff1214ba927aa107e1ed3e519cdf4dd6bdb3"
+  },
+  {
+    "id": "13",
+    "label": "Show filters",
+    "sha256": "498b38c05461211f360dabd4ea6478025a0f945409fba28210c6b465a27587b2"
+  },
+  {
+    "id": "14",
+    "label": "View page info",
+    "sha256": "dd2baf99bcf9fd35a8dae4b514e4f59ca40685e6bf175dc83c458ce18289a05d"
+  },
+  {
+    "id": "15",
+    "label": "Inspect chart",
+    "sha256": "8f63e91ad5c100bc97bd8dff4bd92b26327de5041f3c369f0aeae84a34e43c88"
+  },
+  {
+    "id": "16",
+    "label": "Preview",
+    "sha256": "7d068ee0114c6f716da5b539e83f6fc5543a8f8ffad248241408f2427f6c3eb7"
+  },
+  {
+    "id": "17",
+    "label": "View page info",
+    "sha256": "2ef6a6df55b60e1ad8446bbce4f55032d8c2146c03a731e50ec41004dcacab1a"
+  },
+  {
+    "id": "18",
+    "label": "Show filters",
+    "sha256": "c651d2788b3526fea9a8f227806b5ec7119411b09c8f6917d2c0bfae81c7c103"
+  },
+  {
+    "id": "19",
+    "label": "Preview",
+    "sha256": "ad007555933f8058eb25c153228d9f74f06d704c4b713de8199e501ff3a085d5"
+  },
+  {
+    "id": "20",
+    "label": "Inspect chart",
+    "sha256": "f6f96bc86a0405fb7a6b6a867d1ba78fcd925af5a23e6ac90a3e5dcf6ea30deb"
+  },
+  {
+    "id": "21",
+    "label": "Preview",
+    "sha256": "2bee58778ab74714ed16319ca0c04fe42369b62ecbbe09a246c70d0839ef16f0"
+  },
+  {
+    "id": "22",
+    "label": "View page info",
+    "sha256": "f25c24f441927200acc0aa710746abea0e1e4ec5a78d7f26637a2f7fc1eb9408"
+  },
+  {
+    "id": "23",
+    "label": "Show filters",
+    "sha256": "1ec57b5a1e7cc907084c33303f5efecbcab5b044af1ae8b7bd968c1a6d199098"
+  },
+  {
+    "id": "24",
+    "label": "Inspect chart",
+    "sha256": "3420023e623c62ff30e4ceec8ad888c2318f0aed1d15acc94191af5fa71e0b14"
+  }
+]

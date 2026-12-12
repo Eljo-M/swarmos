@@ -1,0 +1,7 @@
+# Byte-for-byte replay of hash-pinned, synthetic desktop benchmarks.
+vision_candidates/** -text whitespace=cr-at-eol
+vision_native/** -text whitespace=cr-at-eol
+# Preserve the final newlines of the already sealed generators and comparator.
+vision_native/New-Calibration.ps1 whitespace=cr-at-eol,-blank-at-eof
+vision_native/New-Holdout.ps1 whitespace=cr-at-eol,-blank-at-eof
+vision_native/compare.mjs whitespace=cr-at-eol,-blank-at-eof
