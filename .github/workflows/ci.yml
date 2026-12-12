@@ -38,7 +38,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends g++ python3-cryptography python3-jsonschema python3-pytest
       - name: Check ABI lock, C11 and C++20 headers, and JSON vectors
-        run: /usr/bin/python3 contracts/verify.py
+        run: |
+          /usr/bin/python3 contracts/verify.py
+          /usr/bin/python3 protocols/v1/check.py
+      - name: Verify team handoffs, signed desktop evidence and independent mutation checks
+        run: |
+          node --test protocols/team/*.test.mjs
+          /usr/bin/python3 -B -m unittest discover -s eval/receipt_verifier
+          /usr/bin/python3 -B -m unittest discover -s eval/desktop_examples
+          /usr/bin/python3 -B eval/desktop_examples/check_mcp.py eval/desktop_examples/mcp21/run eval/desktop_examples/mcp21/pin.json
+          /usr/bin/python3 -B eval/receipt_verifier/mcp21.py eval/desktop_examples/mcp21
       - name: Race-test the portable bridge, verifier and local backend mocks
         env:
           CGO_ENABLED: '1'

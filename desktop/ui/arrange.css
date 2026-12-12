@@ -1,0 +1,41 @@
+/* SPDX-License-Identifier: MIT */
+.waLayout,.waLayoutResult{display:grid;gap:7px;border-top:1px solid var(--edge);padding-top:12px;margin-top:12px;line-height:1.45;overflow-wrap:anywhere;font-size:13px}
+.waLayoutResult{padding:12px;border:1px solid var(--edge);border-radius:13px;background:var(--shade);margin-bottom:12px}
+#layoutHint:empty,#layoutDetails:empty{display:none}
+#layoutHint{color:var(--warn)}
+.waLayoutRow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.waLayoutRow button{font-size:13px;min-height:34px}
+.waLayoutDialog{color:var(--fg);background:var(--panel);border-radius:20px;border:1px solid var(--edge);box-shadow:0 24px 96px #0004;width:min(810px,94vw);padding:21px 24px 0;max-width:none;max-height:92dvh;font-size:13px;line-height:1.5;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.waLayoutDialog::backdrop{background:#07090dc4}
+.waLayoutDialog h2{font-weight:600;font-size:20px;letter-spacing:-.025em;margin:0}
+.waLayoutDialog p,.waLayoutDialog small,.waLayoutMap b{font-size:13px;color:var(--dim)}
+.waLayoutDialog p{margin:9px 0 14px}
+.waLayoutMaps{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr));margin:16px 0}
+.waLayoutMap b{font-weight:500;display:block;margin:0 0 7px}
+.waLayoutDisplay{position:relative;margin:auto;width:100%;isolation:isolate;overflow:hidden;outline:1px solid var(--edge);border-radius:7px;background:var(--base)}
+.waLayoutDialog .mint{--tile:#70d9ac}
+.waLayoutDialog .lilac{--tile:#baa8ff}
+.waLayoutDialog .sky{--tile:#81cfff}
+.waLayoutDialog .peach{--tile:#f1ba91}
+:root.light .waLayoutDialog .mint{--tile:#09785c}
+:root.light .waLayoutDialog .lilac{--tile:#805ab7}
+:root.light .waLayoutDialog .sky{--tile:#207ccd}
+:root.light .waLayoutDialog .peach{--tile:#ae5b27}
+.waLayoutTile{position:absolute;display:grid;place-items:center;overflow:hidden;border:1px solid var(--tile);background:color-mix(in srgb,var(--tile) 24%,var(--base) 68%);color:var(--fg);font-size:15px;font-weight:650;border-radius:5px}
+.waLayoutTile.waLayoutFocus{z-index:1;box-shadow:inset 0 0 0 1px var(--tile);background:color-mix(in srgb,var(--tile) 37%,var(--base))}
+.waLayoutRows{font-size:12px;font-variant-numeric:tabular-nums}
+.waLayoutRows button.waLayoutItem{display:grid;width:100%;font:inherit;text-align:left;align-items:center;grid-template-columns:minmax(0,1fr) repeat(2,minmax(0,1.1fr));gap:8px;overflow-wrap:anywhere;color:var(--dim);border:none;border-top:1px solid var(--edge);border-radius:0;padding:9px 0;background:transparent;white-space:normal}
+.waLayoutRows .waLayoutItem:is(:hover,:focus-visible){background:var(--soft)}
+.waLayoutItem b{font-size:13px;font-weight:550;border-left:3px solid var(--tile);padding-left:10px;color:var(--fg);unicode-bidi:plaintext}
+.waLayoutConfirm{position:sticky;bottom:0;background:var(--panel);border-top:1px solid var(--edge);padding-block:13px}
+.waLayoutConfirm small{flex:1 1 175px}
+@media(max-width:760px){
+ .waLayoutDialog{padding:14px 15px 0;border-radius:14px}
+ .waLayoutDialog h2{font-size:17px}
+ .waLayoutRows button.waLayoutItem{grid-template-columns:1fr;gap:3px}
+ .waLayoutItem span{padding-left:13px}
+ .waLayoutMap b,.waLayoutDialog small{font-size:12px}
+ .waLayoutMaps{gap:10px}
+ .waLayoutConfirm{padding-block:9px}
+}
+@media(max-width:380px),(max-height:460px){.waLayoutConfirm{position:static}}

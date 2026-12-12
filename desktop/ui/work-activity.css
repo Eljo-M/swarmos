@@ -1,0 +1,52 @@
+/* SPDX-License-Identifier: MIT */
+#workProgress .laneName{padding-left:16px}
+#workProgress .laneProgress{position:relative}
+#workProgress .waMark{position:absolute;top:17px;left:12px;width:9px;height:9px;border-radius:50%;border:1px solid var(--dim)}
+#workProgress [data-observed=working] .waMark{border-color:var(--agent);background:var(--agent);box-shadow:0 0 0 3px color-mix(in srgb,var(--agent) 15%,transparent)}
+#workProgress [data-stage=verified] .waMark{border-color:var(--accent);background:var(--accent);box-shadow:none}
+#workProgress :is([data-stage=failed],[data-stage=blocked]) .waMark{border-color:var(--warn);background:none;box-shadow:none}
+.waInspector{display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px;margin-top:12px;font-size:12px;color:var(--dim);line-height:1.55;overflow-wrap:anywhere}
+.waInspector b{font-size:13px;color:var(--agent);font-weight:600}
+.waEvents{font-variant-numeric:tabular-nums}
+.waInspector:not(.waDone) .waEvents{flex-basis:100%}
+.waTrack{margin-left:auto;font-weight:600;color:var(--fg)}
+.waTrack::before{content:'';display:inline-block;vertical-align:1px;margin-right:7px;width:7px;height:7px;border-radius:50%;background:var(--agent);transition:background-color .23s ease-out}
+.waTrack:is([data-stage=pending],[data-stage=waiting])::before{background:var(--dim)}
+.waTrack:is([data-stage=failed],[data-stage=blocked])::before{background:var(--warn)}
+.waDone{margin-top:7px}
+.waDone:not(.waExternal) .waEvents{display:none}
+#chatProof .waHistory{margin-top:14px;padding:10px 0;font:13px/1.55 'Segoe UI',sans-serif;color:var(--dim)}
+#chatProof .waHistory summary{font:inherit;color:var(--fg)}
+#chatProof .waHistory p{margin:8px 0}
+.waRecord{display:grid;gap:3px;padding:9px 0;border-top:1px solid var(--edge);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.waRecord b{color:var(--fg);font-weight:550}
+.waRecord span:last-child{color:var(--fg)}
+#workDelivery:has(#workFollowing) #artifactPanel{overflow:auto;scrollbar-width:thin}
+#workDelivery:has(#workFollowing) #artifactPanel>*{flex-shrink:0}
+#workDelivery:has(#workFollowing) #artifactText{min-height:45px}
+#workDelivery:has(#workFollowing) #artifactDetails{padding-bottom:1px}
+@media(max-width:1050px){
+ #workDelivery:not([hidden])+#workBar #workStatus{flex:1 1 100%;min-width:0}
+ #workDelivery:not([hidden])+#workBar #workOpen{margin-left:auto}
+}
+@media(min-width:801px) and (max-width:1050px){
+ #workDelivery:not([hidden])+#workBar{padding:8px 14px;gap:6px}
+ #workDelivery:not([hidden])+#workBar button{font-size:12px;padding:7px}
+ #workDelivery:has(#workFollowing){padding-block:12px}
+}
+@media(max-width:800px){
+ #workDelivery:has(#workFollowing){grid-template-rows:auto auto;align-content:start;gap:10px}
+ #workDelivery:has(#workFollowing) #runGoal{margin-bottom:9px;max-height:55px;font-size:14px}
+ #workDelivery:has(#workFollowing) #artifactPanel{max-height:none;overflow:visible;padding:12px}
+ #workDelivery:has(#workFollowing) #workProgress{display:flex;overflow:auto;scroll-snap-type:x proximity;padding:3px;scrollbar-width:thin}
+ #workProgress .laneProgress{flex:0 0 min(72vw,224px);scroll-snap-align:start}
+ #workProgress .laneProgress:focus-visible{outline-offset:-2px}
+}
+@media(max-width:550px){
+ #workDelivery:not([hidden])+#workBar{gap:5px}
+ #workDelivery:not([hidden])+#workBar button{font-size:12px;padding:6px 7px}
+ #workDelivery:not([hidden])+#workBar #workOpen{margin-left:0}
+ #workDelivery:not([hidden])+#workBar #workStatus{max-height:48px;overflow-y:auto}
+}
+@media(prefers-reduced-motion:reduce){.waTrack::before{transition:none}}
+@media(max-height:660px){.waInspector{gap:4px 8px;margin-top:7px}}

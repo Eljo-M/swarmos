@@ -1,0 +1,83 @@
+/* SPDX-License-Identifier: MIT */
+.photoWall{container-type:inline-size;margin-top:17px}
+.photoHeading,.photoHead,.photoBar,.photoFooter{display:flex;align-items:center;gap:8px;min-width:0}
+.photoHeading{margin-block:12px;flex-wrap:wrap;justify-content:space-between}
+.photoHeading h2{font-size:21px;font-weight:580;letter-spacing:-.6px;overflow-wrap:anywhere;line-height:1.22}
+.photoGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;position:relative}
+.photoGrid.single{grid-template-columns:1fr}
+.photoGrid canvas{position:absolute;inset:0;pointer-events:none;width:100%;height:100%;z-index:2;background:transparent}
+.photoIndex{position:absolute;z-index:1;width:8px;height:8px;transform:translate(-50%,-50%);pointer-events:none;
+ border-radius:50%;background:var(--mint);box-shadow:0 0 0 3px var(--base),0 0 0 4px var(--edge)}
+.photoCard{--worker:var(--muted);display:flex;flex-direction:column;min-width:0;border:1px solid var(--edge);border-radius:14px;background:var(--panel);overflow:hidden}
+.photoHead{padding:10px 11px;gap:6px;font-size:12px}
+.photoHead small{font-size:11px;margin-left:auto;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.photoMark{width:8px;height:8px;background:var(--worker);box-shadow:0 0 0 1px #171c2838;border-radius:50%;flex:none}
+.photoHead span{white-space:nowrap}
+.photoBody{display:grid;place-items:center;background:var(--soft);aspect-ratio:1.35;min-width:0;position:relative}
+.photoCard[data-phase=target] .photoBody,.photoCard[data-phase=selected] .photoBody{background:color-mix(in srgb,var(--worker) 9%,var(--base))}
+.turn .photoCard .photoFetch{padding:6px 15px;font-size:12px;opacity:1}
+.photoCard[data-phase=selected] .photoFetch{background:var(--worker);color:#0e1524}
+.photoCaption{display:block;line-height:1.4;font-size:12px;white-space:nowrap;text-overflow:ellipsis;padding:9px 11px;overflow:hidden;unicode-bidi:plaintext}
+.photoCard[data-phase=failed] .photoCaption{color:var(--warn)}
+.photoCard[data-phase=ready] .photoHead small{color:var(--accent)}
+.turn .photoImage{display:block;position:absolute;inset:0;border:none;border-radius:0;padding:0;width:100%;height:100%;cursor:zoom-in;opacity:1}
+.turn .photoImage:focus-visible{outline-offset:-4px}
+.photoImage img{width:100%;height:100%;display:block;object-fit:cover}
+.photoImage:hover img{filter:brightness(1.08)}
+.photoFooter{margin-top:15px;flex-wrap:wrap}
+.turn.galleryTurn{padding-block:8px}
+.galleryTurn .question{margin-bottom:8px;padding:8px 14px}
+.galleryTurn .status{margin:4px 0}
+.galleryTurn .photoWall{margin-top:0}
+.galleryTurn .photoHeading{margin:0 0 7px}
+.galleryTurn .photoHeading h2{font-size:17px;letter-spacing:-.3px}
+.galleryTurn .photoFooter{margin-top:8px}
+.photoGrid.many .photoHead{padding:6px 9px}
+.photoGrid.many .photoCaption{padding:5px 9px}
+.photoGrid.many:has(.photoCard:nth-child(5)) .photoBody{
+ aspect-ratio:auto;height:clamp(75px,calc(50vh - 311px),170px)
+}
+@container(min-width:520px){
+ .photoGrid.many{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container(min-width:675px){
+ .photoGrid.many:where(:has(.photoCard:nth-child(4))){grid-template-columns:repeat(4,minmax(0,1fr))}
+ .photoGrid.many[data-count="7"]{grid-template-columns:repeat(12,minmax(0,1fr))}
+ .photoGrid[data-count="7"] .photoCard{grid-column:span 3}
+ .photoGrid[data-count="7"] .photoCard:nth-child(n+5){grid-column:span 4}
+}
+@container(max-width:400px){
+ .photoHead{display:grid;grid-template-columns:auto 1fr;gap:3px 6px;padding:8px 9px}
+ .photoHead small{margin:0;grid-column:1/-1}
+ .photoCaption{padding:7px 9px}
+ .photoGrid{gap:7px}
+ .photoBody{aspect-ratio:1.05}
+ .photoGrid.many:has(.photoCard:nth-child(5)) .photoBody{height:clamp(64px,10vh,105px)}
+}
+.photoGrid.photoDispatch{gap:5px;grid-auto-rows:var(--target-height)}
+.photoDispatch .photoCard{min-height:0}
+.photoDispatch .photoCaption{display:none}
+.photoGrid.photoDispatch .photoHead{display:flex;gap:5px;padding:3px 7px;font-size:11px}
+.photoDispatch .photoHead small{margin-left:auto}
+.photoGrid.photoDispatch .photoBody{flex:1;min-height:0;aspect-ratio:auto}
+.turn .photoDispatch .photoFetch{padding:4px 11px}
+.photoViewer{width:min(960px,94vw);max-height:92vh;border:1px solid var(--edge);border-radius:18px;color:var(--fg);background:var(--panel);padding:18px 20px 20px;box-shadow:0 25px 90px #0008;overflow:auto}
+.photoViewer::backdrop{background:#060911cb;backdrop-filter:blur(7px)}
+.photoBar{flex-wrap:wrap}
+.photoBar b{margin-right:auto;font-size:13px}
+.photoBar button{font-size:13px;padding:8px 12px}
+.photoBar button[aria-pressed=true]{color:var(--accent)}
+.photoViewport{margin:13px 0 15px;background:#060911;overflow:auto;border-radius:11px;max-height:54vh}
+.photoViewport img{display:block;width:100%;height:54vh;object-fit:contain}
+.photoViewport.large img{height:auto;width:185%;max-width:none}
+.photoViewer h2{font-size:19px;line-height:1.35;letter-spacing:-.3px;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.photoByline,.photoViewer summary,.photoViewer pre{font-size:13px;margin:7px 0 12px;color:var(--dim);overflow-wrap:anywhere;user-select:text;unicode-bidi:plaintext}
+.photoViewer details{margin-top:15px}
+.photoViewer summary{cursor:pointer}
+.photoViewer pre{white-space:pre-wrap}
+@media(max-width:550px){
+ .photoViewer{padding:13px}
+ .photoBar{gap:5px}
+ .photoBar b{font-size:12px}
+ .photoBar button{font-size:12px;padding:7px 9px}
+}

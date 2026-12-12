@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SwarmOS · Local workspace</title>
+<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="chat.css"><link rel="stylesheet" href="replay.css"><link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="work.css">
+<link rel="stylesheet" href="work-activity.css">
+<link rel="stylesheet" href="training.css">
+<link rel="stylesheet" href="code-review.css">
+<link rel="stylesheet" href="connections.css">
+<link rel="stylesheet" href="endpoints.css">
+<link rel="stylesheet" href="roles.css">
+<link rel="stylesheet" href="replies.css">
+<link rel="stylesheet" href="mcp.css">
+<link rel="stylesheet" href="access.css">
+<link rel="stylesheet" href="parallel-access.css">
+<link rel="stylesheet" href="grid-compare.css">
+<link rel="stylesheet" href="arrange.css">
+<link rel="stylesheet" href="gallery.css">
+<link rel="stylesheet" href="gallery-replay.css">
+<link rel="stylesheet" href="sources.css">
+<link rel="stylesheet" href="local-search.css">
+<link rel="stylesheet" href="web-reader.css">
+<link rel="stylesheet" href="research.css">
+<link rel="stylesheet" href="research-export.css">
+<link rel="stylesheet" href="queue.css">
+<link rel="stylesheet" href="parallel-read.css">
+<link rel="stylesheet" href="browser-seats.css">
+<link rel="stylesheet" href="lab.css">
+<link rel="stylesheet" href="lab-replay.css">
+<link rel="stylesheet" href="reconcile.css">
+<link rel="stylesheet" href="launch.css">
+<link rel="stylesheet" href="compute.css">
+<link rel="stylesheet" href="skills.css">
+<link rel="stylesheet" href="activity.css">
+<script src="app.js" defer></script><script src="compute.js" defer></script><script src="intents.js" defer></script><script src="intent-guard.js" defer></script><script src="chat.js" defer></script><script src="commands.js" defer></script><script src="replay.js" defer></script><script src="studio.js" defer></script>
+<script src="work-activity.js" defer></script>
+<script src="work.js" defer></script>
+<script src="training.js" defer></script>
+<script src="code-review.js" defer></script>
+<script src="mcp.js" defer></script>
+<script src="connections.js" defer></script>
+<script src="endpoints.js" defer></script>
+<script src="roles.js" defer></script>
+<script src="replies.js" defer></script>
+<script src="arrange.js" defer></script>
+<script src="grid-compare.js" defer></script>
+<script src="parallel-access.js" defer></script>
+<script src="access.js" defer></script>
+<script src="gallery.js" defer></script>
+<script src="gallery-replay.js" defer></script>
+<script src="sources.js" defer></script>
+<script src="local-search.js" defer></script>
+<script src="web-reader.js" defer></script>
+<script src="research.js" defer></script>
+<script src="research-export.js" defer></script>
+<script src="queue.js" defer></script>
+<script src="parallel-read.js" defer></script>
+<script src="browser-seats.js" defer></script>
+<script src="lab-replay.js" defer></script>
+<script src="lab.js" defer></script>
+<script src="reconcile.js" defer></script>
+<script src="launch.js" defer></script>
+<script src="skills.js" defer></script>
+<script src="activity.js" defer></script>
+</head><body data-view="chat">
+<header><div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 16C2 -4 -4 36 16 16S36 36 16 16" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg>SwarmOS</div>
+<div class="crumb"><span data-i="monitor"></span>This PC <span class="slash">/</span> <b id="crumb">Chat</b></div>
+<div class="spacer"></div><button id="actionsMenu" aria-haspopup="dialog" aria-controls="commands" aria-keyshortcuts="Control+k"><span data-i="sliders"></span>Actions <kbd>Ctrl K</kbd></button><button id="theme" title="Toggle light and dark themes" aria-label="Toggle theme" data-i="sun"></button><button data-show="all" title="Open saved workspaces in Explorer"><span data-i="folder"></span> Saved files</button></header>
+<div class="shell">
+<nav aria-label="Workspace and tools">
+<a class="navCue navBack" href="#newchat" title="Show earlier tabs" aria-label="Scroll to the first workspace tab" tabindex="-1"></a>
+<button class="new" id="newchat"><span data-i="plus"></span>New chat <kbd>Ctrl N</kbd></button>
+<h4>Workspace</h4>
+<button data-tab="chat"><span data-i="chat"></span>Chat</button>
+<button data-tab="work"><span data-i="sliders"></span>Work</button>
+<button data-tab="lab"><span data-i="code"></span>Build &amp; test</button>
+<h4>Computer use</h4>
+<button data-tab="pc"><span data-i="pointer"></span>Use this PC</button>
+<button data-tab="seats"><span data-i="monitor"></span>Computers <small id="seatsCount"></small></button>
+<button data-tab="panels"><span data-i="files"></span>SwarmOS panels</button>
+<h4>Resources</h4>
+<button id="library"><span data-i="cube"></span>Models <small id="count"></small></button>
+<button data-tab="files"><span data-i="folder"></span>File tools <small id="num"></small></button>
+<button data-tab="log" id="receiptNav"><span data-i="shield"></span>Receipts <small id="nproof"></small></button>
+<div class="spacer"></div>
+<div class="local"><span data-i="lock"></span>Local workspace</div>
+<div class="build">Windows preview · 0.1</div>
+<a class="navCue" href="#receiptNav" title="Show more tabs" aria-label="Scroll to the last workspace tab" tabindex="-1"></a>
+</nav>
+<main>
+<div class="bar"><div><h1 id="title">File plan</h1><div id="subtitle">Organize copies in a private workspace on this PC.</div></div>
+<div class="spacer"></div><button id="pick"><span data-i="plus"></span>New audit</button><button id="stop" hidden class="stop">Stop <kbd>Esc</kbd></button><button id="openFiles" data-show="files" hidden>Open files ↗</button></div>
+<div id="notice" role="alert" hidden></div>
+<section id="chat">
+<div id="stream">
+<div id="welcome">
+<svg viewBox="0 0 116 84" width="116" height="84" fill="none" aria-hidden="true">
+<path d="M13 47 Q14 -5 62 15 T100 56 T43 68Z" stroke="var(--dim)" stroke-dasharray="2 6" opacity=".45"/>
+<path d="M45 10 Q44 7 47 8 L81 25 Q84 27 81 28 L62 31 L55 48 Q54 51 53 48Z" fill="var(--mint)"/>
+<path d="M13 35 L41 45 L27 50 L24 64Z" fill="var(--lilac)" transform="rotate(-15 27 50)"/>
+<path d="M99 43 L92 72 L86 59 L73 56Z" fill="var(--sky)"/>
+</svg>
+<h2>What should we work on?</h2>
+<p id="explain">Your model can answer directly or assemble a team for the task.</p>
+</div>
+<div id="messages" aria-live="polite"></div>
+</div>
+<div id="dock">
+<div id="starters" role="group" aria-label="Start a draft or choose a tool">
+<button data-prompt="Find pictures of " title="Insert a picture search"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="3"/><circle cx="7" cy="8" r="1.3"/><path d="m4 15 4-4 2 2 3-4 4 5"/></svg>Find pictures</button>
+<button data-prompt="Deep research on " title="Draft a topic to review before searching Crossref and OpenAlex"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.75"/><path d="m13 13 4.5 4.5"/></svg>Deep research</button>
+<button id="windowsActions" aria-controls="commands" aria-haspopup="dialog" title="Choose a Windows task to review"><span data-i="pointer"></span>Windows apps</button>
+<button id="homeConnections" title="Choose MCP connections for your team in Work"><span data-i="sliders"></span>Connections</button>
+<button id="parallelDraft" data-fixed data-prompt="Find seven pictures of bunnies and find six papers on rabbit welfare" title="Draft two searches to review together. Nothing is sent until you approve."><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h3c4 0 3-5 7-5h4m-3-3 3 3-3 3M6 10c4 0 3 5 7 5h4m-3-3 3 3-3 3"/></svg>Pictures + papers</button>
+</div>
+<div id="sizing"><label><input type="checkbox" id="recommend" checked aria-describedby="sizeHelp"> Recommended</label>
+<label for="size" id="sizeLabel">Agents</label><input type="range" id="size" min="1" max="4" step="1" value="2" aria-label="Number of agents" aria-describedby="sizeHelp"><output id="sizeValue" for="size">0–4</output>
+<span id="sizeHelp">+ coordinator</span></div>
+<form id="composer">
+<textarea id="prompt" rows="3" maxlength="2400" placeholder="Ask your swarm anything…" aria-label="Message" required></textarea>
+<input hidden type="file" accept=".csv" id="csvFile">
+<div id="tools"><button type="button" id="attach" aria-label="Analyze a CSV in WSL" title="Analyze CSV in isolated WSL · Preview figures before sending" data-i="plus">CSV</button><button type="button" id="chooseModel"><span data-i="cube"></span><span id="selected">Find a model</span><small id="provider" hidden></small>⌄</button>
+<select aria-label="Execution mode" id="mode"><option value="auto">Auto</option><option value="swarm">Swarm</option><option value="desks">Swarm + WSL</option><option value="single">Solo</option></select>
+<div class="spacer"></div><button type="button" id="planWork" title="Turn your goal into an editable plan before creating files">Plan work</button>
+<button type="button" id="cancel" class="stop" hidden>Stop</button><button class="primary" id="send" aria-label="Send message" title="Send · Enter" data-i="up" disabled></button>
+</div></form>
+<div id="hint" role="status" aria-live="polite" aria-atomic="true">Enter to send · Shift + Enter for a new line</div>
+</div>
+</section>
+<section id="lab" aria-label="Build and test a local web app" hidden></section>
+<section id="work" aria-label="Work" hidden>
+ <div id="workEditor">
+  <div class="workMain">
+   <div class="goalEntry">
+    <label for="workGoal">What should the team deliver?</label>
+    <textarea id="workGoal" rows="2" maxlength="2400" placeholder="Describe a goal, the files you need and what matters most…"></textarea>
+    <div class="workTools">
+     <button id="workModel"><span data-i="cube"></span><span id="workModelName">Choose model</span></button>
+     <select id="workCount" aria-label="Agents for the proposed plan"><option value="0">Recommended</option><option value="1">1 agent</option><option value="2">2 agents</option><option value="3">3 agents</option><option value="4">4 agents</option><option value="5">5 agents</option><option value="6">6 agents</option></select>
+     <button id="workPlan" class="primary" aria-describedby="workStatus">Plan with model</button>
+    </div>
+   </div>
+   <div class="workHeading"><h2 id="teamPlan">Team plan</h2><span id="workTotal"></span><button id="manageMcp">Connections</button><button id="addJob">+ Add task</button></div>
+   <section id="workConnections" hidden></section>
+<p id="workEmpty">Ask the model to divide your goal, or add up to six tasks. Choose a tool for each agent and review the plan before anything runs.</p>
+   <div id="workJobs" role="group" aria-labelledby="teamPlan"></div>
+  </div>
+  <div class="workRail">
+   <details id="workInputs">
+    <summary>Add input files</summary>
+    <div id="workLocal">
+     <button id="workSource">Choose source file</button>
+     <button id="workClearSource" hidden>Clear file</button>
+     <p>One UTF-8 source file, up to 256 KiB. Inspection and edits stay local.</p>
+     <details id="sourceDetails" hidden><summary id="sourceName"></summary><pre id="sourceExcerpt"></pre></details>
+    </div>
+    <div id="workPatch" hidden>
+     <label>Find exact text<textarea id="workFind" rows="2" maxlength="8192"></textarea></label>
+     <label>Replace with<textarea id="workReplace" rows="2" maxlength="8192"></textarea></label>
+     <p>Requires exactly one match. Review the change before creating the copy.</p>
+     <button id="compareCode" type="button" disabled>Compare copies…</button>
+     <p id="compareNote" role="status">Optional VS Code review. The original stays unchanged.</p>
+     <div id="compareReturn" hidden>
+      <strong id="compareFile"></strong>
+      <p>Save any edits to Proposed.txt. Only saved text can be read back.</p>
+      <button id="compareFolder" type="button">Open copies ↗</button>
+      <button id="compareRead" type="button">Read saved edits</button>
+      <button id="compareProof" type="button">Receipt</button>
+      <details id="compareHistory" hidden><summary>Saved revisions</summary><div></div></details>
+     </div>
+    </div>
+    <div id="workTable">
+     <button id="workCsv">Review CSV in WSL</button>
+     <details id="workFigures" hidden><summary>Reviewed figures</summary><pre id="tableSummary"></pre></details>
+    </div>
+   </details>
+   <h3>Before you start</h3>
+   <p id="workScope"></p>
+   <p>Independent tasks can run together. Link tasks to share drafts or numeric summaries with a writer. Local file tools only wait for earlier tasks.</p>
+   <p>Built-in tasks save local files and leave email unsent. Connected apps can make external changes after separate approval.</p>
+   <details id="workExamples"><summary>Examples</summary><button type="button" id="openStudio">Parts organizer ↗</button><p>Explore a 3MF model, unsent email and code project without a model.</p></details>
+  </div>
+ </div>
+ <section id="revisionEditor" aria-label="Revise a draft" hidden>
+  <div class="revForm">
+   <div class="revHeading"><h2>Revise draft</h2><button id="jumpOriginal">View original ↓</button></div>
+   <p>Make a new file using your brief and feedback. The old draft stays here for comparison. Its text and earlier agent instructions are excluded.</p>
+   <div class="revTeam"><strong id="revisionFormat"></strong><button id="revisionModel">Choose model</button></div>
+   <label>Your brief<textarea id="revisionBrief" rows="3" maxlength="2400"></textarea></label>
+   <div class="revHead">
+    <label>Role<input id="revisionRole" maxlength="24" autocomplete="off"></label>
+    <label><span id="revisionTitleLabel">New title</span><input id="revisionTitle" maxlength="240" autocomplete="off"></label>
+   </div>
+   <label>What should change?<textarea id="revisionFeedback" rows="3" maxlength="2400" placeholder="Describe the changes and include any details the new file needs."></textarea></label>
+   <small id="revisionScope"></small>
+  </div>
+  <section class="revOriginal" aria-label="Original draft">
+   <h3>Original draft</h3>
+   <p id="revisionFile"></p>
+   <p>Untrusted model output · For reference only</p>
+   <pre tabindex="0" id="revisionText" aria-label="Original text excluded from this request"></pre>
+   <div class="revLinks"><button id="originalFolder">Original folder ↗</button><button id="originalReceipt">Original receipt</button><button id="jumpFeedback">Back to feedback ↑</button></div>
+  </section>
+ </section>
+ <div id="workDelivery" hidden>
+  <div><h2 id="runGoal"></h2><div id="workProgress"></div><details id="revisionHistory" hidden><summary>Earlier drafts</summary><div id="revisionList"></div></details></div>
+  <div id="artifactPanel">
+   <div class="artifactTitle"><h3 id="artifactName"></h3><button id="testWorkPage" hidden>Test in Chrome</button><button id="reviseDraft" hidden>Revise draft</button><button id="openWorkOffice" hidden>Use in Office</button></div>
+   <div id="artifactStatus" hidden></div>
+   <div id="artifactReview" role="status" hidden></div>
+   <pre id="artifactText" tabindex="0" aria-label="Output text"></pre>
+   <details id="artifactDetails" hidden><summary>File details</summary><pre id="artifactHash"></pre></details>
+  </div>
+ </div>
+ <div id="workBar">
+  <div id="workStatus" role="status" aria-live="polite"></div>
+  <button id="cancelRevision" hidden>Back to original</button>
+  <button id="workEdit" hidden>Edit plan</button><button id="workReceipt" hidden>Receipt</button>
+  <button id="reviewWork" hidden>Review in panels</button>
+  <button id="workTraining" hidden>Training center</button>
+  <button id="workOpen" hidden class="primary">Open folder ↗</button>
+  <button id="workPreview" class="primary">Review plan</button>
+ </div>
+</section>
+<section id="studio" aria-label="Project studio" hidden></section>
+<section id="files" hidden>
+<div class="empty" id="start">
+<div class="illustration"><svg width="156" height="120" viewBox="0 0 156 120" fill="none" aria-hidden="true">
+<path d="m5 83 68 33 79-42M5 65l68 33 79-42M73 15v101" stroke="currentColor" opacity=".3" stroke-dasharray="2 5"/>
+<path d="M21 53 84 22l18 8 2 7 29 15v34l-61 30-51-27z" fill="var(--shade)" stroke="currentColor"/>
+<path d="M21 53l51 27 61-28M72 80v36" stroke="currentColor"/>
+<path d="M34 62V30l32-16 12 5v31L45 67z" fill="var(--panel)" stroke="currentColor"/>
+<path d="M48 69V33l41-21 10 4v31L59 74z" fill="var(--shade)" stroke="currentColor"/>
+<path d="M61 75V39l48-24v42L71 80z" fill="var(--panel)" stroke="currentColor"/>
+<path d="M70 46l30-15M70 52l22-11M70 58l26-13" stroke="currentColor" opacity=".75"/>
+<path d="M72 80l65-32-4 38-61 30z" fill="currentColor" fill-opacity=".22" stroke="currentColor"/>
+<path d="M85 89l19-9M85 95l10-5" stroke="currentColor" stroke-width="2"/></svg></div>
+<h2>Choose files to organize</h2>
+<p>Find duplicate content and review proposed folders.<br>Your originals stay where they are.</p>
+<div class="actions"><button class="primary" id="select">Choose files <span data-i="arrow"></span></button><button id="sample">Try four sample files</button></div>
+<small>Up to 32 files · 8 MiB each · Documents, images and data</small>
+</div>
+<div id="entries" hidden>
+<div class="planner" id="planner">
+<div class="between"><b>Local planner</b><button id="source">Bundled Qwen ▾</button></div>
+<div id="sources" hidden>
+<select id="modelType" aria-label="Model source"><option value="built">Bundled Qwen · CPU</option><option value="file">Choose GGUF on request</option><option value="server">Local chat server</option></select>
+<div id="remote" hidden>
+<label>127.0.0.1 <input id="port" type="number" min="1024" max="65535" value="8888" aria-label="Server port"></label><button id="probe">Find models</button><select id="model" aria-label="Chat model"></select>
+<p>Use a trusted OpenAI-compatible server that accepts local requests without a key. Its own network policy applies.</p>
+</div></div>
+<form id="ask"><input maxlength="320" id="request" aria-label="Describe which files to keep" placeholder="Try “Keep one copy of each file”" required><button id="suggest">Suggest selection <span data-i="arrow"></span></button></form>
+<small>Your request goes to the selected model. File names and contents stay out of the prompt.</small>
+<div id="suggestion" hidden></div>
+</div>
+<div class="row label"><span>File</span><span>Size</span><span id="to">Destination</span></div>
+<div id="rows"></div></div>
+</section>
+<section id="seats" hidden>
+<div id="seatIntro" class="note">Choose a trusted WSL2 distribution. Use Swarm + WSL in Chat to write notes or run reports from a file audit.</div>
+<div id="seatStart" class="actions left"><button id="startDesks">Set up Swarm + WSL in Chat</button><button id="startAudit">Go to File tools</button></div>
+<details id="guest"><summary id="target">SwarmOS-L2 · swarm</summary><label>Distribution <input id="distro" value="SwarmOS-L2" maxlength="64"></label> <label>Linux user <input id="user" value="swarm" maxlength="64"></label></details>
+<details id="appsPanel">
+ <summary>Apps on this PC <span id="appSummary">Check availability</span></summary>
+ <div class="appsBar">
+  <p>Checks known Windows installation locations only. Detection grants no access and does not open apps or test services.</p>
+  <button type="button" id="refreshApps">Refresh</button>
+ </div>
+ <div class="appsBar">
+  <span id="appStatus" role="status" aria-live="polite"></span>
+  <label id="appFilter" hidden><input type="checkbox" id="detectedOnly"> Detected only</label>
+ </div>
+ <ul id="appList" aria-label="App availability"></ul>
+</details>
+<div id="screens"></div>
+<div class="actions left"><button id="runSeats" class="primary">Run audit reports</button><button data-show="reports" id="showReports" hidden>Open reports ↗</button></div>
+</section>
+<section id="panels" hidden aria-label="SwarmOS panels">
+<div id="pcMain">
+<div class="note">These are SwarmOS windows. Each approval runs once. Press <kbd>Esc</kbd> to stop. Completed changes stay in place.</div>
+<div id="reviewWorkCard" class="pcGroup" hidden>
+ <h2>Review work in SwarmOS panels</h2>
+ <p id="reviewWorkScope"></p><div id="reviewWorkFiles"></div>
+ <div class="actions left"><button id="backWork">Back to work</button><button class="primary" id="approveWorkReview" disabled>Approve once &amp; review</button></div>
+</div>
+<div id="reviewStudioCard" class="pcGroup" hidden>
+ <h2 id="reviewStudioTitle">Review in SwarmOS panels</h2>
+ <p>Open a SwarmOS window on the selected display. Three controls show the model, an unsent draft and the project source. No email is sent, no code is executed and no printer is contacted.</p>
+ <p>Use <b>Keep edits</b> in that window to save a separate Draft.eml. The original handoff stays unchanged. Review receipts are saved locally.</p>
+ <div class="reviewSteps"><div>Designer <span id="reviewSlot0"></span></div><div>Editor <span id="reviewSlot1"></span></div><div>Engineer <span id="reviewSlot2"></span></div></div>
+ <div class="actions left"><button id="backStudio">Back to project</button><button class="primary" id="approveReview" disabled>Approve once &amp; open</button></div>
+</div>
+<details id="selectedReply" hidden><summary id="replyHeading"></summary><div id="replyAnswer"></div></details>
+<div class="pcGroup" id="notesWorkspace">
+<div class="pcHead"><span data-i="files"></span><div><h2>Write notes in SwarmOS</h2><p>Each agent inserts its text and activates Save in a separate editor. The window pauses when covered. Keep it visible until readback finishes.</p></div></div>
+<p id="noteScope" hidden></p>
+<div id="nativePreview">Send a message in Chat first, then open SwarmOS panels under a reply.</div>
+<div class="actions left"><button id="goChat">Chat</button><button class="primary" id="launchNotes" disabled>Approve once &amp; write</button></div>
+</div>
+<div class="pcGroup" id="csvProject">
+<div class="pcHead"><span data-i="monitor"></span><div><h2>Build a CSV report on my desktop</h2><p>In a SwarmOS window, one agent sorts the WSL figures in a grid and another checks each column for blanks. Additional agents save their own notes.</p></div></div>
+<div id="projectSetup">
+<p>In Chat, choose <b>+ CSV</b>, then <b>Insert figures</b>. Select <b>Swarm</b> and send with at least two agents. Set the slider to three or four to include notes.</p>
+<p id="projectReason"></p>
+</div>
+<div id="projectPreview" hidden></div>
+<div class="actions left"><button id="projectStart">Choose CSV in Chat</button><button class="primary" id="launchProject" disabled>Approve once &amp; build report</button></div>
+</div>
+</div>
+</section>
+<section id="pc" hidden aria-label="Installed Windows apps">
+<div id="installedMain">
+<section id="access" aria-labelledby="accessTitle">
+ <div class="accessHead"><h2 id="accessTitle">Open windows</h2><button id="findWindows" class="primary">Find windows</button></div>
+ <p>Choose a window on the selected display. Inspect its available controls locally, then review one action at a time.</p>
+ <div class="accessSearch"><input id="accessQuery" type="search" maxlength="140" aria-label="Filter open windows" placeholder="Filter by app or window…" autocomplete="off" spellcheck="false"></div>
+ <div id="accessStatus" role="status">Window names and controls stay on this PC.</div>
+ <div id="accessWindows" class="accessList" role="group" aria-label="Choose a window to inspect"></div>
+ <div id="accessInspection" hidden>
+  <div class="accessHead"><h3 id="accessName"></h3><button id="accessBack">All windows</button></div>
+  <p id="accessTitleText"></p>
+  <div class="accessSearch"><input id="accessIntent" type="search" placeholder="Search controls or actions…" aria-label="Filter controls or actions" autocomplete="off" maxlength="140" spellcheck="false"></div>
+  <div id="accessControls" class="accessList" role="group" aria-label="Available controls"></div>
+  <div id="accessSelection" hidden>
+   <h3 id="accessSelected"></h3><p id="accessState"></p>
+   <div id="accessWrite" hidden><label for="accessText">Replacement text</label>
+    <input id="accessText" maxlength="512" autocomplete="off" spellcheck="false" aria-describedby="accessLimit">
+    <p id="accessLimit">One public line of up to 512 bytes. Use letters, numbers, spaces, commas, periods and hyphens. Leave out links, codes and secrets.</p>
+   </div>
+   <div class="accessHead"><small id="accessImpact"></small><button id="accessPreview" class="primary" disabled>Review action</button></div>
+  </div>
+ </div>
+ <div class="accessLinks" role="group" aria-label="Installed app shortcuts">
+  <button id="toNotepad">Notepad</button><button id="toOffice">Office</button><button id="toCalc">Calculator</button>
+ </div>
+</section>
+<details id="notepad">
+ <summary>Windows Notepad <span>Draft text</span></summary>
+ <p>Open a new draft in installed Notepad. Close existing Notepad windows first. Restored tabs can prevent the write.</p>
+ <label for="notepadText">Draft text</label>
+ <p id="notepadLinked" role="status" hidden></p>
+ <textarea id="notepadText" rows="5" maxlength="16000" placeholder="Write or paste a draft…" spellcheck="false" autocomplete="off" aria-describedby="notepadLinked"></textarea>
+ <div class="accessHead"><small id="notepadStatus" role="status"></small><button id="notepadRefresh">Check app</button></div>
+ <p>SwarmOS checks the editor text and saves a separate Verified.txt. The Notepad draft stays unsaved.</p>
+ <button id="notepadPreview" class="primary" disabled>Review draft</button>
+</details>
+<section id="office">
+ <div class="between"><h2>Microsoft Office</h2><button id="officeRefresh">Check apps</button></div>
+ <p id="officeScope">Create new files in installed desktop apps. Close existing Word and Excel sessions before using the corresponding app.</p>
+ <div id="officeApps">
+  <label><input id="officeExcel" type="checkbox" disabled><span><b>Excel</b><small id="excelStatus">Checking…</small></span></label>
+  <label><input id="officeWord" type="checkbox" disabled><span><b>Word</b><small id="wordStatus">Checking…</small></span></label>
+ </div>
+ <label class="fieldName" for="officeSource">Source</label>
+ <select id="officeSource"><option value="manual">Reviewed CSV or typed brief</option><option value="chat">Selected chat reply</option><option value="work">Completed Work files</option></select>
+ <div id="officeManual">
+  <button id="officeCsv">Review CSV in WSL</button>
+  <label id="briefField" hidden>Brief for Word<textarea id="officeBrief" rows="4" maxlength="16000" placeholder="Enter the text for a new document…"></textarea></label>
+ </div>
+ <label id="officeProductField" hidden>Work file for Word<select id="officeProduct"></select></label>
+ <details id="officeInput" hidden><summary id="officeInputTitle">Selected input</summary><pre id="officeExcerpt"></pre></details>
+ <div class="officeMode" role="group" aria-label="Office visibility">
+  <button id="officeLive" aria-pressed="true">Live on display</button><button id="officeBackground" aria-pressed="false">Background</button>
+ </div>
+ <p id="officeModeHelp"></p>
+ <div class="officeFooter"><div id="officeStatus" role="status"></div><button class="primary" id="previewOffice" disabled>Preview files</button></div>
+</section>
+<div class="pcGroup">
+<div class="pcHead"><span data-i="cube"></span><div><h2>Microsoft Calculator</h2><p id="calcTarget">Open Standard Calculator at zero on the selected display.</p><p>Buttons use Windows UI Automation. Results stay in Calculator history.</p></div></div>
+<form id="calc" class="actions left"><input id="expr" aria-label="Calculation" placeholder="14 + 27" maxlength="25" required><button class="primary">Approve &amp; calculate</button></form>
+<small>Two whole numbers up to six digits · Use +, − or ×</small>
+</div>
+</div>
+<div id="pcActivity">
+<div id="displayPicker">
+<div class="between"><label for="display"><strong>Display</strong></label><button id="refreshDisplays" type="button">Refresh</button></div>
+<div id="displayMap" hidden></div>
+<select id="display" aria-describedby="displayHint" disabled><option>Looking for displays…</option></select>
+<div id="displayHint" role="status"></div>
+</div>
+<strong>Windows activity</strong><div id="pcResult" role="status">No active session</div>
+<div id="runOutputs"></div>
+<div class="actions left" id="resultLinks"><button id="pcOpen" hidden>Open saved files ↗</button><button id="pcReceipt" hidden>View receipt</button><button id="editReceipt" hidden>My edits receipt</button></div>
+<details id="hostDetails" hidden><summary>Technical details</summary><div id="hostLog"></div></details></div>
+</section>
+<section id="log" hidden><div id="chatProof"></div><div id="proofTop" class="note"></div><div id="events"></div></section>
+</main>
+<aside>
+<div id="team">
+<div class="between"><strong>Team</strong><small id="howMany">Automatic</small></div>
+<div id="members"></div>
+<div class="group"><b>Model</b><button id="swap"><span id="modelName">Select model</span><small id="modelInfo">Open library</small></button></div>
+<div class="group"><b>Computer access</b><p id="scope"></p><button id="inspectGuest"><span data-i="monitor"></span>WSL settings</button></div>
+</div>
+<div class="asideHeader">Run details<span data-i="sliders"></span></div>
+<div id="details"></div>
+<div class="spacer"></div>
+<div id="controls"></div>
+</aside></div>
+<footer><span id="dot"></span><span id="progress" role="status">Ready</span>
+ <button id="activityToggle" aria-expanded="false" aria-controls="activityView" hidden><b>Activity</b><span id="activityPips" aria-hidden="true"></span><span id="activityBrief"></span><span aria-hidden="true">⌃</span></button>
+ <span class="spacer"></span><span id="id">Local only</span>
+</footer>
+<section id="activityView" aria-labelledby="activityTitle" hidden>
+ <div class="activityHead">
+  <h2 id="activityTitle">Activity</h2>
+  <button id="activityClean" aria-pressed="false" title="Reduce controls for recording. Does not record or hide content.">Clean view</button>
+  <button id="activityClose" aria-label="Close activity">×</button>
+ </div>
+ <div class="activityGrid">
+  <div id="activityList" role="group" aria-label="Follow a task"></div>
+  <div id="activityInspector">
+   <div class="activityName"><strong id="activitySelected"></strong><button id="activityZoom" hidden>Zoom</button></div>
+   <div id="activityDisplay" hidden tabindex="0" aria-label="Selected preview"></div>
+   <p id="activityDetail"></p><small id="activityScope"></small>
+   <div id="activityLog" aria-label="Recent observations"></div>
+  </div>
+ </div>
+ <div class="activityFoot">
+  <span id="activityMessage" role="status"></span>
+  <button id="activityResult" hidden>View result</button>
+  <button id="activityDismiss" hidden>Dismiss</button>
+ </div>
+</section>
+<dialog id="accessConfirm" aria-labelledby="accessConfirmTitle">
+ <h2 id="accessConfirmTitle">Review Windows action</h2>
+ <div id="accessPlan"></div>
+ <div id="accessExpiry" role="status"></div>
+ <div class="actions left"><button id="cancelAccess" autofocus>Back</button><button class="primary" id="approveAccess" disabled>Approve once</button></div>
+</dialog>
+<dialog id="officeConfirm" aria-labelledby="officeTitle">
+ <h2 id="officeTitle">Review Office files</h2>
+ <div id="officePlan"></div>
+ <div id="officeExpiry" role="status"></div>
+ <div class="actions left"><button id="cancelOffice">Back to editing</button><button id="approveOffice" class="primary" disabled>Approve once &amp; create</button></div>
+</dialog>
+<dialog id="compareDialog" aria-labelledby="compareHeading">
+ <header><div><small>Local comparison</small><h2 id="compareHeading">Review a change</h2></div><button id="compareBack" type="button">Back</button></header>
+ <p id="compareName"></p>
+ <div id="compareDiff" class="compareDiff" role="region" tabindex="0" aria-label="Proposed changes"></div>
+ <p id="compareScope">SwarmOS will save two text copies in a new folder. This comparison runs separately from the team plan.</p>
+ <label><input type="checkbox" id="compareEditor"> Open these copies in a new VS Code window</label>
+ <p id="compareEditorStatus" role="status"></p>
+ <details id="compareDetails"><summary>Check file hashes</summary><pre></pre></details>
+ <footer><small id="compareExpiry"></small><button class="primary" id="compareApprove" type="button" disabled>Save copies</button></footer>
+</dialog>
+<dialog id="workConfirm" aria-labelledby="workConfirmTitle">
+ <h2 id="workConfirmTitle">Review plan</h2>
+ <div id="workApprovals"></div>
+ <div class="actions left"><button id="reviseWork">Back to editing</button><button id="workRun" class="primary">Approve &amp; create files</button></div>
+</dialog>
+<dialog id="commands" aria-label="Actions">
+<div class="actionSearch"><span data-i="sliders"></span><input id="actionSearch" role="combobox" aria-label="Find an action" aria-expanded="true" aria-controls="actionList" aria-autocomplete="list" placeholder="Find an action…" autocomplete="off" autofocus><button id="dismissActions" aria-label="Close actions">Esc</button></div>
+<p id="appChoiceHelp" hidden>Choose a review or type an app name to prepare a draft. Compare reads available controls in windows you select. The manual queue starts empty. No app opens or changes here.</p>
+<div id="actionList" role="listbox" aria-label="Matching actions"></div>
+<div id="noActions" role="status" hidden>No matching actions. Try a shorter search.</div>
+<div class="actionHelp">↑ ↓ Navigate <span>Enter to choose</span><span>Esc to dismiss</span></div>
+</dialog>
+<dialog id="csvPreview" aria-labelledby="csvHeading"><h2 id="csvHeading">Analyze a CSV in WSL</h2><p>Choose a local UTF-8 CSV with a header, up to 256 KiB, 12 columns and 10,000 data rows. Your selected WSL environment reads the table. Only the figures you review below go into chat.</p>
+<pre id="figures">Totals are calculated only for columns with plain decimal numbers in every nonblank row.</pre>
+<div class="actions left"><button id="readCsv" class="primary">Choose CSV</button><button id="useCsv" class="primary" hidden>Insert figures</button><button id="skipCsv">Cancel</button></div></dialog>
+<dialog id="trainingCenter" aria-labelledby="trainingHeading"></dialog>
+<dialog id="critique" aria-labelledby="critiqueTitle">
+ <div class="between"><h2 id="critiqueTitle">Review this draft</h2><button id="critiqueClose" aria-label="Close review">✕</button></div>
+ <p id="critiqueSource"></p>
+ <details id="critiquePreview"><summary>Text for review</summary><pre id="critiqueExcerpt"></pre></details>
+ <p id="critiqueScope"></p>
+ <div id="critiqueStatus" role="status" aria-live="polite"></div>
+ <div id="critiqueText" tabindex="0" hidden></div>
+ <div class="actions">
+  <button id="critiqueReceipt" hidden>View receipt</button>
+  <button id="critiqueCancel">Back</button>
+  <button id="critiqueStart" class="primary">Request review</button>
+ </div>
+</dialog>
+<dialog id="picker" aria-labelledby="heading">
+<div class="between"><h2 id="heading">Choose a model</h2><button id="close" aria-label="Close">✕</button></div>
+<div id="modelSources" role="group" aria-label="Model source and roles"><button id="showLocal" aria-pressed="true">On this PC</button><button id="showServers" aria-pressed="false">Servers</button><button id="showOnline" aria-pressed="false">Online</button><button id="showRoles" aria-pressed="false">Roles</button></div>
+<div id="roleModels" hidden>
+ <p>Use one model for everything, or choose who plans, does the work and reviews it. These choices last for this session.</p>
+ <div id="roleFields">
+  <label for="rolePlanner"><span>Planner<small>Chooses tasks</small></span><select id="rolePlanner"></select></label>
+  <label for="roleWorker"><span>Worker<small>Runs assignments</small></span><select id="roleWorker"></select></label>
+  <label for="roleReviewer"><span>Reviewer<small>Combines findings</small></span><select id="roleReviewer"></select></label>
+ </div>
+ <p id="roleBound"></p>
+ <details id="roleLimits">
+  <summary>What each role receives</summary>
+  <p>In chat the planner sees this request. Workers receive assignments and context. The reviewer uses this turn’s contributions to draft a reply. Solo uses the primary model. Split roles skip prior conversation history.</p>
+  <p>In Work the planner proposes tasks and the worker writes drafts. Request a separate review on a finished document. Reviewers can miss errors.</p>
+  <p>Local models may load in sequence. Server and online roles can share text across providers, with Windows review. Provider charges may apply. Choosing a different primary model resets these roles.</p>
+ </details>
+ <div id="roleStatus" role="status" aria-live="polite"></div>
+ <div class="actions"><button id="roleReset">Use one model</button><button id="roleApply" class="primary">Apply roles</button></div>
+</div>
+<div id="localModels">
+<p>Scanning reads only the catalog. Send, Plan work and approved model tasks can run a model.</p>
+<div class="actions left"><button data-source="file" class="primary">Open GGUF</button><button data-source="folder">Find folder</button><button data-source="scan">Rescan</button></div>
+<div id="choices"></div>
+<div id="ollamaInfo"></div>
+<div class="actions left"><button id="ollamaServer">Connect Ollama</button><button id="unslothServer">Unsloth Studio</button></div>
+<p>Find folder also accepts an Ollama models directory. Rescan refreshes files and disconnects local servers.</p>
+<div role="status" id="catalogStatus"></div>
+<button id="trainingOpen">Training center</button>
+</div>
+<div id="serverModels" hidden>
+ <div class="epRow">
+  <label>Model server
+   <select id="serverKind">
+    <option value="ollama">Ollama</option>
+    <option value="unsloth">Unsloth Studio</option>
+    <option value="lmstudio">LM Studio</option>
+    <option value="llamacpp">llama.cpp</option>
+    <option value="openai">OpenAI-compatible</option>
+   </select>
+  </label>
+  <label>Local address<span class="epHost">127.0.0.1<span aria-hidden="true">:</span><input id="chatPort" type="number" min="1024" max="65535" value="11434" step="1" aria-label="Local server port"></span></label>
+ </div>
+ <p id="serverHelp"></p>
+ <label id="serverSecret" hidden><span id="serverKeyLabel">Session token</span><input type="password" id="serverKey" maxlength="1024" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="serverHelp"></label>
+ <div class="epRow epCheck">
+  <button id="serverCheck" class="primary">Check models</button>
+  <small>Metadata only. No inference.</small>
+ </div>
+ <p id="serverNotice">Use a server you trust. It may forward requests or charge for them. Windows asks before sending. Tokens stay in memory until disconnect, rescan or exit.</p>
+ <div role="status" id="serverStatus" aria-live="polite"></div>
+ <input id="serverFilter" type="search" hidden placeholder="Filter server models" aria-label="Filter server models" autocomplete="off">
+ <div id="serverSessions"></div>
+</div>
+<div id="onlineModels" hidden>
+ <p>Use your provider account. Cloud requests may cost money. Only the current request is sent, without chat history. Windows asks before inference.</p>
+ <label>Provider<select id="onlineProvider"><option>OpenAI</option><option>Anthropic</option><option>Gemini</option><option>OpenRouter</option></select></label>
+ <div class="between"><label for="onlineKey">API key</label><button id="forgetKey" hidden>Forget key</button></div>
+ <input type="password" id="onlineKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter provider key">
+ <label class="onlineCheck" id="useSavedField" hidden><input type="checkbox" id="useSaved">Use saved key</label>
+ <label class="onlineCheck" id="rememberField"><input type="checkbox" id="rememberKey">Remember key for my Windows account with DPAPI</label>
+ <label for="onlineId">Exact model ID</label>
+ <div class="onlineRow"><input id="onlineId" list="availableModels" autocomplete="off" spellcheck="false" placeholder="Type a model ID"><button id="fetchModels">List models</button></div>
+ <datalist id="availableModels"></datalist>
+ <p>List models contacts the provider. Selecting a model does not send a chat message.</p>
+ <div id="onlineStatus" role="status"></div>
+ <div class="actions left"><button id="connectOnline" class="primary" disabled>Use online model</button><button id="lockOnline" hidden>Disconnect online</button></div>
+</div>
+</dialog></body></html>

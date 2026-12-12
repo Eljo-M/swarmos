@@ -1,0 +1,39 @@
+{
+  "app_sha256": "f13b02f9a9c87265c83207ac5c906dfd9a8294872880ce2124fae80c164fe73c",
+  "pin_sha256": "0a642260bc52f350619d96363886ee98635476e0b463e8a3544f15a38b493ece",
+  "native_approvals": "scripted 4 exact synthetic test prompts",
+  "streams": [
+    {
+      "slot": 0,
+      "protocol": "2025-11-25",
+      "methods": [
+        "initialize",
+        "notifications/initialized",
+        "tools/list",
+        "tools/list",
+        "initialize",
+        "notifications/initialized",
+        "tools/list",
+        "tools/list",
+        "tools/call"
+      ]
+    },
+    {
+      "slot": 1,
+      "protocol": "2026-07-28",
+      "methods": [
+        "server/discover",
+        "tools/list",
+        "tools/list",
+        "server/discover",
+        "tools/list",
+        "tools/list",
+        "tools/call"
+      ]
+    }
+  ],
+  "barrier": "Two loopback tool handlers must enter before either can return.",
+  "server_overlap_ns": 84900,
+  "timings_signed": false,
+  "models_invoked": false
+}

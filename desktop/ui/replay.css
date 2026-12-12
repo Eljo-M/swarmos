@@ -1,0 +1,49 @@
+/* SPDX-License-Identifier: MIT */
+.openReplay{margin:12px 0 0;color:var(--accent);background:var(--shade)}
+.replayDialog{padding:0 24px 12px;width:min(900px,94vw);max-height:92vh;border:1px solid var(--edge);border-radius:16px;color:var(--fg);background:var(--panel);box-shadow:0 20px 80px #0005;font-variant-numeric:tabular-nums;scrollbar-width:thin}
+.replayDialog::backdrop{background:#06080c99;backdrop-filter:blur(4px)}
+.replayDialog :is(.replayHeader,.replayInfo,.replayControls,.replayFocus){display:flex;align-items:center;justify-content:space-between;gap:12px}
+.replayHeader{position:sticky;top:0;padding:20px 0 9px;z-index:2;background:var(--panel)}
+.replayHeader h2{font-size:21px}
+.replayDialog button{padding:7px 12px}
+.replayDialog p,.replayDialog span,.replayDialog small{color:var(--dim);font-size:13px}
+.replayDialog p{margin:0 0 16px}
+.replayDialog .replayVerified{margin-left:auto;color:var(--accent)}
+.replayInfo,.replayFocus{padding:14px 0;border-top:1px solid var(--edge)}
+.replayScene{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:18px;margin-bottom:14px}
+.replaySpace{min-width:0;text-align:center}
+.replaySpace canvas{width:100%;height:clamp(152px,28vh,264px);background:var(--base);border:1px solid var(--edge);border-radius:10px;margin:0 0 5px}
+.replaySpace small,.replayLanes small{font-size:12px;white-space:pre-wrap}
+.replayLanes{display:flex;flex-direction:column;justify-content:center;gap:11px;padding:10px 14px;background:var(--base);border-radius:10px}
+.replayLane{display:grid;grid-template-columns:minmax(88px,35%) 1fr;align-items:center;gap:12px}
+.replayLane b{font-size:12px;font-weight:550;overflow-wrap:anywhere}
+.replayTrack{position:relative;height:25px;color:var(--agent);margin-right:5px}
+.replayTrack:before,.replayTrack:after{content:'';position:absolute;inset:50% 0 auto;height:1px;background:var(--edge)}
+.replayTrack:after{inset:0 auto auto var(--position);width:1px;height:100%;background:var(--fg)}
+.replayTrack i{position:absolute;top:50%;transform:translate(-50%,-50%);width:7px;height:7px;border-radius:50%;background:currentColor}
+.replayTrack .readback{border-radius:1px;width:10px;height:10px}
+.replayTrack .clickPoint{background:var(--base);border:2px solid currentColor}
+.replayTrack .current{outline:2px solid var(--fg);outline-offset:2px;z-index:1}
+.replayDialog .replayControls{gap:8px;padding-bottom:16px}
+.replayControls input[type=range]{flex:1;min-width:78px;padding:0;accent-color:var(--accent);cursor:pointer}
+.replayControls button.primary{min-width:80px}
+.replayControls span{text-align:center;min-width:62px}
+.replayControls select{padding:7px 10px}
+.replayLog summary{font:13px 'Segoe UI',sans-serif;color:var(--dim);line-height:26px}
+.replayLog pre{color:var(--fg);margin:10px 0}
+.replayRows{padding:6px;max-height:30vh;overflow:auto;scrollbar-width:thin}
+.replayRows button{display:grid;grid-template-columns:1fr 1fr 1.5fr .8fr;width:100%;text-align:left;border-color:transparent;overflow-wrap:anywhere}
+.replayRows button[aria-current=step]{background:var(--shade);color:var(--accent);border-color:var(--accent)}
+.replayStatus{padding:24px 0;color:var(--dim)}
+@media(max-height:700px){
+ .replayHeader{padding-top:12px}
+ .replayDialog p,.replayScene{margin-bottom:9px}
+ .replayInfo,.replayFocus{padding:10px 0}
+ .replayLanes{gap:6px}
+ .replayDialog .replayControls{padding-bottom:10px}
+}
+@media(max-width:720px){
+ .replayScene{grid-template-columns:1fr}
+ .replayInfo,.replayControls,.replayFocus{flex-wrap:wrap}
+ .replayRows button{grid-template-columns:1fr 1fr}
+}

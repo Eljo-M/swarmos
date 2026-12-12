@@ -1,0 +1,64 @@
+/* SPDX-License-Identifier: MIT */
+#trainingOpen{margin-top:13px}
+#trainingCenter{
+ width:min(700px,94vw);max-width:none;max-height:min(88vh,860px);padding:0;
+ color:var(--fg);background:var(--panel);border:1px solid var(--edge);
+ border-radius:19px;box-shadow:0 22px 85px #0006;overflow:hidden
+}
+#trainingCenter[open]{display:flex;flex-direction:column}
+#trainingCenter::backdrop{background:#06080c99;backdrop-filter:blur(4px)}
+#trainingCenter .trHead,#trainingCenter .trFoot,#trainingCenter .trRow,#trainingCenter .trButtons,
+#trainingCenter .trSelect{display:flex;align-items:center;gap:10px}
+#trainingCenter .trHead,#trainingCenter .trFoot,#trainingCenter .trRow{justify-content:space-between}
+#trainingCenter .trHead,#trainingCenter .trFoot{flex:none;padding:16px 24px}
+#trainingCenter .trHead{border-bottom:1px solid var(--edge)}
+#trainingCenter .trHead h2{font-size:20px;letter-spacing:-.6px}
+#trainingCenter .trMain{padding:19px 24px 22px;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;overflow-wrap:anywhere}
+#trainingCenter .trMain h3{font-size:19px;letter-spacing:-.4px;font-weight:600;margin:0 0 5px}
+#trainingCenter .trMain h3:focus{outline:none}
+#trainingCenter p,#trainingCenter li,#trainingCenter summary,#trainingCenter small,#trainingCenter .trFoot{font-size:13px;line-height:1.55;color:var(--dim)}
+#trainingCenter p{margin:5px 0 14px}
+#trainingCenter ol,#trainingCenter ul{padding-left:22px;margin:13px 0 8px}
+#trainingCenter li{margin-block:5px}
+#trainingCenter li::marker{color:var(--accent);font-weight:600}
+#trainingCenter small{display:block;margin:9px 0 3px}
+#trainingCenter details{border:0;margin:5px 0 0;padding:0;font:inherit}
+#trainingCenter summary{cursor:pointer;width:fit-content;font-family:inherit}
+#trainingCenter h4{margin:0 0 6px;color:var(--fg)}
+#trainingCenter h4,#trainingCenter b{font-size:14px;font-weight:600}
+#trainingCenter code,#trainingCenter pre{display:block;user-select:text;font:12px/1.55 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--fg);margin:0 0 8px}
+#trainingCenter code{color:var(--dim)}
+#trainingCenter .trNote,#trainingCenter .trWarnings{border-left:2px solid var(--accent);padding-left:13px}
+#trainingCenter .trWarnings{list-style-type:none;margin-left:0}
+#trainingCenter .trItem{border:1px solid var(--edge);border-radius:12px;background:var(--base);padding:13px 15px;margin:12px 0}
+#trainingCenter .trItem:has(input[type=checkbox]:checked){border-color:color-mix(in srgb,var(--accent) 44%,var(--edge))}
+#trainingCenter .trSelect{min-width:0;cursor:pointer}
+#trainingCenter input[type=checkbox]{width:16px;height:16px;flex:none;margin:0;accent-color:var(--accent)}
+#trainingCenter select,#trainingCenter input:not([type=checkbox]),#trainingCenter textarea{
+ font:400 14px/1.5 'Segoe UI',sans-serif;min-width:0;padding:7px 10px;border-radius:8px;background:var(--panel);border:1px solid var(--edge);color:var(--fg)
+}
+#trainingCenter select{flex:none;font-size:13px}
+#trainingCenter select:disabled{opacity:.55}
+#trainingCenter .trEdit{display:grid;gap:5px;font-size:12px;color:var(--dim);margin-top:13px}
+#trainingCenter textarea{resize:vertical}
+#trainingCenter [aria-invalid=true]{border-color:var(--warn)!important}
+#trainingCenter .trFoot{border-top:1px solid var(--edge);flex-wrap:wrap}
+#trainingCenter .trButtons{gap:7px;flex-wrap:wrap}
+#trainingCenter .trFoot .trButtons{margin-left:auto}
+#trainingCenter button{padding:8px 12px}
+#trainingCenter button:not(.primary){color:var(--fg)}
+#trainingCenter .trRecent button{margin:6px 8px 0 0}
+#trainingCenter #trainingStatus{flex:1 1 132px}
+#trainingCenter .trIssue{color:var(--warn)}
+#trainingCenter .trMain:empty,#trainingCenter .trButtons:empty{display:none}
+@media(max-width:560px),(max-height:630px){
+ #trainingCenter{max-height:94vh;border-radius:15px}
+ #trainingCenter .trHead,#trainingCenter .trFoot{padding:11px 14px;gap:6px}
+ #trainingCenter .trMain{padding:15px}
+ #trainingCenter .trItem{padding:11px}
+ #trainingCenter .trHead h2,#trainingCenter .trMain h3{font-size:17px}
+ #trainingCenter button{font-size:12px;padding:7px 9px}
+ #trainingCenter .trSelect{gap:6px}
+ #trainingCenter .trSelect b{font-size:13px}
+ #trainingCenter select{padding:6px;font-size:12px}
+}

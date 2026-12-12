@@ -1,0 +1,4 @@
+Name,USD,Hours,Units
+Private,0.20,1,2
+Other,0.10,2,4
+=BAD(),,,6

@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:swarmos:v1:envelope",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "alg",
+        "public_key",
+        "body",
+        "signature"
+      ],
+      "properties": {
+        "alg": {
+          "const": "Ed25519-SW"
+        },
+        "public_key": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 32768,
+          "pattern": "^([0-9a-f]{2})+$"
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{128}$"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "alg",
+        "public_key",
+        "body",
+        "signature"
+      ],
+      "properties": {
+        "alg": {
+          "const": "ES256-TPM-PCP"
+        },
+        "public_key": {
+          "type": "string",
+          "pattern": "^04[0-9a-f]{128}$"
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 32768,
+          "pattern": "^([0-9a-f]{2})+$"
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{128}$"
+        }
+      }
+    }
+  ]
+}

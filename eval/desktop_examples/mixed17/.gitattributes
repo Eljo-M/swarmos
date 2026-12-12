@@ -1,0 +1,5 @@
+# Byte-exact interchange. A trailing tab is the empty final field of column one.
+*.json -text
+*.jsonl -text
+*.tsv -text whitespace=-blank-at-eol
+*.txt -text

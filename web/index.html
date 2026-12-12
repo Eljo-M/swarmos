@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SwarmOS Observatory</title>
+<title>SwarmOS · Daemon inspector</title>
 <style>
 :root{--ink:#152c33;--muted:#54696c;--line:#d9ded9;--teal:#007c72;--hot:#c94824;--soft:#edf3ef;--mono:Consolas,"Liberation Mono",monospace;color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif;background:#f1f3f0}
 *{box-sizing:border-box}body,h1,h2,h3,p,dl,dd{margin:0}button,input,select{font:inherit;color:inherit}button,label.file{cursor:pointer;border:1px solid var(--line);border-radius:7px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 14px;background:white;font-size:14px}
@@ -47,11 +47,8 @@ body.desktop>nav,body.desktop>main,body:not(.desktop) #desk{display:none}
 .osviews b{background:#2b354d;color:white;border-radius:6px;padding:6px 13px;font-weight:600}
 .ossource{margin-left:auto;gap:8px;color:#cad2e4;font-size:13px}.ossource i{width:7px;height:7px;border-radius:50%;background:#f7c56f}
 .ossource.online i{background:#53dfb5}
-#desk #agentFilter{border:1px solid #3d4861;font-size:13px}
-#agents{position:absolute;right:1.5vw;top:90%;width:245px;max-height:75vh;overflow:auto;box-shadow:0 16px 42px #070b1f50;background:#161e32;color:white;border-radius:12px;border:1px solid #394660;padding:8px}
-#agents button{display:flex;justify-content:flex-start;gap:10px;width:100%;text-align:left}
-#agents button small{margin-left:auto;color:#a8b9da}
-#agents i{width:11px;height:11px;border-radius:100%}
+#desk #agentFilter{border:1px solid #465574;border-radius:7px;font-size:13px;padding:6px 8px;max-width:18vw;background:#1b263d;color:#eef4ff}
+#agentFilter:focus-visible{outline:3px solid #f9c57a}
 #stage{flex:1;min-height:0;position:relative;overflow:hidden;isolation:isolate}
 .wall{position:absolute;width:100%;height:100%;inset:0}
 .win{position:absolute;border-radius:14px;box-shadow:0 13px 44px #090c2d50,0 2px 6px #0f173133,0 0 0 1px #ffffff4d;overflow:hidden;background:#fff;display:flex;flex-direction:column;min-width:0}
@@ -72,15 +69,18 @@ body.desktop>nav,body.desktop>main,body:not(.desktop) #desk{display:none}
 .taskrow{gap:10px;border-top:1px solid #e8eaf0;padding:.78em 0;position:relative;font-weight:550}
 .taskrow i{font-style:normal;border-radius:5px;width:1.3em;height:1.3em;border:1.5px solid #c7cddd;display:grid;place-items:center;line-height:1}
 .taskrow.done i{color:white;background:#008474;border-color:#008474}
-.taskrow.busy i{border:2px solid #805ce8;border-radius:50%;border-right-color:#ece6ff;animation:turn 1s linear infinite}
-@keyframes turn{to{transform:rotate(360deg)}}
+.taskrow.busy i{border:3px solid #805ce8;border-radius:50%}
+.taskrow span{min-width:0;overflow-wrap:anywhere}
+.taskrow.selected{background:#edf1ff}
+.taskrow small{overflow-wrap:anywhere}
 .taskrow small{margin-left:auto;color:#727993;font-size:.84em}
 .address{flex-shrink:0;gap:14px;padding:.65em 1.15em;background:#f8fafc;border-bottom:1px solid #e5e9ef;color:#727b8e}
 .address code{font: .85em var(--mono);background:#e8ecf3;border-radius:6px;padding:.46em .86em;flex:1;white-space:nowrap;overflow:hidden}
 .sourceitem{position:relative;padding:1em 0;border-top:1px solid #e5e6ea}
 .sourceitem b{display:block;font-weight:600;font-size:.85em;color:#5b6685;text-transform:capitalize;margin-bottom:.5em}
-.sourceitem q{font:1.12em/1.55 Georgia,serif;background:linear-gradient(transparent 55%,#c3f5e3 55%);color:#173346;overflow-wrap:anywhere}
-.sourceitem.refute q{background:linear-gradient(transparent 55%,#ffccc6 55%)}
+.sourceitem q{font:1.12em/1.55 Georgia,serif;color:#173346;overflow-wrap:anywhere}
+.recordedDecision{background:#edf1ff;color:#304175;border-radius:5px;font-weight:600;padding:6px 9px;margin-bottom:8px;overflow-wrap:anywhere}
+.recordedDecision.contested{color:#803321;background:#ffe9dd}
 .sourceitem.pending{color:#858ca5}
 .darkwin{background:#171e32;color:#dce3f6}
 .darkwin .winbar{background:#262f45;border-color:#11182a;color:#dce3f6}
@@ -97,16 +97,18 @@ body.desktop>nav,body.desktop>main,body:not(.desktop) #desk{display:none}
 #consoleLog{padding:.75em 1.4em;font-size:.91em;line-height:1.62}
 #consoleLog b{color:#74e3c3}#consoleLog .blocked{color:#ffab8a}
 #consoleLog div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#consoleLog div:last-child:after{content:'▊';color:#6ddfc9;animation:pulse 1s steps(2) infinite}
-@keyframes pulse{50%{opacity:.2}}
-#cursors{position:absolute;inset:0;z-index:100;pointer-events:none;overflow:hidden}
-.pointer{position:absolute;left:0;top:0;color:var(--color);transition:opacity .26s;will-change:transform}
-.pointer svg{filter:drop-shadow(0 2px 2px #10204248);width:25px;height:29px;display:block}
-.pointer span{position:absolute;left:16px;top:21px;font-size:12px;letter-spacing:.01em;font-weight:650;white-space:nowrap;border-radius:4px 10px 10px 10px;background:var(--color);color:white;box-shadow:0 3px 9px #13172c30;padding:4px 10px;border:1px solid #ffffff59}
-.pointer.reverse span{left:auto;right:1px;border-radius:10px 4px 10px 10px}
-.pointer.faded{opacity:.22}.pointer.park{opacity:.88}
-.pointer.action:after{content:"";position:absolute;left:-14px;top:-14px;width:30px;height:30px;border:2px solid var(--color);border-radius:100%;animation:ripple .6s ease-out both}
-@keyframes ripple{from{transform:scale(.25);opacity:1}to{transform:scale(1.55);opacity:0}}
+#consoleLog div[data-current]{color:#edf6ff;background:#263758}
+#consoleLog div[data-current] b{color:#a3fae3}
+#desk #stage .winbar i{box-shadow:none;margin-right:6px;background:#8692ad}
+#desk .winbar b{margin-right:auto}
+#desk .winbar button{cursor:pointer}
+#desk .winbar button[aria-expanded=true]{color:#006159;background:#b9eee2}
+#desk .win.expanded~.win:not(.expanded){pointer-events:none}
+#desk .win:has(~.win.expanded):not(.expanded){pointer-events:none}
+#desk .sourceitem span{overflow-wrap:anywhere}
+#desk .sourceitem.pending{color:#52627f}
+#desk .edstatus{gap:10px}
+#desk #deskCount{font-variant-numeric:tabular-nums}
 .transport{padding:0 2vw 10px}.trackrow{display:flex;height:18px;align-items:center}.trackrow input{accent-color:#80e1d9;margin:0;width:100%}
 .deck{gap:8px;min-height:42px}
 #desk .playcircle{border-radius:50%;width:36px;height:36px;background:#f5f7ff;color:#15213b;font-weight:750}
@@ -120,7 +122,8 @@ body.desktop>nav,body.desktop>main,body:not(.desktop) #desk{display:none}
  .osbar{gap:10px}.osviews b,.ossource span,#desk #resetLayout{display:none}
  #desk{font-size:12px}.win.plan{left:2%;top:2%;width:46%;height:46%}.win.browser{left:50%;top:2%;width:48%;height:54%}
  .win.editor{left:2%;top:50%;width:46%;height:48%}.win.console{left:50%;top:58%;width:48%;height:40%}
- .pointer span{font-size:10px;padding:3px 6px}.pointer svg{width:20px;height:23px}
+ #desk .taskrow{flex-wrap:wrap;gap:6px}
+ #desk .taskrow small{display:inline-block;color:#505d76}
  .mission,.address span,.edtab small,.taskrow small{display:none}.winbar i{margin-right:8px;box-shadow:none}
  .sourcebody,.planbody{padding:10px}.winbar b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  #consoleLog div{white-space:normal;overflow-wrap:anywhere}
@@ -128,8 +131,27 @@ body.desktop>nav,body.desktop>main,body:not(.desktop) #desk{display:none}
  .deck{gap:1px}.oslogo{font-size:15px}.oslogo svg{width:21px}
  #desk .inspectEvent{padding:7px}
 }
-@media(max-width:550px){.osviews{display:none}#desk .inspectEvent{font-size:11px}#deskEvent{margin:0 6px;flex:1}.divider{display:none}.winbar{padding:0 5px}.address{padding:6px}.edstatus{font-size:9px}#desk #rate{font-size:11px;padding:6px}.pointer span{top:17px;left:11px}#desk h2{font-size:16px}.taskrow{gap:5px;font-size:11px}.taskrow i{flex-shrink:0}}
-@media(prefers-reduced-motion:reduce){.taskrow.busy i,#consoleLog div:last-child:after,.pointer.action:after{animation:none}}
+@media(max-width:550px){.osviews{display:none}#desk .inspectEvent{font-size:11px}#deskEvent{margin:0 6px;flex:1}.divider{display:none}.winbar{padding:0 5px}.address{padding:6px}.edstatus{font-size:9px}#desk #rate{font-size:11px;padding:6px}#desk h2{font-size:16px}.taskrow{gap:5px;font-size:11px}.taskrow i{flex-shrink:0}}
+@media(max-width:850px){
+ #desk .osbar{flex-wrap:wrap;min-height:54px;padding:6px 10px;gap:6px}
+ #desk .oslogo{font-size:14px;letter-spacing:-.25px}
+ #desk .ossource span{display:inline;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #desk .ossource{margin-left:0;flex:1;min-width:0;font-size:12px}
+ #desk #agentFilter{max-width:27vw;min-width:0}
+ #desk .edstatus{flex-wrap:wrap;gap:5px;padding:6px}
+}
+@media(max-width:550px){
+ #desk .ossource{order:4;flex-basis:100%;gap:6px}
+ #desk .oslogo{margin-right:auto}
+ #desk .oslogo svg{display:none}
+ #desk .deck{flex-wrap:wrap;gap:4px}
+ #desk #deskEvent{order:-1;flex-basis:100%;margin:0 2px 4px}
+ #desk #details{margin-left:auto}
+ #desk #agentFilter{max-width:31vw;font-size:12px}
+ #desk #stage h2{font-size:15px;letter-spacing:-.2px}
+ #desk #stage .taskrow{font-size:12px}
+ #desk .edtab span{padding:.6em}
+}
 
 #desk [hidden]{display:none!important}
 .win.launcher{left:67.5%;top:59%;width:29.5%;height:36%;z-index:5}
@@ -141,6 +163,7 @@ body.desktop>nav,body.desktop>main,body:not(.desktop) #desk{display:none}
 #desk .launchBtns button,#desk #listModels,#desk #startJob,#desk .append{padding:.65em 1em;border:1px solid #d3dce6}
 #desk #setup,#desk #listModels,#desk #startJob,#desk #mobileSetup{background:#3454d1;color:white;border-color:#3454d1}
 #desk #mobileSetup{display:none}
+#desk #mobileSetup[data-stop]{display:inline-flex;background:#9b3048}
 #desk #cancelJob{color:#a92346;border-color:#a92346}
 #desk dialog{width:min(94vw,520px);max-height:90dvh;overflow:auto;border:none;padding:0;color:#202942;border-radius:15px;box-shadow:0 18px 80px #10152f70;font-size:14px}
 #desk dialog::backdrop{background:#0a132a91;backdrop-filter:blur(5px)}
@@ -164,13 +187,12 @@ body.desktop>nav,body.desktop>main,body:not(.desktop) #desk{display:none}
 </style>
 <div id="desk">
 <header class="osbar">
-<div class="oslogo"><svg viewBox="0 0 34 34" width="26" height="26" fill="none" aria-hidden="true"><path d="M5 10 17 3 29 10 29 24 17 31 5 24ZM5 10 17 17 29 10M17 17V31" stroke="#80ece9" stroke-width="2.3"/><g fill="#fff"><circle cx="17" cy="17" r="3"/><circle cx="5" cy="10" r="3"/><circle cx="29" cy="10" r="3"/></g></svg>SwarmOS</div>
-<div class="osviews"><b>Desktop</b><button id="toInspector">Inspector ↗</button></div>
+<div class="oslogo"><svg viewBox="0 0 34 34" width="26" height="26" fill="none" aria-hidden="true"><path d="M5 10 17 3 29 10 29 24 17 31 5 24ZM5 10 17 17 29 10M17 17V31" stroke="#80ece9" stroke-width="2.3"/><g fill="#fff"><circle cx="17" cy="17" r="3"/><circle cx="5" cy="10" r="3"/><circle cx="29" cy="10" r="3"/></g></svg>SwarmOS · Inspector</div>
+<div class="osviews"><b>Daemon events</b><button id="toInspector">Graph ↗</button></div>
 <div class="ossource"><i></i><span id="deskSource">Local replay</span></div>
-<button id="mobileSetup">New task</button><button id="agentFilter">All agents ▾</button>
-<div id="agents" hidden></div>
+<button id="mobileSetup">New task</button><select id="agentFilter" aria-label="Filter event log by task"><option value="">All tasks</option></select>
 </header>
-<div id="stage" aria-label="Shared virtual desktop">
+<div id="stage" aria-label="Daemon telemetry panels">
 <svg class="wall" viewBox="0 0 1500 850" preserveAspectRatio="none" aria-hidden="true">
 <defs><linearGradient id="indigo" x2=".74" y2="1"><stop stop-color="#122648"/><stop offset=".48" stop-color="#38559f"/><stop offset="1" stop-color="#4e2d68"/></linearGradient><linearGradient id="surf" x2="1" y2=".26"><stop stop-color="#1b436c"/><stop offset=".45" stop-color="#63c7cd"/><stop offset="1" stop-color="#6e6fcd"/></linearGradient><linearGradient id="fold" x2=".32" y2="1"><stop stop-color="#e2a0cc"/><stop offset=".46" stop-color="#6165c9"/><stop offset="1" stop-color="#132143"/></linearGradient></defs>
 <rect width="1500" height="850" fill="url(#indigo)"/>
@@ -178,24 +200,24 @@ body.desktop>nav,body.desktop>main,body:not(.desktop) #desk{display:none}
 <path d="M0 424C403 890 891 194 1500 364V850H0Z" fill="url(#fold)"/>
 <path d="M0 662C540 900 999 409 1500 466V850H0Z" fill="#121f47" opacity=".63"/>
 </svg>
-<section class="win plan" data-app="plan"><div class="winbar"><i></i><b>Mission control</b><button title="Expand window">⤢</button></div>
-<div class="planbody"><div class="over">WORKSPACE &nbsp; / &nbsp; 01</div><h2>Release review</h2>
-<div id="deskMission" class="mission">Check the release record, reconcile the claims and verify the build.</div>
+<section class="win plan" data-app="plan"><div class="winbar"><i></i><b>Task states</b><button title="Expand window">⤢</button></div>
+<div class="planbody"><div class="over">EVENT RECORD</div><h2>Release review</h2>
+<div id="deskMission" class="mission">States reflect the last event observed for each task.</div>
 <div id="steps"></div></div></section>
-<section class="win browser" data-app="research"><div class="winbar"><i></i><b>Source reader</b><button title="Expand window">⤢</button></div>
-<div class="address"><span>‹ &nbsp; › &nbsp; ↻</span><code>⌕ &nbsp; workspace / evidence</code></div>
+<section class="win browser" data-app="research"><div class="winbar"><i></i><b>Source records</b><button title="Expand window">⤢</button></div>
+
 <div class="sourcebody"><div class="over">RESEARCH &nbsp; / &nbsp; <span id="sourceCount">0 records</span></div><h2>Evidence notebook</h2>
 <div id="pages"></div></div></section>
-<section class="win darkwin editor" data-app="code"><div class="winbar"><i></i><b>Editor</b><button title="Expand window">⤢</button></div>
-<div class="edtab"><span id="docName">grid.go</span><small id="mergeState">Working tree</small></div>
-<div id="codeLines"></div><div class="edstatus"><span>⑂ &nbsp; local</span><span id="codeState">Waiting for edits</span></div>
+<section class="win darkwin editor" data-app="code"><div class="winbar"><i></i><b>Source preview</b><button title="Expand window">⤢</button></div>
+<div class="edtab"><span id="docName">Source</span><small id="mergeState">No record</small></div>
+<div id="codeLines"></div><div class="edstatus"><span>Read only</span><span id="codeState">No source captured</span></div>
 </section>
-<section class="win darkwin console" data-app="log"><div class="winbar"><i></i><b>Verification terminal</b><button title="Expand window">⤢</button></div>
+<section class="win darkwin console" data-app="log"><div class="winbar"><i></i><b>Event log</b><button title="Expand window">⤢</button></div>
 <div id="consoleLog"></div></section>
-<section class="win launcher" data-app="live"><div class="winbar"><i></i><b>Swarm session</b><button title="Expand window">⤢</button></div>
-<div class="launchBody"><div><div class="over" id="worktype">VERIFIED RUN &nbsp; / &nbsp; REPLAY</div>
-<h2 id="workname">Release review</h2><p id="worknote">Follow the team or start a new task on a local model.</p></div>
-<div class="launchBtns"><button id="setup">New task</button><button id="replay">Replay</button><button hidden id="resultsBtn">Results</button><button id="cancelJob" hidden>Stop</button></div>
+<section class="win launcher" data-app="live"><div class="winbar"><i></i><b>Daemon inspector</b><button title="Expand window">⤢</button></div>
+<div class="launchBody"><div><div class="over" id="worktype">SAMPLE &nbsp; / &nbsp; REPLAY</div>
+<h2 id="workname">Release review</h2><p id="worknote">Step through the event log or start a separate local draft.</p></div>
+<div class="launchBtns"><button id="setup">New task</button><button id="replay">Replay sample</button><button hidden id="resultsBtn">Results</button><button id="cancelJob" hidden>Stop</button></div>
 </div></section>
 <dialog id="settings">
 <form method="dialog" class="dialogbar"><b>Local swarm</b><button aria-label="Close settings">×</button></form>
@@ -218,25 +240,25 @@ body.desktop>nav,body.desktop>main,body:not(.desktop) #desk{display:none}
 <dialog id="products"><form method="dialog" class="dialogbar"><b>Agent drafts</b><button aria-label="Close results">×</button></form>
 <div class="formbody"><p>These are generated drafts. Check claims and code before use. Native actions require a separate approval on Windows. Escape stops the companion.</p><button id="newFromResults">New task</button><button id="backToTape">Replay demo</button><div id="drafts"></div></div></dialog>
 
-<div id="cursors"></div>
+
 </div>
 <footer class="transport">
-<div class="trackrow"><input id="deskRange" type="range" aria-label="Shared desktop timeline" min="1" value="1" max="1"></div>
-<div class="deck"><button id="deskPlay" class="playcircle" aria-label="Play or pause">Ⅱ</button><button id="deskNext" title="Next event">▸│</button>
-<button id="rate" title="Playback speed">1×</button>
+<div class="trackrow"><input id="deskRange" type="range" aria-label="Daemon event timeline" min="1" value="1" max="1"></div>
+<div class="deck"><button id="deskPlay" class="playcircle" aria-label="Play or pause">▶</button><button id="deskNext" title="Next event">▸│</button>
+<button id="rate" title="Event reading speed">1×</button>
 <div id="deskEvent"><b id="verb"></b><span id="deskCount"></span></div>
 <div class="divider"></div><button id="resetLayout" title="Restore window positions">Arrange</button>
-<button class="inspectEvent" id="details">View evidence ↗</button></div>
+<button class="inspectEvent" id="details">View graph ↗</button></div>
 </footer>
 </div>
 
-<nav><div class="shell"><div class="brand"><svg width="32" height="32" viewBox="0 0 34 34" fill="none" aria-hidden="true"><path stroke="#79deca" stroke-width="2" d="M5 10 17 3 29 10 29 24 17 31 5 24Z M5 10 17 17 29 10M17 17V31"/><g fill="#bcf5e5"><circle cx="17" cy="3" r="3"/><circle cx="29" cy="10" r="3"/><circle cx="5" cy="10" r="3"/><circle cx="17" cy="17" r="3"/><circle cx="17" cy="31" r="3"/></g></svg>SwarmOS <span>Observatory</span></div><div class="badge" id="mode">Offline replay</div></div></nav>
+<nav><div class="shell"><div class="brand"><svg width="32" height="32" viewBox="0 0 34 34" fill="none" aria-hidden="true"><path stroke="#79deca" stroke-width="2" d="M5 10 17 3 29 10 29 24 17 31 5 24Z M5 10 17 17 29 10M17 17V31"/><g fill="#bcf5e5"><circle cx="17" cy="3" r="3"/><circle cx="29" cy="10" r="3"/><circle cx="5" cy="10" r="3"/><circle cx="17" cy="17" r="3"/><circle cx="17" cy="31" r="3"/></g></svg>SwarmOS <span>Daemon inspector</span></div><div class="badge" id="mode">Offline replay</div></div></nav>
 <main class="shell">
 <div class="heading"><div><div class="eyebrow">Run overview</div><h1 id="run">Research verification</h1><p id="origin"></p></div>
-<div class="sources"><button id="toDesktop">← Desktop</button><button id="sample">Sample run</button><button id="import">Open replay</button><input type="file" id="file" accept=".json,application/json" hidden><button class="primary" id="connect">Connect live</button></div></div>
+<div class="sources"><button id="toDesktop">← Event panels</button><button id="sample">Sample run</button><button id="import">Open replay</button><input type="file" id="file" accept=".json,application/json" hidden><button class="primary" id="connect">Connect live</button></div></div>
 <div id="message" role="status"></div>
 <section id="proofControls" hidden aria-label="Signature verification">
-<div><b id="proofHeading">Signed execution</b><output id="signatureResult" aria-live="polite"></output></div>
+<div><b id="proofHeading">Execution receipt</b><output id="signatureResult" aria-live="polite"></output></div>
 <button id="verifySignature">Check signature</button><button id="flipByte">Change one byte</button>
 <button class="primary" id="openProof">Inspect proof</button>
 </section>
@@ -1562,6 +1584,7 @@ function traceScene(events, view, selected) {
 
 const el=id=>document.getElementById(id);
 const canvas=el('map'),ctx=canvas.getContext('2d');
+let tapeSource='sample';
 let records=[],cursor=0,view='dag',selected=null,scene,hits=[],timer=null,socket=null,frame=null;
 const buttons=Array.from(document.querySelectorAll('[data-view]'));
 const message=s=>el('message').textContent=s;
@@ -1571,6 +1594,7 @@ const nice=v=>typeof v==='string'?v.slice(0,1).toUpperCase()+v.slice(1).toLowerC
 function showBadge(mode,active=false){
  text('mode',mode);el('mode').classList.toggle('live',active);
  text('connect',socket?'Disconnect':'Connect live');
+ document.dispatchEvent(new Event('stream-status'));
 }
 function stop(){clearInterval(timer);timer=null;text('play',cursor===records.length?'Replay':'Play')}
 function seek(n){
@@ -1690,13 +1714,14 @@ function closeLive(){
  cancelAnimationFrame(frame);frame=null;
  showBadge('Offline replay');
 }
-function loadTape(rows,label,description){
+function loadTape(rows,label,description,source="import"){
+ tapeSource=source;
  document.dispatchEvent(new Event('replace-session'));
  stop();closeLive();records=rows;cursor=rows.length;selected=null;view='dag';message('');
  text('origin',label);text('description',description);render();
 }
 function sample(){
- loadTape(validate(capture),'Recorded locally · Native kernel · Swarm demo','This sample traces a disputed release decision. Playback changes only the view.');
+ loadTape(validate(capture),'Recorded locally · Native kernel · Swarm demo','This sample traces a disputed release decision. Playback changes only the view.','sample');
 }
 function connect(){
  if(socket){closeLive();text('origin','Captured session · Disconnected');return}
@@ -1719,14 +1744,14 @@ function connect(){
  if(typeof event.data!=='string'||event.data.length>1048576)throw Error();
  const record=JSON.parse(event.data);
  if(record.kind==='native')return;
- if(first){document.dispatchEvent(new Event('replace-session'));first=false;records=[];cursor=0;selected=null}
- if(!validRecord(record)||record.seq<=(records.at(-1)?.seq??0))throw Error();
+ if(!validRecord(record)||(!first&&record.seq<=(records.at(-1)?.seq??0)))throw Error();
+ if(first){document.dispatchEvent(new Event('replace-session'));first=false;records=[];cursor=0;selected=null;tapeSource='daemon'}
  const follow=cursor===records.length;
  if(records.length&&record.seq!==records.at(-1).seq+1)message('The event stream has a gap. Reconnect to reload the retained events.');
  records.push(record);
  if(records.length>512){records.shift();cursor=Math.max(1,cursor-1)}
  if(follow)cursor=records.length;
- if(!frame)frame=requestAnimationFrame(()=>{frame=null;render()})
+ if(!frame)frame=requestAnimationFrame(()=>{frame=null;render();document.dispatchEvent(new Event('tape-update'))})
  }catch{closeLive();message('The server returned an invalid event. Playback stopped.')}
  };
  ws.onclose=()=>{if(socket===ws){socket=null;showBadge('Offline replay');message('Connection closed. Your local replay is still available.')}};
@@ -1770,33 +1795,16 @@ canvas.onkeydown=e=>{
 };
 new ResizeObserver(()=>{if(scene)draw()}).observe(canvas);
 sample();
-if(!window.chrome?.webview&&(location.protocol==='http:'||location.protocol==='https:'))connect();
 
-// The desktop renders event history at reading speed. Pointer paths are
-// illustrations of task ownership. They cannot direct the host mouse.
+// This inspector consumes event records only. It receives no captured pointer
+// coordinates or video frames. Playback cadence is for reading the log.
 const desktop=(()=>{
  const stage=el('stage'),win=Array.from(stage.querySelectorAll('.win'));
- const roster=[
- ['Planner','#5b4ade','plan',.46,.49],
- ['Scout 1','#00786d','research',.24,.46],
- ['Scout 2','#0067cb','research',.62,.62],
- ['Red team','#c53752','research',.29,.8],
- ['Verifier','#a03abe','log',.52,.63],
- ['Coder 1','#b54c0a','code',.36,.52],
- ['Coder 2','#007d9c','code',.55,.66],
- ['Resolver','#5f52ba','plan',.52,.82]
- ];
- const motion=matchMedia('(prefers-reduced-motion: reduce)');
- const agents=roster.map(([name,color,app,x,y],index)=>{
-   const pointer=document.createElement('div');pointer.className='pointer';pointer.style.setProperty('--color',color);
-   pointer.innerHTML='<svg viewBox="0 0 26 30" aria-hidden="true"><path d="M2 2 23 16 13 18 8 27Z" fill="currentColor" stroke="white" stroke-width="2" stroke-linejoin="round"/></svg><span></span>';
-   pointer.lastElementChild.textContent=name;el('cursors').append(pointer);
-   return {name,color,app,x,y,pointer,index,px:0,py:0,last:-1,busy:false};
- });
+ const roleNames=['Planner','Scout 1','Scout 2','Red team','Verifier','Coder','Coder 2','Resolver'];
  let worker=null,liveMode=false,liveTitle='',localName='',drafts=new Map(),pending={},info=null,streaming=false;
 const roles=['plan','minutes','register','challenge','decision','rows','columns','synthesis'];
 const hosted=['http:','https:'].includes(location.protocol);
-const label=id=>agents[roles.indexOf(id)]?.name||'Agent';
+const label=id=>roleNames[roles.indexOf(id)]||'Agent';
 function config(){
  return {protocol:el('protocol').value==='studio'?'sse':el('protocol').value,
    origin:el('baseURL').value.trim(),access:el('serverAccess').value};
@@ -1819,12 +1827,12 @@ el('worktype').title='Only a recorded fixture carries the signed execution examp
 el('setup').onclick=()=>{text('localError','');el('settings').showModal();if(el('desktopCode').parentElement.hidden&&el('chosenModel').disabled&&!el('listModels').disabled)el('listModels').click()};
 el('mobileSetup').onclick=()=>{if(streaming)el('cancelJob').click();else if(liveMode)el('resultsBtn').click();else el('setup').click()};
 document.addEventListener('replace-session',()=>{
- if(worker)worker.abort();worker=null;streaming=false;liveMode=false;info=null;pending={};drafts.clear();
+ pause();focus="";if(worker)worker.abort();worker=null;streaming=false;liveMode=false;info=null;pending={};drafts.clear();
 });
 el('replay').onclick=()=>{
- sample();position=0;playing=true;nextTime=0;drawDesktop()
+ sample();position=0;play()
 };
-el('cancelJob').onclick=()=>{if(worker)worker.abort();playing=false;streaming=false;info='Stopped by operator';drawDesktop()};
+el('cancelJob').onclick=()=>{if(worker)worker.abort();worker=null;pause();streaming=false;info='Stopped by operator';showBadge('Local session');drawDesktop()};
 async function request(action,data,signal){
  const code=el('desktopCode').value.trim();
  if(!code)throw Error('Enter the private desktop code printed by the daemon.');
@@ -1895,9 +1903,10 @@ el('startJob').onclick=async()=>{
  try{
   const res=await request('run',payload,ctl.signal);
   if(!res.headers.get('content-type')?.startsWith('application/x-ndjson'))throw Error('Invalid stream');
-  el('settings').close();stop();closeLive();records=[];cursor=position=0;view='dag';selected=null;ref=records;
+  if(worker!==ctl||ctl.signal.aborted)return;
+  pause();el('settings').close();stop();closeLive();records=[];cursor=position=0;view='dag';selected=null;tapeSource='model';
   liveMode=true;streaming=true;playing=false;localName=model;liveTitle=task;drafts.clear();pending={};info=null;
-  if(focus>=6){focus=-1;text('agentFilter','All agents ▾')}
+  focus='';
   text('origin','Private model stream · '+model);text('description','Generated drafts are untrusted. No model action runs without approval.');
   showBadge('Live swarm',true);
   drawDesktop();
@@ -1915,7 +1924,7 @@ el('startJob').onclick=async()=>{
     if(e.kind==='job'){info=e.data.status==='completed'?'Drafts complete':e.data.reason;pending=e.data.proposals||{}}
    }
    position=cursor=records.length;
-   if(!active())render();
+   if(!active())render();else drawDesktop();
   }
   if(!info)throw Error('Incomplete stream')
  }catch(e){
@@ -1932,7 +1941,7 @@ function liveRender(items){
  text('deskMission',liveTitle);text('sourceCount','Agent drafts');
  const pages=el('pages');pages.replaceChildren();
  for(const id of ['minutes','register','challenge']){
-  const item=make('div','sourceitem'),d=all.get(id);item.append(make('b','',label(id)),make('div','newtext',d?.text||'Waiting…'));pages.append(item);
+  const item=make('div','sourceitem'),d=all.get(id);item.append(make('b','',label(id)),make('div','newtext',d?.text||(streaming?'Waiting…':'No draft at this step.')));pages.append(item);
  }
  const steps=el('steps');steps.replaceChildren();
  const state=new Map(items.filter(e=>e.kind==='dag').map(e=>[e.data.task_id,e.data.to]));
@@ -1944,32 +1953,32 @@ function liveRender(items){
  const plan=all.get('plan');if(plan)steps.append(make('p','output',plan.text));
  text('docName','Example');text('mergeState','Draft');text('codeState',all.get('rows')?.done?'Review required':'Awaiting example');
  const code=el('codeLines');code.replaceChildren(make('div','output',all.get('rows')?.text||'No code is executed.'));
- if(all.has('decision')){
-  const log=el('consoleLog');log.replaceChildren(make('div','output',all.get('decision').text));log.scrollTop=log.scrollHeight
- }
+ if(all.has('decision'))pages.append(make('div','output',all.get('decision').text));
 }
 function sessionUI(items){
- document.querySelector('.planbody h2').textContent=liveMode?'Team task':'Release review';
- document.querySelector('.sourcebody h2').textContent=liveMode?'Independent drafts':'Evidence notebook';
-
- const showing=streaming&&liveMode;
- text('worktype',showing?'LIVE  /  UNVERIFIED':liveMode?'LOCAL DRAFTS':el('origin').textContent.includes('Recorded locally')?'VERIFIED RUN  /  REPLAY':socket?'DAEMON  /  EVENTS':'IMPORTED  /  REPLAY');
- text('workname',liveMode?localName:'Release review');
- text('worknote',liveMode?(info||'Agents are working on your task…'):'Follow the team or start a new task on a local model.');
- text('mobileSetup',showing?'Stop':liveMode?'Results':'New task');
- el('setup').hidden=el('replay').hidden=showing;el('cancelJob').hidden=!showing;
- el('resultsBtn').hidden=!liveMode;el('deskRange').disabled=el('deskPlay').disabled=el('deskNext').disabled=showing;
- if(liveMode){
-   if(showing)text('deskCount','Event '+position+' · Live · Virtual cursors');
-   text('deskSource',showing?'Live · local model':'Local drafts');
-   el('deskSource').parentElement.classList.toggle('online',showing);
-   liveRender(items)
- }else{text('docName','grid.go');text('deskMission','Check the release record, reconcile the claims and verify the build.')}
+ const bundled=tapeSource==='sample', daemon=tapeSource==='daemon';
+ const receiving=daemon&&socket?.readyState===1;
+ const kind=liveMode?(streaming?'Live drafts':'Local drafts'):bundled?'Recorded sample':daemon?(receiving?'Daemon stream':'Daemon recording'):'Imported records';
+ text('deskSource',kind);
+ el('deskSource').parentElement.classList.toggle('online',!!receiving||streaming);
+ text('worktype',kind.toUpperCase());
+ text('workname',liveMode?localName:bundled?'Release review':'Event record');
+ text('worknote',liveMode?(info||'Waiting for model updates…'):'Panels show telemetry only. Play advances the log at reading speed.');
+ text('mobileSetup',streaming?'Stop':liveMode?'Results':'New task');
+ el('mobileSetup').toggleAttribute('data-stop',streaming);
+ el('setup').hidden=el('replay').hidden=streaming;el('cancelJob').hidden=!streaming;
+ el('resultsBtn').hidden=!liveMode;
+ el('deskRange').disabled=el('deskPlay').disabled=el('rate').disabled=streaming||!records.length;
+ el('deskNext').disabled=streaming||position>=records.length;
+ document.querySelector('.planbody h2').textContent=liveMode?'Team task':bundled?'Release review':'Task history';
+ document.querySelector('.sourcebody h2').textContent=liveMode?'Independent drafts':'Recorded evidence';
+ if(liveMode)liveRender(items);
+ else text('deskMission','Last status reported for each task. Select View graph for details.');
 }
 if(window.chrome?.webview){
  window.chrome.webview.addEventListener('message',e=>{
   if(e.data?.type==='bootstrap'){
-    if(!liveMode&&!records.length){sample();position=0;playing=!motion.matches;nextTime=0}
+    if(!liveMode&&!records.length){sample();position=records.length;drawDesktop()}
     el('desktopCode').value=e.data.code;el('desktopCode').parentElement.hidden=true;
     if(managedOrigin&&config().origin===managedOrigin&&!e.data.origin){
       el('baseURL').value='';resetAccess()
@@ -1987,49 +1996,51 @@ if(window.chrome?.webview){
 }
 
  const rect=()=>stage.getBoundingClientRect();
- const surface=name=>win.find(w=>w.dataset.app===name);
- let focus=-1,z=6,rate=1,playing=false,position=0,previous=null,ref=null,mode='',nextTime=0,drag=null;
+ let focus='',z=6,rate=1,playing=false,position=records.length,drag=null,tick=null;
  const active=()=>document.body.classList.contains('desktop')&&!document.body.classList.contains('workspace');
- const picked=(kind,data)=>{
-   if(kind==="agent")return Math.max(0,roles.indexOf(data.agent));
-   if(kind==='dag'){
-    const id=data.task_id;return ({plan:0,minutes:1,register:2,challenge:3,decision:4,audit:4,synthesis:7,rows:5,columns:6,merge:7})[id]??
-       ({scout:1,coder:5,planner:0,resolver:7,verifier:4,'red-team':3})[data.role]??0;
-   }
-   if(kind==='proof')return ({route:0,receipt:4,merge:7,aci:4,rollback:7})[data.step]??4;
-   return kind==='ifc'?3:kind==='claims'?4:kind==='restore'?7:4;
+ const task=e=>{
+   const id=e.kind==='dag'?e.data.task_id:e.kind==='agent'?e.data.agent:null;
+   return typeof id==='string'?id:'';
  };
  const action=e=>{
   if(!e)return 'Waiting for task events';
-  if(e.kind==="agent")return e.data.done?"Draft ready":"Writing…";
-  if(e.kind==='dag')return full(e.data.task_id)+' · '+nice(e.data.to);
-  if(e.kind==='proof')return full(e.data.title);
-  if(e.kind==='ifc')return (e.data.allowed?'Allowed':'Blocked')+' · '+full(e.data.operation);
+  if(e.kind==='agent')return task(e)+' · '+(e.data.done?'Draft ready':'Draft update');
+  if(e.kind==='dag')return task(e)+' · '+nice(e.data.to);
+  if(e.kind==='proof')return 'Record · '+full(e.data.title);
+  if(e.kind==='ifc')return (e.data.allowed===true?'Allowed':e.data.allowed===false?'Blocked':'Policy record')+' · '+full(e.data.operation);
   if(e.kind==='claims')return 'Claim '+nice(e.data.decision?.verdict).toLowerCase();
   return nice(e.kind);
  };
  function make(tag,cls,value){const node=document.createElement(tag);node.className=cls;if(value!=null)node.textContent=String(value);return node}
- function showMenu(){
-  const menu=el('agents');menu.replaceChildren();
-  for(const a of [{name:'All agents',index:-1,color:'#c4d2e4'},...agents]){
-   if(liveMode&&a.index>=6)continue;
-   const button=make('button','');const dot=make('i','');dot.style.background=a.color;
-   button.append(dot,make('span','',a.name),make('small','',a.index===focus?'Selected':a.busy?'Working':''));
-   button.onclick=()=>{focus=a.index;menu.hidden=true;text('agentFilter',a.name+' ▾');drawDesktop()};
-   menu.append(button);
-  }
+ const filter=el('agentFilter');
+ filter.onchange=()=>{focus=filter.value;drawDesktop()};
+ function updateFilter(items){
+   const ids=[...new Set(items.map(task).filter(Boolean))];
+   // Keep an explicit filter during scrubbing, even before its first record.
+   if(focus&&!ids.includes(focus))ids.push(focus);
+   if(ids.length!==filter.options.length-1||ids.some((id,i)=>filter.options[i+1]?.value!==id)){
+    filter.replaceChildren(new Option('All tasks',''),...ids.map(id=>new Option(id,id)));
+   }
+   filter.value=focus;filter.disabled=!ids.length;
  }
- el('agentFilter').onclick=()=>{showMenu();el('agents').hidden=!el('agents').hidden};
- document.addEventListener('pointerdown',e=>{if(!e.target.closest('#agents,#agentFilter'))el('agents').hidden=true});
- function arrange(){for(const w of win){w.removeAttribute('style');w.classList.remove('expanded')}z=6}
+ function expand(panel){
+   for(const w of win){
+    w.classList.toggle('expanded',w===panel);
+    w.inert=!!panel&&w!==panel;
+    const button=w.querySelector('.winbar button');
+    button.setAttribute('aria-expanded',String(w===panel));
+    button.title=(w===panel?'Restore ':'Expand ')+w.querySelector('.winbar b').textContent;
+    button.setAttribute('aria-label',button.title);
+   }
+ }
+ function arrange(){expand(null);for(const w of win)w.removeAttribute('style');z=6}
  el('resetLayout').onclick=arrange;
+ expand(null);
  for(const w of win){
    const bar=w.querySelector('.winbar');
    w.addEventListener('pointerdown',()=>{if(!w.classList.contains('expanded'))w.style.zIndex=String(++z%60+5)});
    bar.querySelector('button').onclick=()=>{
-    const expand=!w.classList.contains('expanded');
-    for(const other of win)other.classList.remove('expanded');
-    w.classList.toggle('expanded',expand)
+    expand(w.classList.contains('expanded')?null:w);
    };
    bar.ondblclick=e=>{if(!e.target.closest('button'))bar.querySelector('button').click()};
    bar.onpointerdown=e=>{
@@ -2050,144 +2061,108 @@ if(window.chrome?.webview){
    const start=items.findLastIndex(e=>e.kind==='dag'&&e.data.sequence===1);
    const trace=items.slice(Math.max(0,start));
    const latest=items.at(-1),graph=trace.findLast(e=>e.kind==='claims')?.data;
-   const steps=new Map(trace.filter(e=>e.kind==='dag').map(e=>[e.data.task_id,e.data.to]));
-   const proof=k=>items.findLast(e=>e.kind==='proof'&&e.data.step===k)?.data;
-   const current=picked(latest?.kind,latest?.data||{});
-   el('steps').replaceChildren();
-   const stages=[
-    ['Plan review',['plan']],['Collect evidence',['minutes','register']],['Check conflicts',['synthesis','challenge','decision']],
-    ['Commit audit',['audit']],['Merge edits',['rows','columns','merge']],['Verify & restore',[]]
-   ];
-   for(const [label,ids] of stages){
-    const states=ids.map(k=>steps.get(k));
-    const done=ids.length?states.every(v=>v==='succeeded'):!!proof('rollback');
-    const busy=!done&&(ids.length?states.some(Boolean):!!proof('merge'));
-    const line=make('div','taskrow '+(done?'done':busy?'busy':''));
-    line.append(make('i','',done?'✓':''),make('span','',label),make('small','',done?'Done':busy?'Active':''));
-    el('steps').append(line);
+   updateFilter(items);
+   const steps=el('steps');steps.replaceChildren();
+   const latestByTask=new Map(trace.filter(e=>e.kind==='dag'&&task(e)).map(e=>[task(e),e.data]));
+   for(const [id,data] of latestByTask){
+    const done=data.to==='succeeded';
+    const line=make('div','taskrow '+(done?'done':data.to==='running'?'busy':'')+(focus===id?' selected':''));
+    const role=typeof data.role==='string'&&data.role?' · '+data.role:'';
+    line.append(make('i','',done?'✓':''),make('span','',id+role),make('small','',nice(data.to)));
+    steps.append(line);
    }
+   if(!steps.firstChild)steps.append(make('p','mission','No task states recorded here.'));
    const ev=Array.isArray(graph?.graph?.evidence)?graph.graph.evidence:[];
    const pages=el('pages');pages.replaceChildren();
-   text('sourceCount',ev.length+' records');
-   for(let i=0;i<Math.max(3,Math.min(12,ev.length));i++){
-    const entry=ev[i],id=['minutes','register','challenge'][i];
-    const item=make('div','sourceitem'+(entry?(i===2&&graph?.fixture?' refute':''):' pending'));
-    item.append(make('b','',entry?.id||['Meeting minutes','Release register','Correction'][i]));
-    item.append(make(entry?'q':'span','',entry?.quote?.slice?.(0,240)||
-      (steps.get(id)==='succeeded'?'Submitted privately':steps.get(id)==='running'?'Reviewing record…':'Awaiting review')));
+   text('sourceCount',ev.length+(ev.length===1?' record':' records'));
+   const verdict=graph?.decision?.verdict;
+   if(typeof verdict==='string')pages.append(make('div','recordedDecision'+(verdict==='CONTESTED'?' contested':''),'Decision · '+nice(verdict)));
+   for(const entry of ev.slice(0,12)){
+    const item=make('div','sourceitem');
+    item.append(make('b','',entry?.id||'Evidence'));
+    const quote=entry?.quote;
+    if(typeof quote==='string'&&quote)item.append(make('q','',quote.length>240?quote.slice(0,240)+'…':quote));
+    else item.append(make('span','','No excerpt recorded.'));
     pages.append(item)
    }
+   if(ev.length>12)pages.append(make('p','mission','Showing the first 12 records.'));
+   if(!ev.length)pages.append(make('p','mission','No evidence records at this step.'));
    const code=el('codeLines');code.replaceChildren();
-   const merged=proof('merge'),restored=proof('rollback');
-   if(merged&&typeof merged.source_code==='string'){
-    for(const [i,line] of merged.source_code.trim().split('\n').slice(0,25).entries()){
-      const div=make('div',/Rows|Columns/.test(line)?'changed':'');div.append(make('i','',i+1),make('span','',line.slice(0,180)));code.append(div)
+   const merged=trace.findLast(e=>e.kind==='proof'&&e.data.step==='merge')?.data;
+   const source=typeof merged?.source_code==='string'?merged.source_code:'';
+   text('docName','Merge record');text('mergeState',merged?nice(merged.status):'No record');
+   text('codeState',source?'Recorded source':'No source captured');
+   if(source){
+    const lines=source.split('\n');
+    for(const [i,line] of lines.slice(0,250).entries()){
+     const div=make('div','');div.append(make('i','',i+1),make('span','',line.length>512?line.slice(0,512)+'…':line));code.append(div)
     }
-   }else{
-    const row=steps.get('rows')==='succeeded',col=steps.get('columns')==='succeeded';
-    const template=[['package',' grid'],['',''],['const',' Rows = ',row?6:1],['const',' Columns = ',col?7:1],['const',' Cells = Rows * Columns']];
-    for(const [i,[word,rest,val]] of template.entries()){
-     const div=make('div',(i===2&&row)||(i===3&&col)?'changed':'');
-     div.append(make('i','',i+1),make('b','',word),rest,make('em','',val??''));code.append(div)
-    }
-   }
-   text('mergeState',restored?'Restored':merged?'Merged':'Working tree');
-   text('codeState',restored?'Root verified':merged?'Compiler checks passed':'Independent edits');
+    if(lines.length>250)code.append(make('div','','Showing the first 250 lines.'));
+   }else code.append(make('div','','No source recorded at this step.'));
    const log=el('consoleLog');log.replaceChildren();
-   for(const event of items.filter(e=>e.kind!=='dag'||e.data.to==='succeeded').slice(-7)){
-    const row=make('div',event.kind==='ifc'&&!event.data.allowed?'blocked':'');
+   const history=items.filter(e=>!focus||task(e)===focus);
+   for(const event of history.slice(-32)){
+    const row=make('div',event.kind==='ifc'&&event.data.allowed===false?'blocked':'');
+    if(event===latest)row.dataset.current='true';
     row.append(make('b','',String(event.seq).padStart(2,'0')+'  ›  '),action(event));log.append(row);
    }
-   if(!log.firstChild)log.append(make('div','','Waiting for events '));
+   if(!log.firstChild)log.append(make('div','','No matching events at this step.'));
    log.scrollTop=log.scrollHeight;
-   const live=!!socket&&socket.readyState===1;
-   text('deskSource',live?'Daemon · playback':el('origin').textContent.includes('Local replay')?'Imported replay':'Recorded run');
-   el('deskSource').parentElement.classList.toggle('online',live);
-   const a=agents[current];
-   text('verb',latest?a.name+'  /  '+action(latest):action(null));
-   text('deskCount','Event '+position+' of '+records.length+' · '+(playing?'Task playback':'Paused')+' · Virtual cursors');
+   text('verb',action(latest));
+   const mode=streaming?'Live drafts':playing?'Reading speed':socket&&tapeSource==='daemon'&&position===records.length?'At latest':'Paused';
+   text('deskCount','Event '+position+' of '+records.length+' · '+mode+(latest?' · '+new Date(latest.at).toISOString().slice(11,23)+' UTC':''));
    el('deskRange').max=Math.max(1,records.length);el('deskRange').value=Math.max(1,position);
    text('deskPlay',playing?'Ⅱ':'▶');
+   el('deskPlay').setAttribute('aria-label',playing?'Pause events':position===records.length?'Replay events at reading speed':'Play events at reading speed');
    sessionUI(items);
-   for(const agent of agents){
-    const last=items.findLast(e=>picked(e.kind,e.data)===agent.index);
-    agent.last=last?.seq??-1;
-    agent.busy=agent.last===latest?.seq||last?.data?.to==='running'||(last?.kind==='agent'&&!last.data.done);
-    const dim=focus>=0&&focus!==agent.index;
-    agent.pointer.classList.toggle('faded',dim);
-    agent.pointer.classList.toggle('park',!dim&&!agent.busy);
-    if(agent.busy&&agent.last!==agent.clicked){
-      agent.clicked=agent.last;
-      agent.pointer.classList.remove('action');
-      void agent.pointer.offsetWidth;
-      agent.pointer.classList.add('action')
-    }
-   }
  }
  function inspectAt(tab){
-   playing=false;document.body.classList.remove('desktop');stop();
+   pause();document.body.classList.remove('desktop');stop();
    view=tab;selected=null;seek(position||records.length);window.scrollTo(0,0);
+   el('toDesktop').focus();
  }
  el('toInspector').onclick=()=>inspectAt('dag');
  el('details').onclick=()=>{
    const kind=records[position-1]?.kind;
    inspectAt(kind==='restore'?'checkpoint':['proof','claims','outbox','checkpoint','ifc'].includes(kind)?kind:'dag')
  };
- function start(){document.body.classList.add('desktop');stop();position=cursor;playing=false;drawDesktop()}
+ function start(){
+  document.body.classList.add('desktop');stop();position=cursor;pause();drawDesktop();
+  (streaming?el('cancelJob'):el('deskPlay')).focus();
+ }
+ function pause(){clearTimeout(tick);tick=null;playing=false}
+ function jump(n){
+  pause();position=Math.min(records.length,Math.max(1,n));cursor=position;drawDesktop();
+ }
+ function play(){
+  pause();if(!records.length||streaming)return;
+  if(position>=records.length)position=0;
+  function read(){
+   if(!active()||document.hidden){pause();return}
+   position=Math.min(position+1,records.length);cursor=position;
+   playing=position<records.length;drawDesktop();
+   if(playing)tick=setTimeout(read,1000/rate);
+  }
+  read();
+ }
  el('toDesktop').onclick=start;
- el('deskPlay').onclick=()=>{
-  if(!playing&&position>=records.length)position=0;
-  playing=!playing;nextTime=0;drawDesktop()
- };
- el('deskNext').onclick=()=>{playing=false;position=Math.min(records.length,position+1);drawDesktop()};
- el('deskRange').oninput=e=>{playing=false;position=Number(e.target.value);drawDesktop()};
+ el('deskPlay').onclick=()=>{if(playing){pause();drawDesktop()}else play()};
+ el('deskNext').onclick=()=>jump(position+1);
+ el('deskRange').oninput=e=>jump(Number(e.target.value));
  el('rate').onclick=()=>{rate=rate===1?2:rate===2?4:rate===4?.5:1;text('rate',rate+'×')};
  window.addEventListener('resize',arrange);
  document.addEventListener('keydown',e=>{
-  if(!active()||e.target.closest('button,input,select'))return;
+  if(!active()||e.defaultPrevented||e.target.closest('dialog')||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key==='Escape'){arrange();return}
+  if(e.target.closest('button,input,select,textarea')||streaming)return;
   if(e.code==='Space'){e.preventDefault();el('deskPlay').click()}
-  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
-    playing=false;position=Math.min(records.length,Math.max(1,position+(e.key==='ArrowLeft'?-1:1)));drawDesktop()
-  }
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();jump(position+(e.key==='ArrowLeft'?-1:1))}
  });
- let lastTime=0,paintAt=0;
- function frameAt(t){
-   requestAnimationFrame(frameAt);
-   if(!active()||document.hidden||t<paintAt-0.5)return;
-   paintAt=Math.max(t,paintAt+1000/60);
-   if(records!==ref){ref=records;position=motion.matches?records.length:0;nextTime=0;playing=!motion.matches;previous=-1}
-   if(ref===records&&socket&&position===0&&records.length)playing=true;
-   if(playing&&t>=nextTime&&position<records.length){
-     position++;
-     const event=records[position-1];
-     nextTime=t+(event.kind==='dag'?665:1220)/rate;
-     if(position===records.length)playing=false;
-   }
-   if(position!==previous||mode!==records.length+'-'+!!socket){
-    mode=records.length+'-'+!!socket;previous=position;drawDesktop();
-   }
-   const area=rect(),ease=motion.matches?1:1-Math.exp(-Math.min(48,t-lastTime)/112);
-   lastTime=t;
-   const expanded=win.find(w=>w.classList.contains('expanded'));
-   for(const a of agents){
-    const host=surface(a.app),r=host.getBoundingClientRect(),p=a.pointer;
-    p.hidden=(!!expanded&&host!==expanded)||(liveMode&&a.index>=6);
-    const activeMove=a.busy&&(playing||streaming)&&!motion.matches;
-    const phase=t*.003+a.index*2;
-    const dx=activeMove?Math.sin(phase)*18:0,dy=activeMove?Math.cos(phase*1.6)*8:0;
-    const progress=a.last>0?(a.last*17%9-4)*.025:0;
-    const read=a.busy&&(playing||streaming)?Math.sin(phase*.52)*.085:0;
-    const x=Math.min(area.width-20,Math.max(2,r.left-area.left+r.width*(a.x+progress+read)+dx));
-    const y=Math.min(area.height-47,Math.max(2,r.top-area.top+r.height*a.y+dy));
-    if(!a.px){a.px=x;a.py=y}
-    a.px+=(x-a.px)*ease;a.py+=(y-a.py)*ease;
-    p.classList.toggle('reverse',a.px>area.width-102);
-    p.style.transform='translate3d('+a.px+'px,'+a.py+'px,0)';
-   }
- }
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing){pause();drawDesktop()}});
+ document.addEventListener('tape-update',()=>{if(active()){position=cursor;drawDesktop()}});
+ document.addEventListener('stream-status',()=>{if(active())drawDesktop()});
  document.body.classList.add('desktop');
- requestAnimationFrame(frameAt);
+ drawDesktop();
  return {start};
 })();
 

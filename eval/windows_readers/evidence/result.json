@@ -1,0 +1,147 @@
+{
+  "test_only": true,
+  "sha256": {
+    "fixture": "78b3b2792483115554a37a5caf84d52828a6eb5d885737a04cc087aa979d1e6c",
+    "release": "43a9ed4ff4e5e394a1dca93e9fb652323eeb351d3212e0cdba6a300088e0a1c0",
+    "testOnly": "dae6df1dbf2ec0535c2f174c9515ec6dab33135c95496dac2db5c8b3d34e5e45",
+    "subject": "de736e7cb5e5660fef58f1619eff160b1607cf8e59b82dc24dd06f4c9d49cb69"
+  },
+  "approvals": "two exact synthetic read-only prompts",
+  "fixture_edits_and_activations": 0,
+  "report": [
+    {
+      "overlay": false,
+      "overlap_us": 311973,
+      "scan_us": [
+        322024,
+        312084
+      ],
+      "counts": [
+        6,
+        6
+      ],
+      "arrivals_ms": [
+        [],
+        []
+      ],
+      "anchor": {
+        "v": 1,
+        "run": "5ed0d62cd9b1847dd3cc19ee9f3746e0",
+        "nonce": "6a4075d752d0c1d5ed415b7d68f3a5683f40ce21efbb19edab65f7a9337e9905",
+        "public_key": "ce3dfb3b94ec807dca175b419d2c3fa557ee2eada012c2cf5e8ab7b488e9c148",
+        "final_hash": "9ac0a3d2fef1c27bc24d1ed87069ae5d23bd2869558d4ccaa19c123fababf268",
+        "count": 5
+      },
+      "listing_anchor": {
+        "v": 1,
+        "run": "c7b73e197515ac5db748f23db6a7e3e8",
+        "nonce": "8c4a634c43b010a19c07fb5232514bff4d885ac5a07f4c9c168bb6f12ec332fd",
+        "public_key": "ce3dfb3b94ec807dca175b419d2c3fa557ee2eada012c2cf5e8ab7b488e9c148",
+        "final_hash": "a5160dd3d34e5a64045d0155f70155db82b18762c1683b79987af7816cdc059d",
+        "count": 2
+      },
+      "plan_hash": "885263c2b68e873589c8b62b7d03db3dd049a3bf85b00bf7646119d6f228b572",
+      "events": [
+        {
+          "run": "5ed0d62cd9b1847dd3cc19ee9f3746e0",
+          "slot": 0,
+          "stage": "starting",
+          "elapsed_ms": 0
+        },
+        {
+          "run": "5ed0d62cd9b1847dd3cc19ee9f3746e0",
+          "slot": 1,
+          "stage": "starting",
+          "elapsed_ms": 0
+        },
+        {
+          "run": "5ed0d62cd9b1847dd3cc19ee9f3746e0",
+          "slot": 1,
+          "stage": "observed",
+          "elapsed_ms": 650
+        },
+        {
+          "run": "5ed0d62cd9b1847dd3cc19ee9f3746e0",
+          "slot": 0,
+          "stage": "observed",
+          "elapsed_ms": 665
+        }
+      ],
+      "stale_refused": true
+    },
+    {
+      "overlay": true,
+      "overlap_us": 323168,
+      "scan_us": [
+        323308,
+        323198
+      ],
+      "counts": [
+        6,
+        6
+      ],
+      "arrivals_ms": [
+        [
+          452,
+          552,
+          749,
+          1049,
+          1228,
+          1382
+        ],
+        [
+          452,
+          610,
+          969,
+          1257,
+          1486,
+          1694
+        ]
+      ],
+      "anchor": {
+        "v": 1,
+        "run": "e34f47dd1f613649260fe22e71b9f077",
+        "nonce": "338f913d8ec693eec7692147408fe6fceeecbbd9372747e4fa086fa460b363a6",
+        "public_key": "ce3dfb3b94ec807dca175b419d2c3fa557ee2eada012c2cf5e8ab7b488e9c148",
+        "final_hash": "d1b4ac43d9b093183d7a79d0e53b01be42f5d4d3a679b55761190e5436b5c9ac",
+        "count": 5
+      },
+      "listing_anchor": {
+        "v": 1,
+        "run": "ca97707e9ea3cbed89c2158455592d12",
+        "nonce": "b549bd829a2e105672d29fc06267c44f836fea221222144a57fc6cc0901b2bbc",
+        "public_key": "ce3dfb3b94ec807dca175b419d2c3fa557ee2eada012c2cf5e8ab7b488e9c148",
+        "final_hash": "46f7cbe350ac30c50b1099884a0f6f48495fdb2ba40a09221b9943fd4f18a4a1",
+        "count": 2
+      },
+      "plan_hash": "462a4b4df7d6a1df3dcb1819f78c75bf2c887a5fe53ca1b8d760f132c685bf11",
+      "events": [
+        {
+          "run": "e34f47dd1f613649260fe22e71b9f077",
+          "slot": 0,
+          "stage": "starting",
+          "elapsed_ms": 0
+        },
+        {
+          "run": "e34f47dd1f613649260fe22e71b9f077",
+          "slot": 1,
+          "stage": "starting",
+          "elapsed_ms": 0
+        },
+        {
+          "run": "e34f47dd1f613649260fe22e71b9f077",
+          "slot": 0,
+          "stage": "observed",
+          "elapsed_ms": 1868
+        },
+        {
+          "run": "e34f47dd1f613649260fe22e71b9f077",
+          "slot": 1,
+          "stage": "observed",
+          "elapsed_ms": 2180
+        }
+      ],
+      "stale_refused": true
+    }
+  ]
+}

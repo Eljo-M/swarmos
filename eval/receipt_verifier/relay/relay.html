@@ -1,0 +1,32 @@
+<section id="relay" class="wrap block" aria-labelledby="routeTitle">
+  <p class="eyebrow">Signed replay / Two agents</p>
+  <h2 id="routeTitle">Right answers, wrong agents?</h2>
+  <p class="rLead">Two agents used the same tool on different batches. Swap the replies to see why checking the arithmetic alone can miss a mistake.</p>
+  <div class="rLab">
+    <div class="rControls" role="group" aria-label="Change this replay">
+      <button type="button" id="rSwap" aria-pressed="false">Swap replies</button>
+      <button type="button" id="rFlip" aria-pressed="false">Flip a signature bit</button>
+      <button type="button" id="rReset">Reset ↺</button>
+    </div>
+    <div class="rMap">
+      <div class="rAgent"><small>Agent 01</small><strong>Analyst</strong><span>Asked for Alpine</span></div>
+      <div class="rAgent"><small>Agent 02</small><strong>Auditor</strong><span>Asked for Harbor</span></div>
+      <svg viewBox="0 0 200 200" preserveAspectRatio="none" aria-hidden="true">
+        <path class="rBase" d="M0 50 H200 M0 150 H200"/>
+        <path class="rWire" d="M0 50 H200"/><path class="rWire" d="M0 150 H200"/>
+      </svg>
+      <button class="rOutput" type="button" aria-pressed="true"><small></small><strong></strong><span></span></button>
+      <button class="rOutput" type="button" aria-pressed="false"><small></small><strong></strong><span></span></button>
+    </div>
+    <div class="rChecks" role="status" aria-live="polite" aria-atomic="true">
+      <strong id="rSummary">Replay unavailable. Enable scripts and extract the complete archive.</strong>
+      <div><span id="rMath"></span><span id="rPaths"></span><span id="rKeys"></span></div>
+    </div>
+    <details id="rInspect">
+      <summary>Inspect a reply</summary>
+      <p id="rExplain"></p>
+      <dl><dt>Expected SHA-256 from the receipt</dt><dd id="rWant"></dd><dt>SHA-256 of the assigned reply</dt><dd id="rGot"></dd></dl>
+    </details>
+  </div>
+  <p class="rFoot">Recorded with two local test servers and scripted inputs. Your browser checks the replies and signatures against a bundled key. The replay never contacts the servers or changes the original files.</p>
+</section>

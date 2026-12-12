@@ -1,0 +1,37 @@
+/* SPDX-License-Identifier: MIT */
+.computePanel{min-width:0;margin-top:15px;padding:12px;border:1px solid var(--edge);border-radius:12px;background:var(--base);overflow-wrap:anywhere}
+.computeHead,.computeBar,.computeModes{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}
+.computeHead b{font-size:14px;font-weight:600;letter-spacing:-.18px}
+.computeModes{gap:3px;background:var(--soft);border-radius:9px;padding:3px}
+.computeModes button,#computeRefresh{font-size:12px;padding:6px 11px}
+.computeModes button{border-color:transparent;background:transparent;color:var(--dim);border-radius:7px}
+.computeModes button:hover:enabled{color:var(--fg)}
+.computeModes button[aria-pressed=true]{background:var(--shade);color:var(--accent);font-weight:600}
+.computeHelp,.computeStatus,.computeDetails,.computeDetails summary{font:12px/1.52 'Segoe UI Variable Text','Segoe UI',sans-serif;color:var(--dim)}
+.computeHelp,.computeBar,.computeStatus:not(:empty){margin-top:8px}
+.computeBar{align-items:baseline}
+.computeDetails{flex:1;min-width:0;padding:0;border:0}
+.computeDetails summary{color:var(--accent);cursor:pointer;width:fit-content}
+.computeHardware{user-select:text}
+.computeHardware>div{margin-top:6px}
+.computeHardware b{color:var(--fg);font-weight:550;unicode-bidi:plaintext}
+.computeStatus{color:var(--fg)}
+.computeBudget:not([hidden]){display:grid;grid-template-columns:auto minmax(52px,1fr) 4ch;gap:2px 12px;align-items:center;margin-top:10px;padding-top:9px;border-top:1px solid var(--edge);font-size:12px}
+.computeBudget label{color:var(--fg);font-weight:550}
+#computeCap{accent-color:var(--accent);padding:0;width:100%;min-width:0;height:22px;margin:0;cursor:pointer}
+#computeCap:disabled{cursor:default}
+#computePercent{color:var(--accent);font-variant-numeric:tabular-nums;text-align:right}
+#computeBudgetHint{grid-column:1/-1;margin-top:0}
+.computeProfiles:not([hidden]),.computeSlots:not([hidden]){margin-top:10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px}
+.computeProfiles button{font-size:12px;padding:5px 10px;border-radius:7px}
+.computeProfiles button.applied{border-color:var(--accent);color:var(--accent)}
+.computePreset{margin-inline-start:auto;color:var(--dim);font-variant-numeric:tabular-nums}
+.computeSlots label{font-weight:550;margin-inline-end:7px}
+#computeSlots{background:var(--soft);color:var(--fg);border-radius:7px;border:1px solid var(--edge);padding:5px 8px;font:inherit;max-width:100%}
+#computeSlotsHint{margin-top:0}
+@media(max-width:480px){
+ .computePanel{padding:10px}
+ .computeModes{width:100%}
+ .computeModes button{flex:1}
+ #computeRefresh{padding:5px 8px}
+}

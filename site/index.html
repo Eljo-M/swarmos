@@ -4,42 +4,169 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
-<meta name="description" content="Explore the SwarmOS local multi-agent kernel, replay a recorded run, and inspect the measured results.">
-<title>SwarmOS / Local agent systems</title>
+<meta name="theme-color" content="#050a14">
+<meta name="description" content="SwarmOS is a Windows workspace for local and cloud AI agents. Inspect a recorded browser test, explore a sample workspace and check signed records.">
+<title>SwarmOS · One desktop, many agents</title>
 <link rel="icon" href="mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="review.css">
+<link rel="stylesheet" href="stage.css">
+<link rel="stylesheet" href="preview.css">
+<script defer src="hand-data.js"></script>
+<script defer src="hand-stage.js"></script>
+<script defer src="filaments.js"></script>
+<script defer src="review.js"></script>
 <script defer src="measurements.js"></script>
 <script defer src="records.js"></script>
 <script defer src="site.js"></script>
+<script defer src="stage.js"></script>
+<script defer src="preview.js"></script>
 <script defer src="trials.js"></script>
 <script defer src="lab.js"></script>
+<script defer src="proof.js"></script>
+<script defer src="history.js"></script>
 </head>
-<body>
+<body class="cinematic">
 <a class="skip" href="#main">Skip to content</a>
-<header class="wrap">
+<div class="mast"><header class="wrap">
 <a class="brand" href="#main"><img alt="" src="mark.svg" width="38" height="38">SwarmOS</a>
-<nav aria-label="Sections"><a href="#lab">Verification lab</a><a href="#models">Model trials</a><a href="#results">Benchmarks</a><a href="#paper">Research</a></nav>
+<button id="sections" type="button" aria-controls="navigation" aria-expanded="false">Menu</button>
+<nav id="navigation" aria-label="Sections"><a href="#demo">Windows app</a><a href="#run">Replay</a><a href="#review">Workspace</a><a href="#history">Signed history</a><a href="#results">Benchmarks</a><a href="#paper">Research</a></nav>
 <a class="repo" href="https://github.com/Eljo-M/swarmos">GitHub <span aria-hidden="true">↗</span></a>
-</header>
+</header></div>
 <main id="main">
-<section class="hero wrap" aria-labelledby="name">
-<div class="intro">
-<p class="eyebrow"><i></i> Local-first systems research</p>
-<h1 id="name">SwarmOS</h1>
-<h2>A shared workspace for agents you can inspect.</h2>
-<p class="desc">Run agents on your machine. Check a signed result in your browser, change one detail and see which checks catch it.</p>
-<div class="actions"><a class="primary" href="#lab"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1 14 8 3 15Z" fill="currentColor"/></svg>Check a receipt</a>
-<a class="secondary" href="../web/index.html">Explore replay <span aria-hidden="true">↗</span></a></div>
-</div>
+<div class="stageWrap">
+<section class="hero" aria-labelledby="name">
 <figure class="field">
 <div class="visual">
-<canvas role="img" aria-label="Illustration of a rotating point cloud. Drag or use the arrow keys to rotate, Home to reset." tabindex="0"></canvas>
-<span class="cross c1" aria-hidden="true">+</span><span class="cross c2" aria-hidden="true">+</span>
-<span class="cross c3" aria-hidden="true">+</span><span class="cross c4" aria-hidden="true">+</span>
+<canvas class="weave" role="img" aria-label="A knot made of miniature cursors. Drag or use the arrow keys to turn. Shift and the arrow keys bring nearby cursors into focus. Escape releases them. Home resets the angle." aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Home Escape" tabindex="0"></canvas>
+<canvas class="handLayer" aria-hidden="true"></canvas>
+<canvas class="lightLayer" aria-hidden="true"></canvas>
 </div>
-<figcaption><span class="spinHint">Drag to rotate</span><button class="orientation" id="resetSpin" title="Reset orientation" aria-label="Reset orientation">↺</button><span>Swarm field</span>
-<button id="motion" type="button" aria-label="Pause animation"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2h3v12H4zm5 0h3v12H9Z"/></svg></button></figcaption>
+<figcaption><span class="spinHint">Hover or drag</span><button class="orientation" id="resetSpin" title="Reset orientation (Home)" aria-label="Reset orientation">↺</button><button id="shape" type="button" aria-label="Try loop">Try loop</button>
+<button id="motion" type="button" aria-label="Pause animation"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2h3v12H4zm5 0h3v12H9Z"/></svg></button>
+<button id="stageStyle" title="Switch to minimal view" aria-label="Switch to minimal view" type="button"><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.65"/><path d="M10 2a8 8 0 0 1 0 16Z" fill="currentColor"/></svg></button></figcaption>
 </figure>
+<div class="intro">
+<h1 id="name">One desktop.<br><span>Many agents.</span></h1>
+<div class="pitch">
+<p class="desc">Choose a local or cloud model. Split work across agents on Windows and inspect the signed records.</p>
+<div class="actions"><a class="primary" href="#demo">See a Windows run <span aria-hidden="true">↓</span></a>
+<a class="secondary" href="#review">Try a sample</a></div>
+</div>
+</div>
+<div class="scrollCue" aria-hidden="true"><i></i><span>Scroll to explore</span><i></i></div>
+</section>
+</div>
+<section id="demo" aria-labelledby="demoTitle">
+ <div class="wrap demoRow">
+  <div class="demoLead">
+   <p class="eyebrow">Windows app / Recorded test</p>
+   <h2 id="demoTitle">One page, two browser tests</h2>
+   <p>How many 55 mm trays fit on a plate? Two isolated Chrome sessions checked the same planner. One changed the width, the other the depth.</p>
+  </div>
+  <button id="compareTest" type="button" aria-haspopup="dialog" aria-controls="testViewer">
+   <span class="demoPair" aria-hidden="true"><img alt="" width="1100" height="720" decoding="async"><img alt="" width="390" height="780" decoding="async"></span>
+   <span>Inspect the test <span aria-hidden="true">↗</span></span>
+  </button>
+ </div>
+</section>
+<dialog id="testViewer" aria-labelledby="testTitle">
+ <div class="testHead"><div><p class="eyebrow">SwarmOS / Windows preview</p><h2 id="testTitle">How many trays fit?</h2></div>
+  <button type="button" id="testClose">Close <span aria-hidden="true">×</span></button>
+ </div>
+ <div class="testControls" role="group" aria-label="Choose a recorded step">
+  <button type="button" aria-pressed="false">Loaded</button>
+  <button type="button" aria-pressed="false">Click</button>
+  <button type="button" aria-pressed="true">Result</button>
+ </div>
+ <div class="testContent" tabindex="0" role="region" aria-label="Recorded browser captures">
+  <p id="testStatus" role="status"></p>
+  <div class="testFrames">
+   <figure><figcaption>Desktop <small>1100 × 720</small></figcaption>
+    <div class="testBay"><div><img alt="" width="1100" height="720"><i hidden aria-hidden="true"></i></div></div>
+    <p></p>
+   </figure>
+   <figure><figcaption>Narrow <small>390 × 780</small></figcaption>
+    <div class="testBay"><div><img alt="" width="390" height="780"><i hidden aria-hidden="true"></i></div></div>
+    <p></p>
+   </figure>
+  </div>
+  <p class="testNote">This recorded check used two temporary Chrome profiles in SwarmOS-L2. The checks overlapped for 224 ms. Times below each image start with that browser. The counts describe a flat layout of 55 mm square trays. No printer or model was involved in the test.</p>
+ </div>
+</dialog>
+<section id="run" class="wrap block" aria-labelledby="runTitle">
+<p class="eyebrow">Recorded run / Read only</p>
+<h2 id="runTitle">The build passed. Publication stopped.</h2>
+<p class="muted traceLead">Two agents edited the same Go file. The merged code passed its compile-time checks, while a separate policy kept the release record private. The run used a fixed example with no live model.</p>
+<div class="runView">
+  <div id="runSteps" role="group" aria-label="Inspect a recorded event">
+    <button type="button" aria-pressed="false"><small>19</small> Conflicting evidence</button>
+    <button type="button" aria-pressed="false"><small>23</small> Publication blocked</button>
+    <button type="button" aria-pressed="true"><small>38</small> Merged file</button>
+    <button type="button" aria-pressed="false"><small>44</small> Restored workspace</button>
+  </div>
+  <div class="runOutput" aria-live="polite" aria-atomic="true">
+    <div><b id="runFile"></b><span id="runVerdict"></span></div>
+    <pre id="runBytes"></pre>
+    <p id="runNote"></p>
+  </div>
+</div>
+<div class="runLinks"><a class="lineLink" href="../web/replay.html">Replay all 44 events ↗</a>
+<a class="lineLink" href="#models">See where a local model got the math wrong ↓</a></div>
+</section>
+<section id="review" class="wrap block" aria-labelledby="reviewTitle">
+<p class="eyebrow">Interactive workspace / Sample data</p>
+<h2 id="reviewTitle">One folder, two identical briefs</h2>
+<p class="muted traceLead">Choose what to move. Edit a brief to break the match, or approve the plan and try restoring the folder. This preview uses browser rules. It runs without a model or access to your files.</p>
+<div class="workbench">
+  <div class="deskbar"><span><img src="mark.svg" alt="" width="22" height="22">Project folder</span><button id="resetDesk" type="button">Start over ↺</button></div>
+  <div class="panes">
+    <div class="requests">
+      <small>Pick a request</small>
+      <div role="group" aria-label="Choose a sample request" id="requests">
+        <button type="button" aria-pressed="true">Organize all files</button>
+        <button type="button" aria-pressed="false">Separate extra copies</button>
+        <button type="button" aria-pressed="false">Group spreadsheets</button>
+      </div>
+      <p id="intent"></p>
+      <ol id="progress" aria-label="Folder activity"></ol>
+      <button id="downloadPlan" type="button" disabled>Save activity log ↓</button>
+    </div>
+    <div class="filePane">
+      <div class="fileHead"><small id="folderMode">Proposed folders</small><span id="fileCount"></span></div>
+      <div id="fileRows"></div>
+      <div class="editor">
+        <label for="textDraft" id="editName"></label>
+        <textarea id="textDraft" spellcheck="false" rows="3" maxlength="2000" aria-describedby="editHint"></textarea>
+        <details id="checksum"><summary>Compare file checksums</summary><code></code><p></p></details>
+        <div><span id="editHint"></span><button type="button" id="undoEdit" hidden>Undo edits</button></div>
+      </div>
+      <div class="deskFoot"><p id="deskStatus" role="status"></p><button class="primary" type="button" id="approveDesk" disabled>Approve moves</button></div>
+    </div>
+  </div>
+</div>
+</section>
+<section id="history" class="wrap block" aria-labelledby="traceHeading">
+<div class="heading"><p class="eyebrow">Recorded Linux run / Signed history</p><h2 id="traceHeading">One file, three checkpoints</h2></div>
+<p class="muted traceLead">In a separate recorded run, SwarmOS saved a workspace, edited <code>review.txt</code> and restored the original. Select a checkpoint to inspect its signed record. Your browser checks each signature locally.</p>
+<div class="sequence" role="group" aria-label="Inspect checkpoint evidence">
+<button type="button" aria-haspopup="dialog"><small>01 / Capture</small><svg viewBox="0 0 60 54" aria-hidden="true"><path d="m7 19 23-12 23 12-23 12zM7 27l23 12 23-12M7 35l23 12 23-12"/></svg><b>Save the original</b><span>Awaiting review</span><code></code></button>
+<button type="button" aria-haspopup="dialog"><small>02 / Edit</small><svg viewBox="0 0 60 54" aria-hidden="true"><path d="M34 9H11v37h37V26M25 28 45 8l7 7-20 20-10 3zM40 13l7 7M16 17h11"/></svg><b>Change the note</b><span>Revision under review</span><code></code></button>
+<button type="button" aria-haspopup="dialog"><small>03 / Restore</small><svg viewBox="0 0 60 54" aria-hidden="true"><path d="M10 22a20 20 0 1 1 3 19M9 10v13h13M23 28l6 6 11-12"/></svg><b>Recover the original</b><span>Awaiting review</span><code></code></button>
+</div>
+<div class="traceTools">
+<button type="button" id="traceDigest" disabled aria-expanded="false" aria-controls="matchText">Trace the restored root</button>
+<p id="matchText" hidden></p>
+</div>
+<div class="verification"><p id="chainStatus" role="status">Checking signed history…</p><button id="saveProof" type="button">Save signed records ↓</button></div>
+<p class="note">Signatures use a software key. The matching roots cover this test workspace. The signatures cover the state hashes. The note text is shown for context. Verify the key separately before trusting the source.</p>
+<dialog id="evidence" aria-labelledby="checkpointTitle">
+<div class="row12"><small id="checkpointIndex"></small><button type="button" id="dismiss">Close ×</button></div>
+<h2 id="checkpointTitle" tabindex="-1"></h2>
+<p id="checkpointExplanation"></p><dl id="fields"></dl>
+<div class="row12"><button type="button" id="backStep">← Previous</button><button type="button" id="nextStep">Next →</button></div>
+</dialog>
 </section>
 <div class="band">
 <div class="metrics wrap">
@@ -48,8 +175,10 @@
 <div><small>Async prefetch</small><strong id="speed"></strong><p>elapsed speedup at 20 ms simulated delay</p></div>
 </div>
 </div>
-<section id="lab" class="wrap block">
-<div class="heading"><p class="eyebrow">01 / Verification lab</p><h2>Can you trust the answer?</h2></div>
+<div class="studies wrap">
+<details id="lab" class="study">
+<summary><h2><span class="eyebrow">01 / Verification lab</span><span>Can you trust the answer?</span></h2></summary>
+<div class="block studyBody">
 <div class="labGrid">
 <div class="experiment">
 <div class="mini"><span>Signed example</span><span class="pager"><button id="prev" aria-label="Previous example">←</button><output id="which"></output><button id="next" aria-label="Next example">→</button></span></div>
@@ -70,22 +199,26 @@
 <dl><dt>Ed25519 public key</dt><dd id="key"></dd><dt>Execution digest on this copy</dt><dd id="digest"></dd><dt>Recorded at</dt><dd id="when"></dd></dl>
 <button id="audit">Verify all 32 pairs</button><output id="auditCount" aria-live="polite"></output>
 </details>
-</section>
-<section id="system" class="wrap block">
-<div class="heading"><p class="eyebrow">02 / Architecture</p><h2>When agents disagree</h2></div>
+</div>
+</details>
+<details id="system" class="study">
+<summary><h2><span class="eyebrow">02 / Architecture</span><span>When agents disagree</span></h2></summary>
+<div class="block studyBody">
 <div class="split">
 <div>
 <p class="lead">Two records support a release. A correction contradicts them. The work is finished. Should the release go ahead?</p>
 <p class="muted">Follow the decisions in the recorded research workflow. Each step answers a different question about the same workspace.</p>
-<a class="lineLink" href="../web/index.html">Open the Observatory <span aria-hidden="true">↗</span></a>
+<a class="lineLink" href="#run">Inspect the recorded output ↑</a>
 </div>
 <div class="flow">
 <div class="switch" role="group" aria-label="Decision step"><button aria-pressed="true">01 &nbsp; Collect</button><button aria-pressed="false">02 &nbsp; Verify</button><button aria-pressed="false">03 &nbsp; Act</button></div>
 <div class="flowbody" aria-live="polite"><div id="trail"></div><h3 id="decision"></h3><p id="explain"></p></div>
 </div></div>
-</section>
-<section id="results" class="wrap block">
-<div class="heading"><p class="eyebrow">03 / Benchmarks</p><h2>Where the time goes</h2></div>
+</div>
+</details>
+<details id="results" class="study">
+<summary><h2><span class="eyebrow">03 / Benchmarks</span><span>Where the time goes</span></h2></summary>
+<div class="block studyBody">
 <div class="split">
 <div>
 <p class="lead">How much time does prefetching save when the next tool call is predictable?</p>
@@ -104,9 +237,11 @@
 <p>In a separate zero-I/O run, the ratio of medians gave 1.24% overhead. In 16 of 40 individual pairs the overhead exceeded 2%. The paper explains both statistics.</p>
 <a class="lineLink" href="../results/kernel_benchmarks.json">Kernel measurements ↗</a> &nbsp; &nbsp; <a class="lineLink" href="../results/e2e_benchmarks.json">Application measurements ↗</a>
 </details>
-</section>
-<section class="wrap block" id="mix">
-<div class="heading"><p class="eyebrow">04 / Evidence explorer</p><h2>When does pooling help?</h2></div>
+</div>
+</details>
+<details class="study" id="mix">
+<summary><h2><span class="eyebrow">04 / Evidence explorer</span><span>When does pooling help?</span></h2></summary>
+<div class="block studyBody">
 <div class="split"><div>
 <p class="lead">Five scouts repeat one shared observation. Should it count five times or once?</p>
 <p class="muted">Here a hidden profile means the common vote is wrong and the private signals favor the truth. Move the slider to reweight the two observed groups. You can see the winner reverse.</p>
@@ -117,9 +252,12 @@
 <div class="ruler"><span>0%</span><button id="original">Observed mix</button><span>100%</span></div>
 <div class="pair"><div>Count once<strong id="once"></strong></div><div>Count five times<strong id="five"></strong></div></div>
 <p id="advantage" aria-live="polite"></p>
-<p class="note" id="basis"></p></div></div></section>
-<section id="models" class="wrap block">
-<div class="heading"><p class="eyebrow">05 / Recorded local model trials</p><h2>Right answer, wrong format?</h2></div>
+<p class="note" id="basis"></p></div></div>
+</div>
+</details>
+<details id="models" class="study">
+<summary><h2><span class="eyebrow">05 / Recorded local model trials</span><span>Right answer, wrong format?</span></h2></summary>
+<div class="block studyBody">
 <div class="split">
 <div><p class="lead">Compare two real responses to the same question. Choose what counts as correct.</p>
 <p class="muted">Each prompt asks for a bare integer. Exact match requires just that number. The alternative scores the last integer in the reply. That can overlook errors in the reasoning.</p>
@@ -134,7 +272,9 @@
 <p>Both models ran locally on the same 12 held-out prompts. We trained a low-rank adapter on 32 signed addition examples for four optimizer steps. We merged the adapter, converted the result to GGUF and reloaded it through the local server.</p>
 <p>The base and tuned files also differ in how their weights were quantized. The result measures these two files on a small set of related prompts. The observed difference cannot be attributed solely to training.</p>
 </details>
-</section>
+</div>
+</details>
+</div>
 <section id="paper" class="wrap block">
 <div class="heading"><p class="eyebrow">06 / Research paper</p></div>
 <div class="paper">
@@ -143,6 +283,6 @@
 <a class="primary" href="../paper/swarmos_paper.pdf">Read the PDF <span aria-hidden="true">↗</span></a></div>
 </section>
 </main>
-<footer class="wrap"><a class="brand" href="#main"><img src="mark.svg" alt="" width="32" height="32">SwarmOS</a><span>v1.1.0 &nbsp; / &nbsp; MIT license</span><a href="#main">Back to top ↑</a></footer>
+<footer class="wrap"><a class="brand" href="#main"><img src="mark.svg" alt="" width="32" height="32">SwarmOS</a><span>Preview &nbsp; / &nbsp; MIT license</span><a href="#main">Back to top ↑</a></footer>
 </body>
 </html>

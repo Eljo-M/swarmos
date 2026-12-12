@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Tray batch planner</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<main>
+<header><b>SWARMOS &nbsp; / &nbsp; DESIGN TOOLS</b><span>01 &nbsp; &nbsp; BATCH PLANNER</span></header>
+<section><div class="intro"><div class="label" id="project"></div>
+<h1>How many<br>fit on a plate?</h1>
+<p>Compare straight grid layouts for your organizer. Add a gap between parts and leave a clear border.</p></div>
+<form id="controls">
+<label>Plate width in mm<input type="number" required min="20" max="2000" step="1" value="256" id="width"></label>
+<label>Plate depth in mm<input type="number" required min="20" max="2000" step="1" value="256" id="depth"></label>
+<label>Border in mm<input type="number" required min="0" max="1000" step="1" value="5" id="border"></label>
+<label>Part spacing in mm<input type="number" required min="0" max="200" step="1" value="3" id="spacing"></label>
+</form></section>
+<article><figure><canvas width="1024" height="768" id="layout" aria-label="Top-down arrangement of tray footprints"></canvas><figcaption id="dimensions"></figcaption></figure>
+<div class="results" aria-live="polite"><span class="label">PARTS PER PLATE</span><strong id="count">—</strong>
+<p id="summary"></p><p class="fineprint">This is a geometric estimate. Check your printer's usable area, height, exclusions and support needs in your slicer.</p></div></article>
+<footer>Local calculation <span>All measurements in millimeters</span></footer>
+</main>
+</body>
+</html>

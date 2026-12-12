@@ -1,0 +1,266 @@
+[
+  {
+    "id": "01",
+    "image": "01.png",
+    "sha256": "e023bcc4a3ee6081e361a2451da7f89a3fe2154a52bce22f52a4212f8b9235e5",
+    "dpi": 96,
+    "frame": [
+      -848,
+      20,
+      776,
+      320
+    ],
+    "target": "View layers",
+    "truth": [
+      392,
+      124,
+      560,
+      172
+    ]
+  },
+  {
+    "id": "02",
+    "image": "02.png",
+    "sha256": "13a4e5b1a3a48bf616e35e8d6d76d0d92c535ab9b8edfa9a722382aa7d719a4e",
+    "dpi": 120,
+    "frame": [
+      50,
+      20,
+      850,
+      500
+    ],
+    "target": "View layers",
+    "truth": null
+  },
+  {
+    "id": "03",
+    "image": "03.png",
+    "sha256": "d368d17e138495cc0c22e16e0a8d422a23e973646589bc420cc6b18708db715f",
+    "dpi": 144,
+    "frame": [
+      -1032,
+      -636,
+      960,
+      624
+    ],
+    "target": "View layers",
+    "truth": [
+      594,
+      462,
+      924,
+      546
+    ]
+  },
+  {
+    "id": "04",
+    "image": "04.png",
+    "sha256": "116391a37ff6892563fa4a563cf55784c9bafa2bd552151e39ee1b00b296d6fa",
+    "dpi": 96,
+    "frame": [
+      50,
+      20,
+      832,
+      400
+    ],
+    "target": "View layers",
+    "truth": null
+  },
+  {
+    "id": "05",
+    "image": "05.png",
+    "sha256": "9310605715813d8aa6de6ca7c22b8b697478dc4b31e344dd2e9b20645d0b8256",
+    "dpi": 192,
+    "frame": [
+      -1720,
+      20,
+      1648,
+      944
+    ],
+    "target": "View layers",
+    "truth": [
+      1144,
+      728,
+      1568,
+      824
+    ]
+  },
+  {
+    "id": "06",
+    "image": "06.png",
+    "sha256": "0bbb839a6c3a041bfe640adaf885762e33fcd8348e768440bf5587e08e80823e",
+    "dpi": 144,
+    "frame": [
+      50,
+      -516,
+      1098,
+      504
+    ],
+    "target": "View layers",
+    "truth": null
+  },
+  {
+    "id": "07",
+    "image": "07.png",
+    "sha256": "8a0d02511cd05759b948d181e95b43103e84fd9d3de850362446a6064e4a1d51",
+    "dpi": 120,
+    "frame": [
+      -922,
+      20,
+      850,
+      500
+    ],
+    "target": "View layers",
+    "truth": [
+      430,
+      180,
+      745,
+      255
+    ]
+  },
+  {
+    "id": "08",
+    "image": "08.png",
+    "sha256": "c8fdc79175e454a04df38d0bb0ccb5d79b27b1a13a781004fea5af4f2437d682",
+    "dpi": 96,
+    "frame": [
+      50,
+      20,
+      728,
+      364
+    ],
+    "target": "View layers",
+    "truth": null
+  },
+  {
+    "id": "09",
+    "image": "09.png",
+    "sha256": "a62063a9a0ee43f9c680cb8c9bacbbe19a665baa47d8ce96514a50b49dd2ad15",
+    "dpi": 144,
+    "frame": [
+      -1170,
+      -600,
+      1098,
+      588
+    ],
+    "target": "View layers",
+    "truth": [
+      36,
+      174,
+      336,
+      252
+    ]
+  },
+  {
+    "id": "10",
+    "image": "10.png",
+    "sha256": "7eaab1a88d16f15de4034f662b44871a4f2320bc712fa89a151864faf0faf1cf",
+    "dpi": 120,
+    "frame": [
+      50,
+      20,
+      1030,
+      550
+    ],
+    "target": "View layers",
+    "truth": [
+      715,
+      255,
+      980,
+      315
+    ]
+  },
+  {
+    "id": "11",
+    "image": "11.png",
+    "sha256": "41c96669361f74d69b6a516ac1b719d563d5a7d742e4452cf141fcbf3ec9fff6",
+    "dpi": 192,
+    "frame": [
+      -1152,
+      20,
+      1080,
+      608
+    ],
+    "target": "View layers",
+    "truth": null
+  },
+  {
+    "id": "12",
+    "image": "12.png",
+    "sha256": "7e50e5af73a1f7d2cb55654628e6a37afbdfc2c152b621b074bdd84a7a22f0d5",
+    "dpi": 120,
+    "frame": [
+      50,
+      -532,
+      850,
+      520
+    ],
+    "target": "View layers",
+    "truth": null
+  },
+  {
+    "id": "13",
+    "image": "13.png",
+    "sha256": "6fbd1da4a287cca68c1ee30dc1902d4a6b4600b20dd6bdfb19b542e52df0ea9f",
+    "dpi": 96,
+    "frame": [
+      -736,
+      20,
+      664,
+      336
+    ],
+    "target": "View layers",
+    "truth": [
+      326,
+      258,
+      458,
+      294
+    ]
+  },
+  {
+    "id": "14",
+    "image": "14.png",
+    "sha256": "1a1043c425b29b0d0359a3a3eb1e7fc625c69261960d1b934ed9ea383ec6f99d",
+    "dpi": 144,
+    "frame": [
+      50,
+      20,
+      1164,
+      468
+    ],
+    "target": "View layers",
+    "truth": null
+  },
+  {
+    "id": "15",
+    "image": "15.png",
+    "sha256": "16b23ff91e2c934c34ddda6484d8b7864952284966c9d195452f1d10f3e60d23",
+    "dpi": 96,
+    "frame": [
+      -692,
+      -368,
+      620,
+      356
+    ],
+    "target": "View layers",
+    "truth": [
+      376,
+      248,
+      596,
+      304
+    ]
+  },
+  {
+    "id": "16",
+    "image": "16.png",
+    "sha256": "d560a2df6c2b6392a1b2401b4c23ee3cb258ffd0f286219239f670510bf5d0d5",
+    "dpi": 120,
+    "frame": [
+      50,
+      20,
+      940,
+      495
+    ],
+    "target": "View layers",
+    "truth": null
+  }
+]

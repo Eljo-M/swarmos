@@ -1,0 +1,13 @@
+{
+  "code": 0,
+  "clean": [
+    "QA validated response 1 251 db8bffc68cc7f1d5ce0a25b22e784c13b15ef07f040a286aeab7e6f55bd123ab",
+    "QA validated response 2 251 7637c6671cba295419ddcbc30ed095272295f51974e97294af4153e8cb79d6ea",
+    "Scoped request SHA-256 ad57a1fd2327be378a6fd6f9bd5ee28b79f9e49af8f138eddeb0fce77d1eeaa5",
+    "QA validated response 3 582 faaf70c253fdb04e6f6b7c9170d0ab2d6e72c09bd05f1c835bba0850e66d6b3b",
+    "Service closed inactive"
+  ],
+  "unloaded": true,
+  "revoked": true,
+  "cleanup": true
+}

@@ -1,0 +1,106 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Release review · SwarmOS recording</title>
+<link rel="stylesheet" href="replay.css">
+<script defer src="replay.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 36 36" width="39" height="39" aria-hidden="true" fill="none">
+    <path d="M18 18C4 -2 -2 38 18 18S38 38 18 18" stroke="#2049dc" stroke-width="3.75" stroke-linecap="round"/>
+    <path d="M23 17l10 5-4.6 1.4L27 28z" fill="#122564" stroke="white" stroke-width="1.2" stroke-linejoin="round"/>
+  </svg>SwarmOS</div>
+  <strong>Recording · Read only</strong>
+  <span id="integrity" role="status">Checking recording…</span>
+</header>
+<main>
+  <div class="lead">
+    <div><h1>Release review</h1>
+    <p>A recorded kernel test with sample sources. No AI model ran.</p></div>
+    <span id="meta"></span>
+  </div>
+  <noscript>Playback and signature checks require JavaScript.</noscript>
+  <section id="viewer" aria-label="Recorded events" hidden>
+    <div class="controls">
+      <button id="play" type="button">Play steps</button>
+      <button id="prev" type="button" aria-label="Previous event">←</button>
+      <button id="next" type="button" aria-label="Next event">→</button>
+      <input type="range" id="seek" min="1" aria-label="Recorded event">
+      <span id="position"></span>
+    </div>
+    <div class="split">
+      <nav id="chapters" aria-label="Jump to event"><h2>Highlights</h2></nav>
+      <article aria-labelledby="title">
+        <div class="stamp"><span id="kind"></span><span id="elapsed"></span></div>
+        <h2 id="title"></h2>
+        <div id="content"></div>
+        <details id="inspect"><summary>Event data</summary><pre id="raw"></pre></details>
+      </article>
+    </div>
+    <p class="pace">Playback advances one event per second for reading. Times above show the recorded offsets.</p>
+    <span class="sr" id="spoken" role="status"></span>
+  </section>
+  <details class="evidence" id="evidence">
+    <summary>What was checked?</summary>
+    <p id="checks">The browser checks the saved event list, merged source and two Ed25519 signatures locally.</p>
+    <p>Event 39 signs an execution digest. Event 44 signs the restored root. These signatures cover those two values and their receipt headers. The recording checksum and key ship together. Confirm the publisher separately.</p>
+    <dl><dt>Expected recording SHA-256</dt><dd id="digest"></dd><dt>Expected Ed25519 public key</dt><dd id="key"></dd></dl>
+  </details>
+</main>
+<!-- Inert JSON from the archived Observatory. check_replay.cjs compares it with the original. -->
+<script type="application/json" id="recording">
+{"events":[
+{"seq":1,"at":"2026-12-12T02:09:56.068527295Z","kind":"proof","data":{"detail":"No model selected. Replaying the arithmetic fixture.","matches_42":true,"prompt":"6 * 7","source":"replay","status":"succeeded","step":"route","title":"Arithmetic prediction"}},
+{"seq":2,"at":"2026-12-12T02:09:56.06992637Z","kind":"dag","data":{"sequence":1,"task_id":"plan","role":"planner","from":"pending","to":"ready","at":"2026-12-12T02:09:56.069884257Z","depends_on":[]}},
+{"seq":3,"at":"2026-12-12T02:09:56.069936213Z","kind":"dag","data":{"sequence":2,"task_id":"plan","role":"planner","from":"ready","to":"running","at":"2026-12-12T02:09:56.06993427Z","depends_on":[]}},
+{"seq":4,"at":"2026-12-12T02:09:56.069977477Z","kind":"dag","data":{"sequence":3,"task_id":"plan","role":"planner","from":"running","to":"succeeded","at":"2026-12-12T02:09:56.069973251Z","depends_on":[]}},
+{"seq":5,"at":"2026-12-12T02:09:56.069982669Z","kind":"dag","data":{"sequence":4,"task_id":"minutes","role":"scout","from":"pending","to":"ready","at":"2026-12-12T02:09:56.069980631Z","depends_on":["plan"]}},
+{"seq":6,"at":"2026-12-12T02:09:56.06998646Z","kind":"dag","data":{"sequence":5,"task_id":"register","role":"scout","from":"pending","to":"ready","at":"2026-12-12T02:09:56.069984995Z","depends_on":["plan"]}},
+{"seq":7,"at":"2026-12-12T02:09:56.069990155Z","kind":"dag","data":{"sequence":6,"task_id":"minutes","role":"scout","from":"ready","to":"running","at":"2026-12-12T02:09:56.069988902Z","depends_on":["plan"]}},
+{"seq":8,"at":"2026-12-12T02:09:56.069999797Z","kind":"dag","data":{"sequence":7,"task_id":"register","role":"scout","from":"ready","to":"running","at":"2026-12-12T02:09:56.069998502Z","depends_on":["plan"]}},
+{"seq":9,"at":"2026-12-12T02:09:56.07002543Z","kind":"dag","data":{"sequence":8,"task_id":"register","role":"scout","from":"running","to":"succeeded","at":"2026-12-12T02:09:56.070023869Z","depends_on":["plan"]}},
+{"seq":10,"at":"2026-12-12T02:09:56.070196229Z","kind":"dag","data":{"sequence":9,"task_id":"minutes","role":"scout","from":"running","to":"succeeded","at":"2026-12-12T02:09:56.0701693Z","depends_on":["plan"]}},
+{"seq":11,"at":"2026-12-12T02:09:56.070217286Z","kind":"dag","data":{"sequence":10,"task_id":"synthesis","role":"resolver","from":"pending","to":"ready","at":"2026-12-12T02:09:56.070212465Z","depends_on":["minutes","register"]}},
+{"seq":12,"at":"2026-12-12T02:09:56.070229837Z","kind":"dag","data":{"sequence":11,"task_id":"synthesis","role":"resolver","from":"ready","to":"running","at":"2026-12-12T02:09:56.070228201Z","depends_on":["minutes","register"]}},
+{"seq":13,"at":"2026-12-12T02:09:56.07039813Z","kind":"dag","data":{"sequence":12,"task_id":"synthesis","role":"resolver","from":"running","to":"succeeded","at":"2026-12-12T02:09:56.070387437Z","depends_on":["minutes","register"]}},
+{"seq":14,"at":"2026-12-12T02:09:56.070403853Z","kind":"dag","data":{"sequence":13,"task_id":"challenge","role":"red-team","from":"pending","to":"ready","at":"2026-12-12T02:09:56.070401687Z","depends_on":["synthesis"]}},
+{"seq":15,"at":"2026-12-12T02:09:56.070408175Z","kind":"dag","data":{"sequence":14,"task_id":"challenge","role":"red-team","from":"ready","to":"running","at":"2026-12-12T02:09:56.070406826Z","depends_on":["synthesis"]}},
+{"seq":16,"at":"2026-12-12T02:09:56.070608026Z","kind":"dag","data":{"sequence":15,"task_id":"challenge","role":"red-team","from":"running","to":"succeeded","at":"2026-12-12T02:09:56.070603078Z","depends_on":["synthesis"]}},
+{"seq":17,"at":"2026-12-12T02:09:56.0706129Z","kind":"dag","data":{"sequence":16,"task_id":"decision","role":"verifier","from":"pending","to":"ready","at":"2026-12-12T02:09:56.070611212Z","depends_on":["challenge"]}},
+{"seq":18,"at":"2026-12-12T02:09:56.070622064Z","kind":"dag","data":{"sequence":17,"task_id":"decision","role":"verifier","from":"ready","to":"running","at":"2026-12-12T02:09:56.070620503Z","depends_on":["challenge"]}},
+{"seq":19,"at":"2026-12-12T02:09:56.072272177Z","kind":"claims","data":{"decision":{"verdict":"CONTESTED","invalidated":[],"mus":["release","counter:4cf5f099125980ee05ab25311210c6e02d07237e26fb1c82ea575a60c7236adb"],"rank":0,"threshold":null},"fixture":true,"graph":{"evidence":[{"id":"minutes","source_url":"https://example.invalid/fixture/minutes","fetch_timestamp":"2026-01-01T00:00:00Z","source":"The release is approved.","sha256":"5ef7558aeafb0602f8a0c827dcaa5443d5d0eb10eafaa63b0a53e21995881a23","byte_start":0,"byte_end":24,"quote":"The release is approved."},{"id":"register","source_url":"https://example.invalid/fixture/register","fetch_timestamp":"2026-01-01T00:00:00Z","source":"The release is approved.","sha256":"5ef7558aeafb0602f8a0c827dcaa5443d5d0eb10eafaa63b0a53e21995881a23","byte_start":0,"byte_end":24,"quote":"The release is approved."},{"id":"correction","source_url":"https://example.invalid/fixture/correction","fetch_timestamp":"2026-01-01T00:00:00Z","source":"The release is not approved.","sha256":"44a6cc06fc7c6122e662ba4b921e6069de3750278b6204390e9a05dd8139b3a4","byte_start":0,"byte_end":28,"quote":"The release is not approved."}],"claims":[{"id":"release","text":"The release is approved.","evidence":["minutes","register"],"requires":[],"contradicts":["counter:4cf5f099125980ee05ab25311210c6e02d07237e26fb1c82ea575a60c7236adb"]},{"id":"counter:4cf5f099125980ee05ab25311210c6e02d07237e26fb1c82ea575a60c7236adb","text":"The release is not approved.","evidence":["correction"],"requires":[],"contradicts":["release"]}],"invalidated":[]},"score":0.6,"target":"release"}},
+{"seq":20,"at":"2026-12-12T02:09:56.072348769Z","kind":"dag","data":{"sequence":18,"task_id":"decision","role":"verifier","from":"running","to":"succeeded","at":"2026-12-12T02:09:56.072342642Z","depends_on":["challenge"]}},
+{"seq":21,"at":"2026-12-12T02:09:56.07235618Z","kind":"dag","data":{"sequence":19,"task_id":"audit","role":"coder","from":"pending","to":"ready","at":"2026-12-12T02:09:56.072353494Z","depends_on":["decision"]}},
+{"seq":22,"at":"2026-12-12T02:09:56.072363496Z","kind":"dag","data":{"sequence":20,"task_id":"audit","role":"coder","from":"ready","to":"running","at":"2026-12-12T02:09:56.072361171Z","depends_on":["decision"]}},
+{"seq":23,"at":"2026-12-12T02:09:56.07249489Z","kind":"ifc","data":{"allowed":false,"label":{"principal":"auditor","integrity":"trusted","confidentiality":"internal"},"operation":"publish","reason":"confidential","resource":"example.invalid"}},
+{"seq":24,"at":"2026-12-12T02:09:56.07340014Z","kind":"outbox","data":[{"id":"audit-5bb85d0147b30e8d","state":"PREPARED","reads":0,"mutations":1,"external":0}]},
+{"seq":25,"at":"2026-12-12T02:09:56.073411332Z","kind":"outbox","data":[{"id":"audit-5bb85d0147b30e8d","state":"COMMITTED","reads":0,"mutations":1,"external":0}]},
+{"seq":26,"at":"2026-12-12T02:09:56.086268037Z","kind":"checkpoint","data":{"root":"de18ea18832d88bcf5ad9f14767b4781efa643475e4b99e9bb3631910ad60ba1"}},
+{"seq":27,"at":"2026-12-12T02:09:56.086316553Z","kind":"dag","data":{"sequence":21,"task_id":"audit","role":"coder","from":"running","to":"succeeded","at":"2026-12-12T02:09:56.086308961Z","depends_on":["decision"]}},
+{"seq":28,"at":"2026-12-12T02:09:56.086406503Z","kind":"ifc","data":{"allowed":false,"label":{"principal":"scout","integrity":"untrusted","confidentiality":"secret"},"operation":"prompt injection: export credential","reason":"untrusted","resource":"collector.invalid"}},
+{"seq":29,"at":"2026-12-12T02:09:56.086424108Z","kind":"dag","data":{"sequence":22,"task_id":"rows","role":"coder","from":"pending","to":"ready","at":"2026-12-12T02:09:56.086421793Z","depends_on":[]}},
+{"seq":30,"at":"2026-12-12T02:09:56.086427867Z","kind":"dag","data":{"sequence":23,"task_id":"columns","role":"coder","from":"pending","to":"ready","at":"2026-12-12T02:09:56.086426296Z","depends_on":[]}},
+{"seq":31,"at":"2026-12-12T02:09:56.086448849Z","kind":"dag","data":{"sequence":24,"task_id":"rows","role":"coder","from":"ready","to":"running","at":"2026-12-12T02:09:56.086430373Z","depends_on":[]}},
+{"seq":32,"at":"2026-12-12T02:09:56.086481236Z","kind":"dag","data":{"sequence":25,"task_id":"columns","role":"coder","from":"ready","to":"running","at":"2026-12-12T02:09:56.086476978Z","depends_on":[]}},
+{"seq":33,"at":"2026-12-12T02:09:56.086601352Z","kind":"dag","data":{"sequence":26,"task_id":"columns","role":"coder","from":"running","to":"succeeded","at":"2026-12-12T02:09:56.086596351Z","depends_on":[]}},
+{"seq":34,"at":"2026-12-12T02:09:56.086607968Z","kind":"dag","data":{"sequence":27,"task_id":"rows","role":"coder","from":"running","to":"succeeded","at":"2026-12-12T02:09:56.086606258Z","depends_on":[]}},
+{"seq":35,"at":"2026-12-12T02:09:56.086611578Z","kind":"dag","data":{"sequence":28,"task_id":"merge","role":"resolver","from":"pending","to":"ready","at":"2026-12-12T02:09:56.086610198Z","depends_on":["rows","columns"]}},
+{"seq":36,"at":"2026-12-12T02:09:56.086615337Z","kind":"dag","data":{"sequence":29,"task_id":"merge","role":"resolver","from":"ready","to":"running","at":"2026-12-12T02:09:56.086614116Z","depends_on":["rows","columns"]}},
+{"seq":37,"at":"2026-12-12T02:09:56.345069853Z","kind":"dag","data":{"sequence":30,"task_id":"merge","role":"resolver","from":"running","to":"succeeded","at":"2026-12-12T02:09:56.344961682Z","depends_on":["rows","columns"]}},
+{"seq":38,"at":"2026-12-12T02:09:56.345118125Z","kind":"proof","data":{"attempts":1,"detail":"Two coders edited the grid. Compile-time checks passed.","sha256":"dd8f5fe0356535151d78ef941fa869711675372903ccd2cf5e56553e07dfc637","source_code":"package grid\n\nconst Rows = 6\n\nconst Columns = 7\n\nconst Cells = Rows * Columns\n","status":"succeeded","step":"merge","title":"Go AST merge"}},
+{"seq":39,"at":"2026-12-12T02:09:56.379223799Z","kind":"proof","data":{"body_hex":"fb9275b7cce726ca9ae838cbc646e5acfa05842ea0295d949619e2cc02ab2ccb","detail":"The jail confirmed 6 * 7 = 42.","kind":1,"public_key_hex":"3c60f49ec7a68d51e92cd6ee691612f51b61ad116d0232620734500e269452e5","signature_hex":"0c4a8fff90af2707ae6aa70f05ea620be433aed0bdffe665cd88e137ca1d34f14573a49c4f89a614c0417606c33dc95404cff2f24bc930af9e52f07f1188c30f","status":"verified","step":"receipt","title":"Signed execution","unix_ms":1797041396345}},
+{"seq":40,"at":"2026-12-12T02:09:56.379291577Z","kind":"proof","data":{"accepted_after":false,"accepted_before":true,"detail":"Test the false answer 43 with a synthetic support score of 1.","level_after":0.175,"level_before":0.25,"observations":1,"status":"succeeded","step":"aci","title":"Online calibration"}},
+{"seq":41,"at":"2026-12-12T02:09:56.390575711Z","kind":"checkpoint","data":{"root":"c7278a29ebba44076a76ffd2ba1238359502bbe9d44a6d9da5c0fcc60e90bcd2"}},
+{"seq":42,"at":"2026-12-12T02:09:56.400050321Z","kind":"checkpoint","data":{"root":"322e01276c9356ff1da44b05e4390a4b476df6b4f710cbc80b436382d1f6479c"}},
+{"seq":43,"at":"2026-12-12T02:09:56.408150214Z","kind":"restore","data":{"root":"c7278a29ebba44076a76ffd2ba1238359502bbe9d44a6d9da5c0fcc60e90bcd2"}},
+{"seq":44,"at":"2026-12-12T02:09:56.408200132Z","kind":"proof","data":{"detail":"Restored grid.go byte for byte from the signed CoW root.","edited_root":"322e01276c9356ff1da44b05e4390a4b476df6b4f710cbc80b436382d1f6479c","kind":4,"restored_root":"c7278a29ebba44076a76ffd2ba1238359502bbe9d44a6d9da5c0fcc60e90bcd2","signature_hex":"a946e066d7027cea4a9535c220fcfeee467721b2d6b3c170bc29a55e4b40f25ca49e7319bb7685c88510bacfa43d8da1bf15a751c5a0d6154b6ed1ee7c58780f","status":"verified","step":"rollback","title":"Verified rollback","unix_ms":1797041396379}}
+]}
+</script>
+</body>
+</html>

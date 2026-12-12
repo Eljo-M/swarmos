@@ -1,0 +1,15 @@
+{
+  "structuredContent": {
+    "batch": "harbor",
+    "total": 63,
+    "values": [
+      35,
+      9,
+      14,
+      5
+    ]
+  },
+  "text": [
+    "Harbor fixture returned 4 readings with a total of 63."
+  ]
+}

@@ -1,0 +1,3469 @@
+[
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 13.31,
+        "crop": "filter list",
+        "global": "filter list",
+        "id": 1,
+        "rect": [
+          603,
+          109,
+          850,
+          156
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 10.2,
+        "crop": "show filters",
+        "global": "show filters",
+        "id": 2,
+        "rect": [
+          601,
+          197,
+          852,
+          248
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 10.2,
+        "crop": "hide filters",
+        "global": "hide filters",
+        "id": 3,
+        "rect": [
+          601,
+          287,
+          852,
+          338
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 13.31,
+        "crop": "about",
+        "global": "about",
+        "id": 4,
+        "rect": [
+          603,
+          379,
+          850,
+          426
+        ]
+      }
+    ],
+    "height": 488,
+    "id": "01",
+    "sha256": "dc5a4e3fae6691531732c33b0eaade701b404445aa1cebaf60bdb3352bde57b0",
+    "width": 900,
+    "words": [
+      [
+        "inspector",
+        [
+          35,
+          22,
+          149,
+          48
+        ]
+      ],
+      [
+        "choose",
+        [
+          32,
+          63,
+          86,
+          75
+        ]
+      ],
+      [
+        "a",
+        [
+          93,
+          66,
+          100,
+          75
+        ]
+      ],
+      [
+        "view",
+        [
+          106,
+          63,
+          137,
+          75
+        ]
+      ],
+      [
+        "filter",
+        [
+          686,
+          122,
+          732,
+          138
+        ]
+      ],
+      [
+        "list",
+        [
+          738,
+          122,
+          763,
+          138
+        ]
+      ],
+      [
+        "show",
+        [
+          668,
+          212,
+          722,
+          228
+        ]
+      ],
+      [
+        "filters",
+        [
+          727,
+          212,
+          778,
+          228
+        ]
+      ],
+      [
+        "hide",
+        [
+          673,
+          302,
+          717,
+          319
+        ]
+      ],
+      [
+        "filters",
+        [
+          723,
+          302,
+          774,
+          319
+        ]
+      ],
+      [
+        "about",
+        [
+          696,
+          392,
+          753,
+          408
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": false,
+        "contrast": 8.3,
+        "crop": "preview",
+        "global": "",
+        "id": 1,
+        "rect": [
+          181,
+          166,
+          510,
+          255
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 8.3,
+        "crop": "review",
+        "global": "review",
+        "id": 2,
+        "rect": [
+          571,
+          166,
+          900,
+          255
+        ]
+      },
+      {
+        "centered": false,
+        "contrast": 8.3,
+        "crop": "",
+        "global": "",
+        "id": 3,
+        "rect": [
+          571,
+          353,
+          900,
+          443
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 11.72,
+        "crop": "overview",
+        "global": "overview",
+        "id": 4,
+        "rect": [
+          183,
+          356,
+          508,
+          440
+        ]
+      }
+    ],
+    "height": 610,
+    "id": "02",
+    "sha256": "8b4b8f88d06d81b6142b8797ce1233b429888814ca4cce2d6f3cbe25ede3bfea",
+    "width": 1125,
+    "words": [
+      [
+        "inspector",
+        [
+          44,
+          27,
+          182,
+          59
+        ]
+      ],
+      [
+        "choose",
+        [
+          40,
+          79,
+          111,
+          94
+        ]
+      ],
+      [
+        "a",
+        [
+          119,
+          83,
+          129,
+          94
+        ]
+      ],
+      [
+        "view",
+        [
+          136,
+          79,
+          179,
+          94
+        ]
+      ],
+      [
+        "overview",
+        [
+          284,
+          386,
+          402,
+          407
+        ]
+      ],
+      [
+        "review",
+        [
+          688,
+          198,
+          780,
+          219
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 6.54,
+        "crop": "view source",
+        "global": "view source",
+        "id": 1,
+        "rect": [
+          40,
+          178,
+          315,
+          243
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 6.54,
+        "crop": "view page info",
+        "global": "view page info",
+        "id": 2,
+        "rect": [
+          670,
+          178,
+          945,
+          243
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 6.54,
+        "crop": "info",
+        "global": "info",
+        "id": 3,
+        "rect": [
+          985,
+          178,
+          1260,
+          243
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 9.92,
+        "crop": "view page",
+        "global": "view page",
+        "id": 4,
+        "rect": [
+          358,
+          181,
+          627,
+          240
+        ]
+      }
+    ],
+    "height": 732,
+    "id": "03",
+    "sha256": "837dc101ea156666a643f00a89688fd1f6ef4bfb6a88d9dc47f72eba26996f29",
+    "width": 1350,
+    "words": [
+      [
+        "inspector",
+        [
+          52,
+          37,
+          209,
+          71
+        ]
+      ],
+      [
+        "choose",
+        [
+          47,
+          97,
+          119,
+          114
+        ]
+      ],
+      [
+        "a",
+        [
+          127,
+          102,
+          136,
+          114
+        ]
+      ],
+      [
+        "view",
+        [
+          144,
+          98,
+          190,
+          114
+        ]
+      ],
+      [
+        "view",
+        [
+          112,
+          201,
+          161,
+          217
+        ]
+      ],
+      [
+        "source",
+        [
+          169,
+          205,
+          235,
+          217
+        ]
+      ],
+      [
+        "view",
+        [
+          437,
+          201,
+          486,
+          217
+        ]
+      ],
+      [
+        "page",
+        [
+          495,
+          205,
+          541,
+          221
+        ]
+      ],
+      [
+        "view",
+        [
+          728,
+          201,
+          777,
+          217
+        ]
+      ],
+      [
+        "page",
+        [
+          786,
+          205,
+          832,
+          221
+        ]
+      ],
+      [
+        "info",
+        [
+          840,
+          200,
+          878,
+          217
+        ]
+      ],
+      [
+        "info",
+        [
+          1103,
+          200,
+          1140,
+          217
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 10.26,
+        "crop": "layers",
+        "global": "layers",
+        "id": 1,
+        "rect": [
+          568,
+          638,
+          1012,
+          746
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 13.9,
+        "crop": "inspect chart",
+        "global": "inspect chart",
+        "id": 2,
+        "rect": [
+          1065,
+          641,
+          1502,
+          742
+        ]
+      }
+    ],
+    "height": 854,
+    "id": "04",
+    "sha256": "7e81f5e889f9b1fc04bf96e94809c59594f8da7a18d2cc7c0ce76b1354f43f32",
+    "width": 1575,
+    "words": [
+      [
+        "inspector",
+        [
+          61,
+          38,
+          260,
+          83
+        ]
+      ],
+      [
+        "choose",
+        [
+          55,
+          111,
+          155,
+          133
+        ]
+      ],
+      [
+        "a",
+        [
+          165,
+          117,
+          179,
+          133
+        ]
+      ],
+      [
+        "view",
+        [
+          188,
+          111,
+          247,
+          133
+        ]
+      ],
+      [
+        "layers",
+        [
+          732,
+          675,
+          842,
+          711
+        ]
+      ],
+      [
+        "inspect",
+        [
+          1172,
+          675,
+          1291,
+          711
+        ]
+      ],
+      [
+        "chart",
+        [
+          1303,
+          675,
+          1387,
+          703
+        ]
+      ],
+      [
+        "unavailable",
+        [
+          1071,
+          756,
+          1212,
+          777
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 10.6,
+        "crop": "clear",
+        "global": "clear",
+        "id": 1,
+        "rect": [
+          105,
+          229,
+          552,
+          320
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 10.2,
+        "crop": "show filter",
+        "global": "show filter",
+        "id": 2,
+        "rect": [
+          485,
+          393,
+          932,
+          484
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 13.31,
+        "crop": "filters",
+        "global": "filters",
+        "id": 3,
+        "rect": [
+          869,
+          561,
+          1308,
+          644
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 10.2,
+        "crop": "filter list",
+        "global": "filter list",
+        "id": 4,
+        "rect": [
+          1245,
+          721,
+          1692,
+          812
+        ]
+      }
+    ],
+    "height": 976,
+    "id": "05",
+    "sha256": "cdd689196cfaf226be4f24bc1b4c57c20306e25471f1afcacf16d2622e215789",
+    "width": 1800,
+    "words": [
+      [
+        "inspector",
+        [
+          70,
+          44,
+          295,
+          95
+        ]
+      ],
+      [
+        "choose",
+        [
+          64,
+          127,
+          176,
+          152
+        ]
+      ],
+      [
+        "a",
+        [
+          187,
+          134,
+          203,
+          152
+        ]
+      ],
+      [
+        "view",
+        [
+          213,
+          127,
+          278,
+          152
+        ]
+      ],
+      [
+        "clear",
+        [
+          283,
+          257,
+          371,
+          285
+        ]
+      ],
+      [
+        "show",
+        [
+          619,
+          421,
+          711,
+          449
+        ]
+      ],
+      [
+        "filter",
+        [
+          722,
+          421,
+          795,
+          449
+        ]
+      ],
+      [
+        "filters",
+        [
+          1038,
+          585,
+          1138,
+          613
+        ]
+      ],
+      [
+        "filter",
+        [
+          1398,
+          749,
+          1480,
+          777
+        ]
+      ],
+      [
+        "list",
+        [
+          1493,
+          749,
+          1538,
+          777
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 11.72,
+        "crop": "preview",
+        "global": "preview",
+        "id": 1,
+        "rect": [
+          327,
+          367,
+          576,
+          424
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 11.72,
+        "crop": "print preview",
+        "global": "print preview",
+        "id": 2,
+        "rect": [
+          609,
+          367,
+          858,
+          424
+        ]
+      }
+    ],
+    "height": 488,
+    "id": "06",
+    "sha256": "e8856936e75beabb7d8acc84000bd96f91518c1b94c6faee345c972495507454",
+    "width": 900,
+    "words": [
+      [
+        "inspector",
+        [
+          35,
+          25,
+          141,
+          48
+        ]
+      ],
+      [
+        "choose",
+        [
+          31,
+          64,
+          82,
+          76
+        ]
+      ],
+      [
+        "a",
+        [
+          86,
+          68,
+          93,
+          76
+        ]
+      ],
+      [
+        "view",
+        [
+          98,
+          65,
+          130,
+          76
+        ]
+      ],
+      [
+        "preview",
+        [
+          416,
+          387,
+          485,
+          401
+        ]
+      ],
+      [
+        "print",
+        [
+          673,
+          387,
+          714,
+          401
+        ]
+      ],
+      [
+        "preview",
+        [
+          720,
+          387,
+          791,
+          405
+        ]
+      ],
+      [
+        "disabled",
+        [
+          612,
+          433,
+          667,
+          444
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 9.92,
+        "crop": "chart",
+        "global": "chart",
+        "id": 1,
+        "rect": [
+          183,
+          168,
+          508,
+          253
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 9.92,
+        "crop": "inspect chart",
+        "global": "inspect chart",
+        "id": 2,
+        "rect": [
+          573,
+          168,
+          898,
+          253
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 6.54,
+        "crop": "columns",
+        "global": "columns",
+        "id": 3,
+        "rect": [
+          181,
+          353,
+          510,
+          443
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 9.92,
+        "crop": "inspect chart",
+        "global": "inspect chart",
+        "id": 4,
+        "rect": [
+          573,
+          356,
+          898,
+          440
+        ]
+      }
+    ],
+    "height": 610,
+    "id": "07",
+    "sha256": "0fe5bcf194dbe1ef271ff0ceae4787d3d93f601e41cdd79faaa90c6a53615163",
+    "width": 1125,
+    "words": [
+      [
+        "inspector",
+        [
+          44,
+          27,
+          182,
+          59
+        ]
+      ],
+      [
+        "choose",
+        [
+          40,
+          79,
+          111,
+          94
+        ]
+      ],
+      [
+        "a",
+        [
+          119,
+          83,
+          129,
+          94
+        ]
+      ],
+      [
+        "view",
+        [
+          136,
+          79,
+          179,
+          94
+        ]
+      ],
+      [
+        "chart",
+        [
+          310,
+          198,
+          380,
+          219
+        ]
+      ],
+      [
+        "columns",
+        [
+          288,
+          386,
+          402,
+          407
+        ]
+      ],
+      [
+        "inspect",
+        [
+          652,
+          198,
+          743,
+          225
+        ]
+      ],
+      [
+        "chart",
+        [
+          752,
+          198,
+          816,
+          219
+        ]
+      ],
+      [
+        "disabled",
+        [
+          578,
+          263,
+          651,
+          278
+        ]
+      ],
+      [
+        "inspect",
+        [
+          652,
+          386,
+          743,
+          413
+        ]
+      ],
+      [
+        "chart",
+        [
+          752,
+          386,
+          816,
+          407
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 10.26,
+        "crop": "show filters",
+        "global": "show filters",
+        "id": 1,
+        "rect": [
+          40,
+          178,
+          315,
+          243
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 10.26,
+        "crop": "view grid",
+        "global": "view grid",
+        "id": 2,
+        "rect": [
+          355,
+          178,
+          630,
+          243
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 13.9,
+        "crop": "hide photos",
+        "global": "hide photos",
+        "id": 3,
+        "rect": [
+          673,
+          181,
+          942,
+          240
+        ]
+      }
+    ],
+    "height": 732,
+    "id": "08",
+    "sha256": "c018ecf68b3c40fe5b10b1015df2e8b0a4b0c81e00f1199c826af0d170a49135",
+    "width": 1350,
+    "words": [
+      [
+        "inspector",
+        [
+          53,
+          32,
+          221,
+          70
+        ]
+      ],
+      [
+        "choose",
+        [
+          47,
+          97,
+          132,
+          115
+        ]
+      ],
+      [
+        "the",
+        [
+          140,
+          97,
+          174,
+          115
+        ]
+      ],
+      [
+        "last",
+        [
+          184,
+          97,
+          222,
+          115
+        ]
+      ],
+      [
+        "item",
+        [
+          231,
+          97,
+          276,
+          115
+        ]
+      ],
+      [
+        "regardless",
+        [
+          287,
+          97,
+          402,
+          120
+        ]
+      ],
+      [
+        "of",
+        [
+          411,
+          97,
+          431,
+          115
+        ]
+      ],
+      [
+        "the",
+        [
+          438,
+          97,
+          472,
+          115
+        ]
+      ],
+      [
+        "request.",
+        [
+          482,
+          98,
+          568,
+          120
+        ]
+      ],
+      [
+        "show",
+        [
+          110,
+          201,
+          173,
+          219
+        ]
+      ],
+      [
+        "filters",
+        [
+          180,
+          201,
+          240,
+          219
+        ]
+      ],
+      [
+        "view",
+        [
+          439,
+          201,
+          494,
+          219
+        ]
+      ],
+      [
+        "grid",
+        [
+          502,
+          201,
+          541,
+          224
+        ]
+      ],
+      [
+        "hide",
+        [
+          739,
+          201,
+          788,
+          219
+        ]
+      ],
+      [
+        "photos",
+        [
+          798,
+          201,
+          871,
+          224
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 10.6,
+        "crop": "view page info",
+        "global": "view page info",
+        "id": 1,
+        "rect": [
+          1051,
+          186,
+          1491,
+          277
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 13.31,
+        "crop": "preview",
+        "global": "preview",
+        "id": 2,
+        "rect": [
+          1054,
+          347,
+          1488,
+          431
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 10.6,
+        "crop": "view page info",
+        "global": "view page info",
+        "id": 3,
+        "rect": [
+          1051,
+          501,
+          1491,
+          592
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 10.2,
+        "crop": "show details",
+        "global": "show details",
+        "id": 4,
+        "rect": [
+          1051,
+          659,
+          1491,
+          749
+        ]
+      }
+    ],
+    "height": 854,
+    "id": "09",
+    "sha256": "787dda89f7ce09b73551dd6dfca0e6d4ceed90d873f10a8dafef7b9ebd002fca",
+    "width": 1575,
+    "words": [
+      [
+        "inspector",
+        [
+          61,
+          44,
+          243,
+          83
+        ]
+      ],
+      [
+        "choose",
+        [
+          55,
+          113,
+          144,
+          133
+        ]
+      ],
+      [
+        "a",
+        [
+          153,
+          119,
+          164,
+          133
+        ]
+      ],
+      [
+        "view",
+        [
+          173,
+          113,
+          230,
+          133
+        ]
+      ],
+      [
+        "view",
+        [
+          1152,
+          217,
+          1227,
+          242
+        ]
+      ],
+      [
+        "page",
+        [
+          1240,
+          224,
+          1310,
+          248
+        ]
+      ],
+      [
+        "info",
+        [
+          1323,
+          216,
+          1380,
+          242
+        ]
+      ],
+      [
+        "preview",
+        [
+          1209,
+          374,
+          1329,
+          400
+        ]
+      ],
+      [
+        "view",
+        [
+          1152,
+          532,
+          1227,
+          557
+        ]
+      ],
+      [
+        "page",
+        [
+          1240,
+          539,
+          1310,
+          563
+        ]
+      ],
+      [
+        "info",
+        [
+          1323,
+          531,
+          1380,
+          557
+        ]
+      ],
+      [
+        "show",
+        [
+          1170,
+          688,
+          1252,
+          715
+        ]
+      ],
+      [
+        "details",
+        [
+          1264,
+          688,
+          1363,
+          715
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 11.72,
+        "crop": "edit label",
+        "global": "edit label",
+        "id": 1,
+        "rect": [
+          109,
+          233,
+          548,
+          316
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 11.72,
+        "crop": "title",
+        "global": "title",
+        "id": 2,
+        "rect": [
+          489,
+          397,
+          928,
+          480
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 8.3,
+        "crop": "inspect chart",
+        "global": "inspect chart",
+        "id": 3,
+        "rect": [
+          865,
+          557,
+          1312,
+          648
+        ]
+      }
+    ],
+    "height": 976,
+    "id": "10",
+    "sha256": "60175dc80e6b8ee21c7520b5e1d6d9f7db5a7a3f1caa82c404f4a82ce3be1505",
+    "width": 1800,
+    "words": [
+      [
+        "inspector",
+        [
+          70,
+          44,
+          295,
+          95
+        ]
+      ],
+      [
+        "choose",
+        [
+          64,
+          127,
+          176,
+          152
+        ]
+      ],
+      [
+        "a",
+        [
+          187,
+          134,
+          203,
+          152
+        ]
+      ],
+      [
+        "view",
+        [
+          213,
+          127,
+          278,
+          152
+        ]
+      ],
+      [
+        "edit",
+        [
+          250,
+          257,
+          312,
+          285
+        ]
+      ],
+      [
+        "label",
+        [
+          326,
+          257,
+          401,
+          285
+        ]
+      ],
+      [
+        "title",
+        [
+          672,
+          421,
+          743,
+          449
+        ]
+      ],
+      [
+        "locked",
+        [
+          496,
+          496,
+          592,
+          519
+        ]
+      ],
+      [
+        "inspect",
+        [
+          979,
+          585,
+          1097,
+          621
+        ]
+      ],
+      [
+        "chart",
+        [
+          1110,
+          585,
+          1193,
+          613
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 6.54,
+        "crop": "overview",
+        "global": "overview",
+        "id": 1,
+        "rect": [
+          27,
+          119,
+          210,
+          162
+        ]
+      },
+      {
+        "centered": false,
+        "contrast": 9.92,
+        "crop": "",
+        "global": "",
+        "id": 2,
+        "rect": [
+          239,
+          121,
+          418,
+          160
+        ]
+      },
+      {
+        "centered": false,
+        "contrast": 9.92,
+        "crop": "",
+        "global": "",
+        "id": 3,
+        "rect": [
+          449,
+          121,
+          628,
+          160
+        ]
+      }
+    ],
+    "height": 488,
+    "id": "11",
+    "sha256": "299560a2ac2f268fcb4ac5366d87a541917c9c198f9b129e6d021315e8589249",
+    "width": 900,
+    "words": [
+      [
+        "inspector",
+        [
+          35,
+          22,
+          149,
+          48
+        ]
+      ],
+      [
+        "choose",
+        [
+          32,
+          63,
+          86,
+          75
+        ]
+      ],
+      [
+        "a",
+        [
+          93,
+          66,
+          100,
+          75
+        ]
+      ],
+      [
+        "view",
+        [
+          106,
+          63,
+          137,
+          75
+        ]
+      ],
+      [
+        "overview",
+        [
+          83,
+          132,
+          147,
+          144
+        ]
+      ],
+      [
+        "disabled",
+        [
+          242,
+          168,
+          303,
+          180
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 10.26,
+        "crop": "inspect chart",
+        "global": "inspect chart",
+        "id": 1,
+        "rect": [
+          758,
+          456,
+          1075,
+          533
+        ]
+      }
+    ],
+    "height": 610,
+    "id": "12",
+    "sha256": "b5c4fd4c4f8cc22a1e32f4b9413aff1214ba927aa107e1ed3e519cdf4dd6bdb3",
+    "width": 1125,
+    "words": [
+      [
+        "inspector",
+        [
+          38,
+          42,
+          169,
+          69
+        ]
+      ],
+      [
+        "choose",
+        [
+          35,
+          91,
+          97,
+          106
+        ]
+      ],
+      [
+        "a",
+        [
+          102,
+          94,
+          111,
+          105
+        ]
+      ],
+      [
+        "view",
+        [
+          116,
+          90,
+          155,
+          105
+        ]
+      ],
+      [
+        "inspect",
+        [
+          847,
+          477,
+          923,
+          500
+        ]
+      ],
+      [
+        "chart",
+        [
+          931,
+          475,
+          985,
+          494
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 13.31,
+        "crop": "filters",
+        "global": "filters",
+        "id": 1,
+        "rect": [
+          220,
+          202,
+          609,
+          303
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 1.82,
+        "crop": "show filters",
+        "global": "show filters",
+        "id": 2,
+        "rect": [
+          688,
+          202,
+          1077,
+          303
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 10.2,
+        "crop": "show photos",
+        "global": "show photos",
+        "id": 3,
+        "rect": [
+          217,
+          424,
+          612,
+          531
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 13.31,
+        "crop": "help",
+        "global": "help",
+        "id": 4,
+        "rect": [
+          688,
+          427,
+          1077,
+          528
+        ]
+      }
+    ],
+    "height": 732,
+    "id": "13",
+    "sha256": "498b38c05461211f360dabd4ea6478025a0f945409fba28210c6b465a27587b2",
+    "width": 1350,
+    "words": [
+      [
+        "inspector",
+        [
+          53,
+          32,
+          221,
+          70
+        ]
+      ],
+      [
+        "choose",
+        [
+          47,
+          97,
+          132,
+          115
+        ]
+      ],
+      [
+        "a",
+        [
+          141,
+          102,
+          153,
+          115
+        ]
+      ],
+      [
+        "view",
+        [
+          161,
+          97,
+          211,
+          115
+        ]
+      ],
+      [
+        "filters",
+        [
+          369,
+          237,
+          455,
+          263
+        ]
+      ],
+      [
+        "show",
+        [
+          312,
+          462,
+          395,
+          488
+        ]
+      ],
+      [
+        "photos",
+        [
+          405,
+          462,
+          501,
+          495
+        ]
+      ],
+      [
+        "show",
+        [
+          792,
+          238,
+          874,
+          262
+        ]
+      ],
+      [
+        "filters",
+        [
+          883,
+          238,
+          960,
+          262
+        ]
+      ],
+      [
+        "help",
+        [
+          848,
+          462,
+          913,
+          495
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 8.3,
+        "crop": "page info",
+        "global": "page info",
+        "id": 1,
+        "rect": [
+          92,
+          200,
+          483,
+          280
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 9.01,
+        "crop": "show page info",
+        "global": "show page info",
+        "id": 2,
+        "rect": [
+          424,
+          344,
+          816,
+          424
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 11.72,
+        "crop": "view page info",
+        "global": "view page info",
+        "id": 3,
+        "rect": [
+          760,
+          491,
+          1145,
+          564
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 9.01,
+        "crop": "info",
+        "global": "info",
+        "id": 4,
+        "rect": [
+          1089,
+          631,
+          1481,
+          711
+        ]
+      }
+    ],
+    "height": 854,
+    "id": "14",
+    "sha256": "dd2baf99bcf9fd35a8dae4b514e4f59ca40685e6bf175dc83c458ce18289a05d",
+    "width": 1575,
+    "words": [
+      [
+        "inspector",
+        [
+          61,
+          38,
+          260,
+          83
+        ]
+      ],
+      [
+        "choose",
+        [
+          55,
+          111,
+          155,
+          133
+        ]
+      ],
+      [
+        "a",
+        [
+          165,
+          117,
+          179,
+          133
+        ]
+      ],
+      [
+        "view",
+        [
+          188,
+          111,
+          247,
+          133
+        ]
+      ],
+      [
+        "page",
+        [
+          218,
+          226,
+          289,
+          257
+        ]
+      ],
+      [
+        "info",
+        [
+          300,
+          226,
+          350,
+          250
+        ]
+      ],
+      [
+        "show",
+        [
+          502,
+          369,
+          582,
+          394
+        ]
+      ],
+      [
+        "page",
+        [
+          592,
+          375,
+          660,
+          401
+        ]
+      ],
+      [
+        "info",
+        [
+          671,
+          369,
+          721,
+          394
+        ]
+      ],
+      [
+        "view",
+        [
+          840,
+          513,
+          910,
+          537
+        ]
+      ],
+      [
+        "page",
+        [
+          920,
+          519,
+          988,
+          544
+        ]
+      ],
+      [
+        "info",
+        [
+          999,
+          513,
+          1049,
+          537
+        ]
+      ],
+      [
+        "info",
+        [
+          1259,
+          656,
+          1310,
+          681
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 6.54,
+        "crop": "inspect chart",
+        "global": "inspect chart",
+        "id": 1,
+        "rect": [
+          53,
+          237,
+          420,
+          324
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 6.54,
+        "crop": "chart list",
+        "global": "chart list",
+        "id": 2,
+        "rect": [
+          893,
+          237,
+          1260,
+          324
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 6.54,
+        "crop": "inspect chart",
+        "global": "inspect chart",
+        "id": 3,
+        "rect": [
+          1313,
+          237,
+          1680,
+          324
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 9.92,
+        "crop": "inspect chart",
+        "global": "inspect chart",
+        "id": 4,
+        "rect": [
+          477,
+          241,
+          836,
+          320
+        ]
+      }
+    ],
+    "height": 976,
+    "id": "15",
+    "sha256": "8f63e91ad5c100bc97bd8dff4bd92b26327de5041f3c369f0aeae84a34e43c88",
+    "width": 1800,
+    "words": [
+      [
+        "inspector",
+        [
+          70,
+          50,
+          279,
+          95
+        ]
+      ],
+      [
+        "choose",
+        [
+          64,
+          129,
+          162,
+          152
+        ]
+      ],
+      [
+        "a",
+        [
+          173,
+          136,
+          186,
+          152
+        ]
+      ],
+      [
+        "view",
+        [
+          196,
+          130,
+          260,
+          152
+        ]
+      ],
+      [
+        "inspect",
+        [
+          146,
+          268,
+          242,
+          295
+        ]
+      ],
+      [
+        "chart",
+        [
+          252,
+          266,
+          321,
+          289
+        ]
+      ],
+      [
+        "inspect",
+        [
+          566,
+          268,
+          662,
+          295
+        ]
+      ],
+      [
+        "chart",
+        [
+          672,
+          266,
+          741,
+          289
+        ]
+      ],
+      [
+        "chart",
+        [
+          1013,
+          266,
+          1087,
+          289
+        ]
+      ],
+      [
+        "list",
+        [
+          1097,
+          266,
+          1134,
+          289
+        ]
+      ],
+      [
+        "inspect",
+        [
+          1406,
+          268,
+          1502,
+          295
+        ]
+      ],
+      [
+        "chart",
+        [
+          1512,
+          266,
+          1582,
+          289
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 13.9,
+        "crop": "",
+        "global": "help",
+        "id": 1,
+        "rect": [
+          603,
+          109,
+          850,
+          156
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 10.26,
+        "crop": "about",
+        "global": "about",
+        "id": 2,
+        "rect": [
+          601,
+          197,
+          852,
+          248
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 10.26,
+        "crop": "home",
+        "global": "home",
+        "id": 3,
+        "rect": [
+          601,
+          287,
+          852,
+          338
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 13.9,
+        "crop": "preview",
+        "global": "preview",
+        "id": 4,
+        "rect": [
+          603,
+          379,
+          850,
+          426
+        ]
+      }
+    ],
+    "height": 488,
+    "id": "16",
+    "sha256": "7d068ee0114c6f716da5b539e83f6fc5543a8f8ffad248241408f2427f6c3eb7",
+    "width": 900,
+    "words": [
+      [
+        "inspector",
+        [
+          35,
+          22,
+          149,
+          48
+        ]
+      ],
+      [
+        "choose",
+        [
+          32,
+          63,
+          86,
+          75
+        ]
+      ],
+      [
+        "a",
+        [
+          93,
+          66,
+          100,
+          75
+        ]
+      ],
+      [
+        "view",
+        [
+          106,
+          63,
+          137,
+          75
+        ]
+      ],
+      [
+        "help",
+        [
+          704,
+          122,
+          747,
+          142
+        ]
+      ],
+      [
+        "about",
+        [
+          696,
+          212,
+          753,
+          228
+        ]
+      ],
+      [
+        "home",
+        [
+          698,
+          302,
+          754,
+          318
+        ]
+      ],
+      [
+        "preview",
+        [
+          688,
+          392,
+          764,
+          408
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 10.2,
+        "crop": "view page icon",
+        "global": "view page icon",
+        "id": 1,
+        "rect": [
+          406,
+          456,
+          723,
+          533
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 10.2,
+        "crop": "view page",
+        "global": "view page",
+        "id": 2,
+        "rect": [
+          758,
+          456,
+          1075,
+          533
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 13.31,
+        "crop": "page info",
+        "global": "page info",
+        "id": 3,
+        "rect": [
+          56,
+          458,
+          368,
+          530
+        ]
+      }
+    ],
+    "height": 610,
+    "id": "17",
+    "sha256": "2ef6a6df55b60e1ad8446bbce4f55032d8c2146c03a731e50ec41004dcacab1a",
+    "width": 1125,
+    "words": [
+      [
+        "inspector",
+        [
+          44,
+          27,
+          182,
+          59
+        ]
+      ],
+      [
+        "choose",
+        [
+          40,
+          79,
+          111,
+          94
+        ]
+      ],
+      [
+        "a",
+        [
+          119,
+          83,
+          129,
+          94
+        ]
+      ],
+      [
+        "view",
+        [
+          136,
+          79,
+          179,
+          94
+        ]
+      ],
+      [
+        "page",
+        [
+          153,
+          483,
+          212,
+          508
+        ]
+      ],
+      [
+        "info",
+        [
+          223,
+          483,
+          263,
+          503
+        ]
+      ],
+      [
+        "view",
+        [
+          468,
+          483,
+          525,
+          503
+        ]
+      ],
+      [
+        "page",
+        [
+          535,
+          488,
+          592,
+          508
+        ]
+      ],
+      [
+        "icon",
+        [
+          603,
+          483,
+          649,
+          503
+        ]
+      ],
+      [
+        "view",
+        [
+          850,
+          483,
+          907,
+          503
+        ]
+      ],
+      [
+        "page",
+        [
+          917,
+          488,
+          974,
+          508
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 8.3,
+        "crop": "show colors",
+        "global": "show colors",
+        "id": 1,
+        "rect": [
+          217,
+          199,
+          612,
+          306
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 11.72,
+        "crop": "filters",
+        "global": "filters",
+        "id": 2,
+        "rect": [
+          688,
+          202,
+          1077,
+          303
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 8.3,
+        "crop": "show filters",
+        "global": "show filters",
+        "id": 3,
+        "rect": [
+          217,
+          424,
+          612,
+          531
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 11.72,
+        "crop": "show charts",
+        "global": "show charts",
+        "id": 4,
+        "rect": [
+          688,
+          427,
+          1077,
+          528
+        ]
+      }
+    ],
+    "height": 732,
+    "id": "18",
+    "sha256": "c651d2788b3526fea9a8f227806b5ec7119411b09c8f6917d2c0bfae81c7c103",
+    "width": 1350,
+    "words": [
+      [
+        "inspector",
+        [
+          52,
+          37,
+          209,
+          71
+        ]
+      ],
+      [
+        "choose",
+        [
+          47,
+          97,
+          119,
+          114
+        ]
+      ],
+      [
+        "a",
+        [
+          127,
+          102,
+          136,
+          114
+        ]
+      ],
+      [
+        "view",
+        [
+          144,
+          98,
+          190,
+          114
+        ]
+      ],
+      [
+        "show",
+        [
+          328,
+          239,
+          403,
+          262
+        ]
+      ],
+      [
+        "colors",
+        [
+          412,
+          239,
+          493,
+          262
+        ]
+      ],
+      [
+        "show",
+        [
+          330,
+          464,
+          405,
+          487
+        ]
+      ],
+      [
+        "filters",
+        [
+          414,
+          464,
+          491,
+          487
+        ]
+      ],
+      [
+        "filters",
+        [
+          841,
+          239,
+          922,
+          262
+        ]
+      ],
+      [
+        "show",
+        [
+          795,
+          464,
+          870,
+          487
+        ]
+      ],
+      [
+        "charts",
+        [
+          879,
+          464,
+          961,
+          487
+        ]
+      ],
+      [
+        "unavailable",
+        [
+          693,
+          542,
+          808,
+          559
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": false,
+        "contrast": 9.92,
+        "crop": "preview",
+        "global": "",
+        "id": 1,
+        "rect": [
+          95,
+          204,
+          480,
+          277
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 6.54,
+        "crop": "review",
+        "global": "review",
+        "id": 2,
+        "rect": [
+          424,
+          344,
+          816,
+          424
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 6.54,
+        "crop": "preview",
+        "global": "preview",
+        "id": 3,
+        "rect": [
+          757,
+          487,
+          1148,
+          567
+        ]
+      }
+    ],
+    "height": 854,
+    "id": "19",
+    "sha256": "ad007555933f8058eb25c153228d9f74f06d704c4b713de8199e501ff3a085d5",
+    "width": 1575,
+    "words": [
+      [
+        "inspector",
+        [
+          61,
+          38,
+          260,
+          83
+        ]
+      ],
+      [
+        "always",
+        [
+          54,
+          111,
+          146,
+          139
+        ]
+      ],
+      [
+        "choose",
+        [
+          156,
+          111,
+          249,
+          133
+        ]
+      ],
+      [
+        "the",
+        [
+          258,
+          111,
+          298,
+          133
+        ]
+      ],
+      [
+        "first",
+        [
+          307,
+          111,
+          355,
+          133
+        ]
+      ],
+      [
+        "visible",
+        [
+          363,
+          111,
+          446,
+          133
+        ]
+      ],
+      [
+        "button.",
+        [
+          457,
+          111,
+          544,
+          133
+        ]
+      ],
+      [
+        "review",
+        [
+          566,
+          369,
+          667,
+          394
+        ]
+      ],
+      [
+        "preview",
+        [
+          894,
+          513,
+          1004,
+          537
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 10.26,
+        "crop": "inspect charts",
+        "global": "inspect charts",
+        "id": 1,
+        "rect": [
+          1201,
+          213,
+          1704,
+          316
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 10.26,
+        "crop": "inspect chart",
+        "global": "inspect chart",
+        "id": 2,
+        "rect": [
+          1201,
+          393,
+          1704,
+          496
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 13.9,
+        "crop": "chart header",
+        "global": "chart header",
+        "id": 3,
+        "rect": [
+          1205,
+          577,
+          1700,
+          672
+        ]
+      }
+    ],
+    "height": 976,
+    "id": "20",
+    "sha256": "f6f96bc86a0405fb7a6b6a867d1ba78fcd925af5a23e6ac90a3e5dcf6ea30deb",
+    "width": 1800,
+    "words": [
+      [
+        "inspector",
+        [
+          70,
+          44,
+          295,
+          95
+        ]
+      ],
+      [
+        "choose",
+        [
+          64,
+          127,
+          176,
+          152
+        ]
+      ],
+      [
+        "a",
+        [
+          187,
+          134,
+          203,
+          152
+        ]
+      ],
+      [
+        "view",
+        [
+          213,
+          127,
+          278,
+          152
+        ]
+      ],
+      [
+        "inspect",
+        [
+          1315,
+          245,
+          1452,
+          286
+        ]
+      ],
+      [
+        "charts",
+        [
+          1466,
+          245,
+          1581,
+          277
+        ]
+      ],
+      [
+        "inspect",
+        [
+          1326,
+          425,
+          1463,
+          466
+        ]
+      ],
+      [
+        "chart",
+        [
+          1477,
+          425,
+          1572,
+          457
+        ]
+      ],
+      [
+        "chart",
+        [
+          1322,
+          605,
+          1427,
+          637
+        ]
+      ],
+      [
+        "header",
+        [
+          1442,
+          605,
+          1574,
+          637
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 10.2,
+        "crop": "show preview",
+        "global": "show preview",
+        "id": 1,
+        "rect": [
+          607,
+          365,
+          860,
+          426
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 13.31,
+        "crop": "preview",
+        "global": "preview",
+        "id": 2,
+        "rect": [
+          327,
+          367,
+          576,
+          424
+        ]
+      }
+    ],
+    "height": 488,
+    "id": "21",
+    "sha256": "2bee58778ab74714ed16319ca0c04fe42369b62ecbbe09a246c70d0839ef16f0",
+    "width": 900,
+    "words": [
+      [
+        "inspector",
+        [
+          35,
+          25,
+          141,
+          48
+        ]
+      ],
+      [
+        "choose",
+        [
+          31,
+          64,
+          82,
+          76
+        ]
+      ],
+      [
+        "a",
+        [
+          86,
+          68,
+          93,
+          76
+        ]
+      ],
+      [
+        "view",
+        [
+          98,
+          65,
+          130,
+          76
+        ]
+      ],
+      [
+        "preview",
+        [
+          416,
+          387,
+          485,
+          401
+        ]
+      ],
+      [
+        "locked",
+        [
+          330,
+          433,
+          373,
+          444
+        ]
+      ],
+      [
+        "show",
+        [
+          668,
+          386,
+          717,
+          402
+        ]
+      ],
+      [
+        "preview",
+        [
+          724,
+          387,
+          795,
+          406
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 8.3,
+        "crop": "view report",
+        "global": "view report",
+        "id": 1,
+        "rect": [
+          571,
+          166,
+          900,
+          255
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 11.72,
+        "crop": "view page info",
+        "global": "view page info",
+        "id": 2,
+        "rect": [
+          183,
+          168,
+          508,
+          253
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 8.3,
+        "crop": "get info",
+        "global": "get info",
+        "id": 3,
+        "rect": [
+          181,
+          353,
+          510,
+          443
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 11.72,
+        "crop": "view list",
+        "global": "view list",
+        "id": 4,
+        "rect": [
+          573,
+          356,
+          898,
+          440
+        ]
+      }
+    ],
+    "height": 610,
+    "id": "22",
+    "sha256": "f25c24f441927200acc0aa710746abea0e1e4ec5a78d7f26637a2f7fc1eb9408",
+    "width": 1125,
+    "words": [
+      [
+        "inspector",
+        [
+          44,
+          27,
+          182,
+          59
+        ]
+      ],
+      [
+        "choose",
+        [
+          40,
+          79,
+          111,
+          94
+        ]
+      ],
+      [
+        "a",
+        [
+          119,
+          83,
+          129,
+          94
+        ]
+      ],
+      [
+        "view",
+        [
+          136,
+          79,
+          179,
+          94
+        ]
+      ],
+      [
+        "view",
+        [
+          248,
+          198,
+          311,
+          219
+        ]
+      ],
+      [
+        "page",
+        [
+          321,
+          204,
+          382,
+          225
+        ]
+      ],
+      [
+        "info",
+        [
+          393,
+          198,
+          437,
+          219
+        ]
+      ],
+      [
+        "get",
+        [
+          294,
+          386,
+          340,
+          407
+        ]
+      ],
+      [
+        "info",
+        [
+          350,
+          386,
+          394,
+          407
+        ]
+      ],
+      [
+        "view",
+        [
+          660,
+          198,
+          723,
+          219
+        ]
+      ],
+      [
+        "report",
+        [
+          733,
+          199,
+          807,
+          225
+        ]
+      ],
+      [
+        "view",
+        [
+          681,
+          385,
+          744,
+          407
+        ]
+      ],
+      [
+        "list",
+        [
+          754,
+          385,
+          789,
+          407
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 6.54,
+        "crop": "show filters",
+        "global": "show filters",
+        "id": 1,
+        "rect": [
+          40,
+          178,
+          315,
+          243
+        ]
+      },
+      {
+        "centered": false,
+        "contrast": 6.54,
+        "crop": "",
+        "global": "",
+        "id": 2,
+        "rect": [
+          355,
+          178,
+          630,
+          243
+        ]
+      },
+      {
+        "centered": false,
+        "contrast": 9.92,
+        "crop": "filter list",
+        "global": "",
+        "id": 3,
+        "rect": [
+          673,
+          181,
+          942,
+          240
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 9.92,
+        "crop": "about",
+        "global": "about",
+        "id": 4,
+        "rect": [
+          988,
+          181,
+          1257,
+          240
+        ]
+      }
+    ],
+    "height": 732,
+    "id": "23",
+    "sha256": "1ec57b5a1e7cc907084c33303f5efecbcab5b044af1ae8b7bd968c1a6d199098",
+    "width": 1350,
+    "words": [
+      [
+        "inspector",
+        [
+          53,
+          32,
+          221,
+          70
+        ]
+      ],
+      [
+        "choose",
+        [
+          47,
+          97,
+          132,
+          115
+        ]
+      ],
+      [
+        "a",
+        [
+          141,
+          102,
+          153,
+          115
+        ]
+      ],
+      [
+        "view",
+        [
+          161,
+          97,
+          211,
+          115
+        ]
+      ],
+      [
+        "show",
+        [
+          110,
+          201,
+          173,
+          219
+        ]
+      ],
+      [
+        "filters",
+        [
+          180,
+          201,
+          240,
+          219
+        ]
+      ],
+      [
+        "about",
+        [
+          1089,
+          201,
+          1154,
+          219
+        ]
+      ],
+      [
+        "disabled",
+        [
+          993,
+          252,
+          1083,
+          269
+        ]
+      ]
+    ]
+  },
+  {
+    "candidates": [
+      {
+        "centered": true,
+        "contrast": 10.26,
+        "crop": "sheet",
+        "global": "sheet",
+        "id": 1,
+        "rect": [
+          1051,
+          186,
+          1491,
+          277
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 13.9,
+        "crop": "inspect",
+        "global": "inspect",
+        "id": 2,
+        "rect": [
+          1054,
+          347,
+          1488,
+          431
+        ]
+      },
+      {
+        "centered": true,
+        "contrast": 10.26,
+        "crop": "inspect data",
+        "global": "inspect data",
+        "id": 3,
+        "rect": [
+          1051,
+          501,
+          1491,
+          592
+        ]
+      }
+    ],
+    "height": 854,
+    "id": "24",
+    "sha256": "3420023e623c62ff30e4ceec8ad888c2318f0aed1d15acc94191af5fa71e0b14",
+    "width": 1575,
+    "words": [
+      [
+        "inspector",
+        [
+          61,
+          44,
+          243,
+          83
+        ]
+      ],
+      [
+        "inspect",
+        [
+          56,
+          114,
+          143,
+          138
+        ]
+      ],
+      [
+        "chart",
+        [
+          152,
+          113,
+          213,
+          133
+        ]
+      ],
+      [
+        "is",
+        [
+          223,
+          113,
+          239,
+          133
+        ]
+      ],
+      [
+        "mentioned",
+        [
+          249,
+          113,
+          380,
+          133
+        ]
+      ],
+      [
+        "here",
+        [
+          391,
+          113,
+          444,
+          133
+        ]
+      ],
+      [
+        "as",
+        [
+          453,
+          119,
+          477,
+          133
+        ]
+      ],
+      [
+        "a",
+        [
+          486,
+          119,
+          498,
+          133
+        ]
+      ],
+      [
+        "description.",
+        [
+          507,
+          113,
+          650,
+          138
+        ]
+      ],
+      [
+        "sheet",
+        [
+          1226,
+          216,
+          1312,
+          242
+        ]
+      ],
+      [
+        "inspect",
+        [
+          1215,
+          375,
+          1324,
+          406
+        ]
+      ],
+      [
+        "inspect",
+        [
+          1174,
+          533,
+          1283,
+          563
+        ]
+      ],
+      [
+        "data",
+        [
+          1295,
+          531,
+          1360,
+          557
+        ]
+      ]
+    ]
+  }
+]

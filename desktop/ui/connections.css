@@ -1,0 +1,62 @@
+/* SPDX-License-Identifier: MIT */
+#pcMain,#installedMain,#office{min-width:0}
+#office{display:block;padding:0 0 22px;max-width:740px}
+#office h2{font-size:20px;letter-spacing:-.4px}
+#office p,#officeStatus,#officeExpiry,#onlineStatus{font-size:13px;line-height:1.55;color:var(--dim);overflow-wrap:anywhere}
+#office p{margin:8px 0}
+#officeApps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:18px 0}
+#officeApps label{display:flex;align-items:center;gap:11px;cursor:pointer;border-radius:12px;border:1px solid var(--edge);padding:13px 14px;background:var(--panel)}
+#officeApps label:has(:checked){background:var(--shade);border-color:var(--accent)}
+#officeApps label:has(:disabled){cursor:default}
+#officeApps small{display:block;margin-top:2px;overflow-wrap:anywhere}
+#officeApps label:has(:checked) small{color:var(--accent)}
+#officeApps input,#onlineModels input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--accent);flex:none}
+#office .fieldName,#officeManual label,#officeProductField,#onlineModels label{display:block;font-size:13px;margin:12px 0 6px}
+#officeRefresh,#forgetKey{font-size:12px;padding:6px 10px}
+#office select,#office textarea,#onlineModels select,#onlineModels input:not([type=checkbox]){
+ display:block;min-width:0;width:100%;background:var(--base);color:var(--fg);font:inherit;line-height:1.45;padding:10px 12px;border:1px solid var(--edge);border-radius:9px
+}
+#office textarea{resize:vertical;max-height:33vh}
+#officeManual textarea,#officeProductField select,#onlineModels select{margin-top:6px}
+#officeCsv{margin-top:12px}
+#officeInput{padding:8px 0;margin-top:10px;border:0}
+#officeInput summary{color:var(--accent);font:13px/1.5 'Segoe UI',sans-serif}
+#officeInput pre,#officePlan pre{background:var(--panel);padding:13px;max-height:180px;overflow:auto;border:1px solid var(--edge);border-radius:9px;white-space:pre-wrap;user-select:text}
+#officePlan pre{background:var(--base);margin:7px 0 16px}
+#officePlan b{font-size:14px;color:var(--fg);display:block;margin-top:16px}
+#officePlan{margin:10px 0;overflow-wrap:anywhere;color:var(--dim);line-height:1.6;font-size:13px}
+.officeMode,#modelSources{display:flex;gap:4px;padding:4px;background:var(--soft);border-radius:11px;margin:15px 0 8px}
+.officeMode button,#modelSources button{flex:1;border:1px solid transparent;background:none;color:var(--dim);padding:7px 10px}
+.officeMode button[aria-pressed=true],#modelSources button[aria-pressed=true]{color:var(--fg);background:var(--base);box-shadow:0 1px 2px #0001}
+.officeFooter,.onlineRow{display:flex;align-items:center;gap:10px}
+.officeFooter{margin-top:18px;justify-content:space-between;flex-wrap:wrap}
+#officeStatus{flex:1;min-width:min(160px,100%)}
+#officeConfirm{width:min(610px,92vw);max-height:88vh;background:var(--panel);border:1px solid var(--edge);border-radius:16px;box-shadow:0 20px 80px #0006;color:var(--fg);padding:22px 26px 0}
+#officeConfirm::backdrop{background:#06080c99;backdrop-filter:blur(4px)}
+#officeConfirm .actions{position:sticky;bottom:0;background:var(--panel);padding:14px 0;margin:8px 0 0}
+#officeConfirm h2{font-size:21px}
+#onlineModels .onlineCheck{display:flex;align-items:center;gap:8px;line-height:1.4;color:var(--dim)}
+#onlineModels .between{margin-top:15px;margin-bottom:6px}
+#onlineModels .between label{margin:0}
+#onlineModels select{font-size:14px}
+#onlineModels button,#modelSources button{white-space:nowrap}
+#onlineStatus{color:var(--accent)}
+#work .workHeading{flex-wrap:wrap}
+#manageMcp{margin-left:auto}
+#work #addJob{margin-left:0}
+@media(min-width:800px) and (max-width:1110px){
+ nav button[data-tab=panels]{font-size:12px;gap:6px;padding-inline:8px}
+ nav button[data-tab=panels] span{flex:none}
+}
+@media(max-width:650px){
+ #officeApps label{padding:11px;gap:8px}
+ #officeApps label small{font-size:12px}
+ #officeConfirm,#picker{padding-inline:15px}
+ #officeConfirm .actions{gap:7px;flex-wrap:wrap}
+ #officeConfirm button,#onlineModels button{font-size:12px;padding-inline:9px}
+ #office,#onlineModels{min-width:0;max-width:100%}
+ #office select,#onlineModels :is(select,input:not([type=checkbox])){padding-inline:8px}
+ #work .workHeading{gap:6px}
+ #work .workHeading h2{font-size:16px}
+ #work .workHeading button{font-size:12px;padding:7px}
+}

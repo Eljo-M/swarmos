@@ -1,0 +1,34 @@
+/* SPDX-License-Identifier: MIT */
+.skillProposal{
+ container-type:inline-size;padding:17px 18px;border:1px solid var(--edge);
+ border-radius:15px;background:var(--panel);overflow-wrap:anywhere
+}
+.skillHead,.skillActions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.skillHeading{flex:1;min-width:min(185px,100%)}
+.skillHeading h3{font-size:18px;font-weight:600;letter-spacing:-.45px;line-height:1.35;margin:0}
+.skillHeading small{display:block;margin-top:3px;font-size:12px;unicode-bidi:plaintext;user-select:text}
+.turn .skillHead button{color:var(--dim);padding:6px 10px}
+.skillScope{color:var(--dim);font-size:14px;line-height:1.55;margin:13px 0 0;user-select:text}
+.skillFields{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:14px}
+.skillFields:has(input[type=number]){grid-template-columns:minmax(0,1fr) 86px}
+.skillFields label{font-size:12px;color:var(--dim);font-weight:500;min-width:0}
+.skillFields :is(input,textarea){
+ display:block;margin-top:5px;width:100%;min-width:0;resize:vertical;background:var(--base);color:var(--fg);
+ border:1px solid var(--edge);border-radius:8px;padding:9px 11px;font:14px/1.45 'Segoe UI Variable Text','Segoe UI',sans-serif
+}
+.skillFields [aria-invalid=true]{border-color:var(--warn)}
+.skillActions{margin-top:15px;gap:8px}
+.turn .skillActions button{font-size:13px;padding:8px 13px}
+.skillFeedback:not(:empty),.skillEdited{display:block;font-size:12px;margin-top:9px}
+.skillFeedback{color:var(--warn)}
+.skillDecided{padding-block:11px;background:transparent}
+.skillDecided .skillHeading h3{font-size:15px;letter-spacing:-.25px}
+@container(max-width:380px){
+ .skillHeading{flex-basis:100%}
+ .turn .skillHead button{font-size:12px;padding:5px 8px}
+ .skillScope{font-size:13px;margin-top:10px}
+ .skillFields:has(input[type=number]){grid-template-columns:minmax(0,1fr) 70px}
+ .skillFields :is(input,textarea){padding-inline:8px}
+ .turn .skillActions button{padding:8px 10px;font-size:12px}
+}
+@media(max-width:480px){.skillProposal{padding:13px}}

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:swarmos:v1:anchor",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "run",
+    "nonce",
+    "public_key",
+    "final_hash",
+    "count"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "run": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,96}$"
+    },
+    "nonce": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "public_key": {
+      "type": "string",
+      "pattern": "^([0-9a-f]{64}|04[0-9a-f]{128})$"
+    },
+    "final_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    }
+  }
+}

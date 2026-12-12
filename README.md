@@ -2,11 +2,11 @@
 
 [![SwarmOS verification](https://github.com/Eljo-M/swarmos/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Eljo-M/swarmos/actions/workflows/ci.yml) · [Paper (PDF)](paper/swarmos_paper.pdf) · [Read on GitHub](paper/PAPER.md) · [Architecture](ARCHITECTURE.md) · [Benchmarks](BENCHMARKS.md) · [Postmortem](POSTMORTEM.md)
 
-SwarmOS runs cooperating agents on one machine. Follow their work on a shared browser desktop, inspect the evidence behind a decision and run a new task with a model you serve locally. A Go daemon schedules work and a C++20 Linux kernel can sign execution results, check claims and restore a workspace.
+SwarmOS runs cooperating agents on one machine. Use the [Windows application](desktop/) for tasks and the [daemon inspector](web/index.html) to explore kernel events. A Go daemon schedules work and a C++20 Linux kernel can sign execution results, check claims and restore a workspace.
 
-**Try the desktop offline.** Open [web/index.html](web/index.html) from your checkout in a recent browser. Play the bundled recording of the [44-event demonstration](results/e2e_benchmarks.json), follow the color-coded task cursors and drag windows apart to compare the workers. Pause at the correction. Both supporting records claim approval, yet the verifier returns `CONTESTED`. The outbox commits the audit digest while the release remains disputed.
+**Try the daemon inspector offline.** Open [web/index.html](web/index.html) from your checkout in a recent browser. It starts paused at the end of a [44-event demonstration](results/e2e_benchmarks.json). Press Play to read the log, filter by task, or drag the timeline to event 19. Two records claim approval and a correction disputes it. The verifier returns `CONTESTED`. The outbox commits the audit digest while the release remains disputed.
 
-Switch to **Inspector** to explore the claim graph, the blocked credential export and the signed execution. At the signed execution step, select **Check signature**, then **Change one byte** to see verification fail on an altered copy. Compare the signing key with the one from your trusted producer before relying on a signature. The cursors illustrate task activity. Scrubbing the timeline only changes what you see.
+Choose **View graph** for the claim graph, the blocked credential export and the execution receipt. From event 39 onward, select **Check signature**, then **Change one byte** to check an altered copy. Compare the signing key with the one from your trusted producer before relying on a signature. Playback advances at reading speed and shows the recorded timestamps. Scrubbing changes only the view. To inspect a running daemon, serve the page through swarmd and choose **Connect live** in the graph view.
 
 ## Start the local desktop
 

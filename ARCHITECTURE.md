@@ -6,7 +6,7 @@ SwarmOS separates **what should run**, **what the evidence supports**, and **wha
 
 | Workflow | Inputs and execution | Evidence and effects |
 | --- | --- | --- |
-| Browser playback | The [desktop](web/index.html) animates a bundled recording, an imported event file or retained daemon events. | The Inspector can check an execution signature with Web Crypto. Moving a window, cursor or timeline changes only the view. |
+| Browser playback | The [daemon inspector](web/index.html) displays a bundled recording, an imported event file or retained daemon events. | The inspector can check an execution signature with Web Crypto. Moving a panel or the timeline changes only the view. |
 | Native demonstration | `make demo` starts a Linux daemon with `-demo` in a fresh workspace. Fixed Go edits and a compiled arithmetic assertion execute locally. | The kernel signs the execution and a checkpoint. The daemon verifies both and checks the restored bytes. |
 | Live model review | `-desktop` and `-demo` expose a private task stream. A local server runs six bounded roles over one prompt. | Generated drafts and the final review are untrusted text. The optional Windows companion requires separate approval for each append. |
 | Evidence review | A caller submits source bytes, claims and gate inputs, or uses the deterministic research scenario. | The verifier checks digests, quotations, conflicts and calibrated cutoffs. Public events can include excerpts. |
@@ -14,7 +14,7 @@ SwarmOS separates **what should run**, **what the evidence supports**, and **wha
 
 ### Browser and daemon
 
-The virtual desktop gives each role a colored cursor and renders task events at reading speed. Cursor paths indicate which work area a role is using. They carry no OS input authority. Dragging windows rearranges the browser view. The Inspector exposes task dependencies, the claim graph, information-flow denials, outbox state, checkpoints and proof events. The [demo record](results/e2e_benchmarks.json) counts 44 events. This count includes ordinary task transitions alongside signed evidence.
+The daemon inspector is separate from the Windows application and the public website. Its movable panels show task states and a filterable event log. Playback advances at reading speed with the recorded timestamps visible. The log provides no pointer coordinates or clicks. The graph view exposes dependencies, claims, information-flow denials, outbox state, checkpoints and proof events. The [demo record](results/e2e_benchmarks.json) includes 44 events, with ordinary task transitions alongside signed evidence. The operator can choose **Connect live** from the graph view when serving the page through swarmd.
 
 The [native demonstration](controlplane/internal/router/showcase/demo.go) runs before the daemon starts serving requests. It routes an arithmetic prediction, runs the research scenario, joins an untrusted instruction with a secret label and checks that egress fails even for a delegated destination. Two fixed edits change the row and column declarations of `grid.go`. The host compiler checks the merge and array sizes. A separate confined assertion checks `6 * 7 = 42`. Its result drives a signed example and illustrates a calibration update for the known false alternative. Finally, the daemon signs a copy-on-write root, edits the file, verifies the earlier root on restore and compares bytes. Generated model text never enters the compiler, jail or trusted training record.
 
@@ -77,7 +77,7 @@ The same scheduler accepts authenticated jobs with one to 32 complete supporting
 | [Go bridge](controlplane/internal/kernelbridge/) | The only package importing C. Selects a native handle or the portable implementation. | Close the handle when its users finish. Do not operate on one workspace through multiple owners. |
 | [Control plane](controlplane/internal/) | Coordinates tasks, sources, tool calls, decisions, transactions and public events | Bind roles and capabilities before dispatch. Provide trusted tool implementations and enforce every external effect at the host boundary. |
 | [Evaluation](eval/research_ablation/) | Fits thresholds and measures synthetic aggregation rules | Freeze the scoring function and reserve independent calibration data before evaluating a change. |
-| [Browser desktop](web/index.html) | Visualizes public events and starts private reviews | Keep credentials out of replay files. A replay cannot authorize a restore. |
+| [Daemon inspector](web/index.html) | Displays public events and starts separate private reviews | Keep credentials out of replay files. A replay cannot authorize a restore. |
 
 ### Interface and memory safety
 

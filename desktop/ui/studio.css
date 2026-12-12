@@ -1,0 +1,126 @@
+/* SPDX-License-Identifier: MIT */
+body[data-view=studio] aside{display:none}
+body[data-view=studio] .shell{grid-template-columns:var(--rail) 1fr}
+body[data-view=studio] main{overflow:hidden}
+body[data-view=studio] .bar{padding:16px 26px}
+body[data-view=studio] #notice{max-height:15vh;overflow:auto;flex-shrink:0;overflow-wrap:anywhere}
+#studio{padding:18px 25px;display:grid;grid-template-rows:auto minmax(292px,1fr) auto;min-height:0;overflow:auto;gap:16px;font-variant-numeric:tabular-nums}
+#studio button{padding:7px 12px}
+#studioFields{display:grid;align-items:end;grid-template-columns:minmax(120px,1.15fr) repeat(3,minmax(76px,10%)) minmax(140px,1fr) auto;gap:12px}
+#studioFields label{font-size:12px;color:var(--dim);font-weight:550;min-width:0}
+#studioFields label span{font-weight:400;color:var(--muted)}
+#studioFields input{width:100%;display:block;margin-top:5px;height:38px;padding:7px 10px;color:var(--fg);font-size:14px;font-weight:400}
+#studioFields input:invalid{border-color:var(--warn)}
+#studioPreview{height:38px}
+#studioPanes{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:14px}
+#studioPanes.solo{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.projectPane{min-width:0;display:flex;flex-direction:column;background:var(--panel);border-radius:14px;border:1px solid var(--edge);overflow:hidden}
+.modelPane{grid-row:1/-1}
+.paneHead,.draftAddress,.geometryTools,.studioReview,.meshCaption,.sourceTabs{display:flex;gap:10px;align-items:center}
+.paneHead{padding:10px 13px 10px 16px;border-bottom:1px solid var(--edge)}
+.paneDot{width:8px;height:8px;background:var(--agent);border-radius:50%;flex:none}
+.paneHead h2{font-size:15px;letter-spacing:-.2px;white-space:nowrap;font-weight:600}
+.workStage{margin-left:auto;color:var(--dim);font-size:12px;white-space:nowrap}
+.workStage[data-stage=working],.workStage[data-stage=verified]{color:var(--accent)}
+.workStage[data-stage=failed]{color:var(--warn)}
+#studio .paneToggle,#studio .geometryTools button,#studio .sourceTabs button{padding:4px 9px;font-size:12px;min-height:28px}
+.paneEmpty{margin:auto;text-align:center;max-width:310px;padding:14px;font-size:13px;color:var(--dim)}
+.paneWork{min-height:0;flex:1;scrollbar-width:thin}
+.paneWork:focus-visible,#studioGeometry:focus-visible,#studioSource:focus-visible{outline-offset:-3px}
+.modelPane .paneWork,.codePane .paneWork{display:flex;flex-direction:column}
+.modelFrame{position:relative;flex:1;min-height:0;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--mint) 7%,var(--base)),var(--base) 74%)}
+#studioGeometry{position:absolute;inset:0;width:100%;height:100%;background:transparent;touch-action:none;cursor:grab}
+#studioGeometry:active{cursor:grabbing}
+.geometryTools{justify-content:center;padding:8px;background:var(--base);gap:6px}
+#studio .geometryTools button{min-width:34px}
+.meshCaption{justify-content:space-between;flex-wrap:wrap;padding:12px 16px;color:var(--dim);font-size:12px;gap:5px}
+.meshCaption b{color:var(--fg);font-weight:550}
+.mailPane .paneWork{overflow:auto;overflow-wrap:anywhere;padding:14px 17px}
+.draftAddress{font-size:12px;color:var(--muted)}
+#studioTo{color:var(--fg)}
+.draftAddress b{margin-left:auto;font-weight:500;color:var(--dim)}
+#studioSubject{font-weight:600;font-size:14px;margin:10px 0 7px}
+#studioDraft{white-space:pre-wrap;font-size:13px;line-height:1.6;user-select:text;color:var(--dim)}
+.sourceTabs{padding:7px 10px 0 10px;gap:4px}
+#studio .sourceTabs button{border-color:transparent;color:var(--dim);max-width:75%;overflow-wrap:anywhere}
+#studio .sourceTabs button[aria-pressed=true]{color:var(--fg);background:var(--soft)}
+#studioSource{padding:9px 16px;margin:0;overflow:auto;font:13px/1.55 Consolas,monospace;scrollbar-width:thin;user-select:text;color:var(--fg);tab-size:2}
+.studioReview{position:sticky;bottom:0;background:var(--base);padding:11px 0 1px;border-top:1px solid var(--edge)}
+.studioSummary{min-width:0;flex:1}
+#studioStatus{font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+#studioPlan{padding:3px 0 0;border:0;font-size:12px}
+#studioPlan summary{font:12px/22px 'Segoe UI',sans-serif;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#studioPlan b{color:var(--accent);font-weight:550;margin-right:8px}
+#studioPlan[open] summary{white-space:normal;overflow-wrap:anywhere}
+#studioManifest{margin:5px 0;max-height:15vh;overflow:auto}
+#studio .studioReview button{flex:none}
+#openStudio{white-space:nowrap}
+#pcMain.reviewOnly>:not(.note):not(#reviewStudioCard){display:none}
+#reviewStudioTitle{overflow-wrap:anywhere}
+.reviewSteps{margin-top:16px;font-size:13px}
+.reviewSteps div{display:flex;gap:12px;justify-content:space-between;padding:12px 0;border-top:1px solid var(--edge)}
+.reviewSteps span{color:var(--dim)}
+#studio .studioReview{flex-wrap:wrap}
+.studioSummary{min-width:min(340px,100%)}
+@media(max-width:1060px){
+ #studio{padding-inline:14px}
+ #studioFields{gap:7px;grid-template-columns:minmax(100px,1.1fr) repeat(3,72px) minmax(115px,1fr) auto}
+ #studioFields input{padding-inline:7px}
+ #studioPanes{gap:9px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .paneHead{gap:7px;padding-inline:10px}
+ .meshCaption{padding:8px 10px}
+ .mailPane .paneWork{padding:10px 12px}
+}
+@media(max-height:720px){
+ body[data-view=studio] .bar{padding:8px 15px}
+ body[data-view=studio] h1{font-size:18px}
+ body[data-view=studio] #subtitle{margin-top:1px;font-size:12px}
+ #studio{gap:9px;padding-block:9px;grid-template-rows:auto minmax(245px,1fr) auto}
+ #studioFields input,#studioPreview{height:33px}
+ .paneHead{padding-block:5px}
+ .geometryTools{padding:5px}
+ .sourceTabs{padding-top:5px}
+ .studioReview{padding-top:6px}
+ #studioStatus{font-size:12px}
+ #studioPlan summary{line-height:18px}
+}
+@media(max-width:800px){
+ body{grid-template-rows:48px minmax(0,1fr) 28px}
+ header{padding:0 8px;gap:6px}
+ .brand{font-size:16px;width:auto;padding-left:2px}
+ .brand svg{width:25px}
+ header .crumb,header [data-show],header kbd,nav kbd,nav h4,nav .local,nav .build,nav .spacer{display:none}
+ body:is([data-view=chat],[data-view=studio],[data-view=files],:is([data-view=pc],[data-view=panels]),[data-view=seats],[data-view=log]) .shell,
+ body[data-view=chat]:has(#welcome:not([hidden])) .shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+ body .shell nav{flex-direction:row;padding:5px;overflow:auto;scrollbar-width:thin;border-bottom:1px solid var(--edge)}
+ nav button{white-space:nowrap;width:auto;flex:none;font-size:13px;padding:7px 9px;gap:6px}
+ body[data-view=chat] aside{display:none}
+ #studioFields{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+ #studioFields label:first-child{grid-column:1/-1}
+ #studioFields label:nth-child(5){grid-column:span 2}
+ #studio{grid-template-rows:auto minmax(365px,1fr) auto}
+ #studio .studioSummary{min-width:100%}
+ .studioReview{gap:6px}
+ #studio .studioReview button{padding:6px 9px;font-size:12px}
+ #tools,#sizing{flex-wrap:wrap}
+ #chat{padding-inline:12px}
+ #tools #chooseModel{max-width:58%}
+ #studioSource{font-size:12px}
+}
+@media(max-width:600px){
+ #studio{padding:10px;gap:10px;grid-template-rows:auto auto auto}
+ body[data-view=studio] .bar,body:is([data-view=pc],[data-view=panels]) .bar{padding:9px 12px}
+ .bar h1{font-size:18px}
+ #subtitle{font-size:12px}
+ #studioPanes{grid-template-columns:minmax(0,1fr);grid-template-rows:246px 180px 180px}
+ #studioPanes.solo{grid-template-rows:340px}
+ .modelPane{grid-row:auto}
+ .paneHead{padding:6px 10px}
+ .studioReview{position:static}
+ :is(#pc,#panels){grid-template-columns:minmax(0,1fr);grid-template-rows:max-content max-content;padding:12px;gap:12px}
+ #pcActivity{position:static;grid-row:1;border:0;padding:0;max-height:none;overflow:visible}
+ #sizing{gap:4px}
+ #sizing #size{width:60px}
+ #sizeHelp{font-size:11px}
+ #studio .studioReview button{font-size:12px}
+}

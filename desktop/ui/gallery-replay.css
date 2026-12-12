@@ -1,0 +1,81 @@
+/* SPDX-License-Identifier: MIT */
+.grOpen[aria-disabled=true]{cursor:progress;opacity:.65}
+.grError:empty{display:none}
+.grError:not(:empty){color:var(--dim);flex-basis:100%;order:2}
+.galleryReplay{
+ width:min(685px,95vw);max-height:94dvh;max-width:95vw;overflow:auto;overscroll-behavior:contain;
+ border-radius:18px;border:1px solid var(--edge);box-shadow:0 25px 90px #0008;
+ padding:21px 23px;color:var(--fg);background:var(--panel);font-size:13px;overflow-wrap:anywhere;
+ font-variant-numeric:tabular-nums
+}
+.galleryReplay::backdrop{background:#060911bf;backdrop-filter:blur(7px)}
+.grHead,.grSummary,.grControls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grHead{align-items:flex-start;justify-content:space-between}
+.grHead>div{flex:1;min-width:0}
+.grHead h2{font-size:22px;letter-spacing:-.55px;line-height:1.3;margin:3px 0 0;unicode-bidi:plaintext}
+.galleryReplay small,.grSummary,.grCredits summary{color:var(--dim);font-size:12px;line-height:1.5}
+.grSummary{margin:13px 0 8px;gap:6px 16px}
+.grSummary span:last-child{margin-left:auto}
+.grComplete{color:var(--accent)}
+.grPartial{color:var(--warn)}
+.grPlot{
+ margin:0;padding:6px;list-style:none;border:1px solid var(--edge);border-radius:13px;
+ background:var(--base);max-height:42vh;overflow:auto
+}
+.grPlot li{display:grid;align-items:center;grid-template-columns:76px minmax(0,1fr) 102px;gap:12px;font-size:12px;min-height:32px;border-radius:7px;padding:4px 10px}
+.grPlot b{display:flex;align-items:center;gap:8px;font-weight:550}
+.grPlot b::before{content:'';background:var(--ink);width:8px;height:8px;border-radius:50%;flex:none}
+.grPhase{text-align:right;color:var(--dim)}
+.grActive{background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.grActive .grPhase{color:var(--fg);font-weight:600}
+.grTrack{position:relative;height:2px;background:var(--edge);border-radius:3px}
+.grTrack i{
+ position:absolute;top:50%;transform:translate(-50%,-50%);width:8px;height:8px;
+ border-radius:50%;border:1px solid var(--muted);background:var(--base)
+}
+.grTrack i[data-stage=ready]{border-radius:2px}
+.grTrack i.grPast{background:var(--ink);border-color:var(--ink)}
+.light .grPlot li{--ink-dark:color-mix(in srgb,var(--ink) 58%,#151820)}
+.light .grTrack i.grPast,.light .grPlot b::before{background:var(--ink-dark);border-color:var(--ink-dark)}
+.grTrack i.grNow{outline:1.5px solid var(--fg);outline-offset:2px;z-index:1}
+.grScrub{display:block;width:100%;cursor:pointer;accent-color:var(--accent);min-height:22px;margin:12px 0 7px}
+.galleryReplay :is(button,select){padding:8px 12px;font-size:13px;min-height:35px}
+.grControls .primary{min-width:79px}
+.grControls [aria-disabled=true]{cursor:default;opacity:.4}
+.grControls output{margin-left:auto;color:var(--dim);font:12px/1.5 Consolas,monospace}
+.grDetail{padding-top:13px;margin-top:15px;border-top:1px solid var(--edge)}
+.grDetail b{font-size:14px;font-weight:600}
+.grDetail small:not([hidden]),.grFoot,.grCredits :is(b,span,code){display:block;margin-top:5px;unicode-bidi:plaintext}
+.grFoot{margin-top:12px}
+.grDetail small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grCreditSpace{margin-top:8px;min-height:26px}
+.grCredits{border:0;padding:0}
+.grCredits summary{cursor:pointer;padding-block:4px}
+.grCredits summary:hover{color:var(--fg)}
+.grCredits ol{padding:0;margin:0;list-style:none;user-select:text}
+.grCredits li{margin-top:10px;padding:9px 13px;background:var(--base);border-radius:9px}
+.grCredits :is(span,code){font-size:12px;line-height:1.5;color:var(--dim)}
+@media(max-width:520px){
+ .galleryReplay{padding:14px}
+ .grHead h2{font-size:18px}
+ .grHead small,.grSummary{font-size:11px}
+ .grSummary{gap:6px 11px}
+ .grPlot{padding:3px}
+ .grPlot li{grid-template-columns:57px minmax(0,1fr) 81px;gap:8px;padding-inline:6px;font-size:11px}
+ .grPlot b{gap:5px}
+ .grControls{gap:6px}
+ .grControls output{flex-basis:100%;text-align:right}
+ .galleryReplay :is(button,select){font-size:12px;padding:7px 10px}
+ .grControls .primary{min-width:67px}
+ .grDetail{margin-top:8px}
+}
+@media(max-height:680px){
+ .grPlot{max-height:35vh}
+ .grPlot li{min-height:26px}
+ .galleryReplay{padding-block:14px}
+ .grDetail{margin-top:8px;padding-top:8px}
+}
+@media(forced-colors:active){
+ .grActive{outline:1px solid Highlight}
+ .grTrack i.grPast{background:Highlight;forced-color-adjust:none}
+}

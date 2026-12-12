@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:swarmos:v1:trajectory",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "goal_hash",
+    "screenshot_crop",
+    "uia_diff",
+    "verified_action",
+    "critical_point",
+    "consent_hash",
+    "receipt_hash"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "goal_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "screenshot_crop": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "uia_diff": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "verified_action": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "critical_point": {
+      "type": "boolean"
+    },
+    "consent_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "receipt_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}
