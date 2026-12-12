@@ -51,26 +51,28 @@ function syncChat(){
  $('prompt').disabled=!!busy
  const desks=$('mode').value==='desks'
  const api=selected?.provider.endsWith('API')
- text('scope',desks?'Send writes both drafts to isolated WSL editors and saves new copies on Windows.':api?'Text goes to your server. Its own network policy applies.':'Text only. You decide which replies to save on this PC.')
- text('hint',desks?'Send also saves both drafts via '+guest().distro:api?'Trusted server · Prompts may leave this device':'Enter to send   ·   Shift + Enter for a new line')
+ text('scope',desks?'Send writes agent contributions to isolated WSL editors and saves new copies on Windows.':api?'Text goes to your server. Its own network policy applies.':'Text only. You decide which replies to save on this PC.')
+ text('hint',desks?'Send also saves agent contributions via '+guest().distro:api?'Trusted server · Prompts may leave this device':'Enter to send   ·   Shift + Enter for a new line')
 }
 window.syncChat=syncChat
 $('cancel').onclick=()=>$('stop').click()
-const roster={Writer:['mint','Draft response'],Reviewer:['lilac','Independent review'],Lead:['sky','Final answer'],Assistant:['sky','Direct reply']}
-function team(){
- const solo=$('mode').value==='single'
- text('howMany',solo?'1 agent':'3 agents')
- text('explain',solo?'Chat directly with the model you choose.':'Two agents work in parallel. A third brings their answers together.')
- $('prompt').placeholder=solo?'Message your model…':'Ask your swarm anything…'
- $('members').replaceChildren()
- for(const name of solo?['Assistant']:['Writer','Reviewer','Lead']){
- const [color,task]=roster[name]
+let assignments=[]
+function member(id,name,task,color,stateText){
  const row=line('','member '+color)
- const card=line('');card.append(make('b',name),make('small',task))
- const state=make('small','Idle');state.id='status'+name
+ const card=line('');card.append(make('b',name),make('small',task));card.title=task
+ const state=make('small',stateText);state.id='status'+id
  row.append(line('','pointer'),card,state)
  $('members').append(row)
- }
+}
+function team(){
+ assignments=[]
+ const solo=$('mode').value==='single',auto=$('mode').value==='auto'
+ text('howMany',solo?'Solo':auto?'Automatic':'2–4 specialists')
+ text('explain',solo?'Chat directly with the model you choose.':auto?'Your model can answer directly or assemble a team for the task.':'Your model chooses the specialists and divides the work.')
+ $('prompt').placeholder=solo?'Message your model…':'Ask your swarm anything…'
+ $('members').replaceChildren()
+ if(solo)member('Assistant','Assistant','Direct reply','sky','Idle')
+ else member('Coordinator','Coordinator','Plans and combines work','mint','Idle')
  syncChat()
 }
 $('mode').onchange=team
@@ -87,7 +89,7 @@ function resetChat(){
  action('New chat',async()=>{
  await invoke('new_thread');turns=0;$('messages').replaceChildren()
  $('welcome').hidden=$('starters').hidden=false
- $('prompt').value='';$('mode').value='swarm';team();tab('chat')
+ $('prompt').value='';$('mode').value='auto';team();tab('chat')
  }).then(()=>$('prompt').focus())
 }
 $('newchat').onclick=resetChat
@@ -99,26 +101,41 @@ $('prompt').onkeydown=e=>{
 }
 const agentEvents=window.__TAURI__.event.listen('agent-progress',({payload:{role,stage:state,text:body}})=>{
  if(!activeTurn||busy!=='Thinking')return
+ if(state==='assigned'){
+ assignments=JSON.parse(body)
+ text('howMany',assignments.length?assignments.length+' specialists':'Direct answer')
+ $('statusCoordinator').textContent='Waiting'
+ const planDetails=make('details','','assignments')
+ planDetails.append(make('summary',assignments.length?'Team plan · '+assignments.length+' assignments':'Plan · Direct answer'))
+ for(const [i,a] of assignments.entries()){
+ member('agent'+(i+1),a.role,a.task,['lilac','sky','mint','lilac'][i],'Queued')
+ planDetails.append(line(a.role+' · '+a.task,'assignment'))
+ }
+ if(assignments.length){planDetails.open=true;activeTurn.work.append(planDetails)}
+ activeTurn.planned=true
+ return
+ }
  const status=$('status'+role)
  if(status)status.textContent=state==='working'?'Working':'Done'
  if(body&&state==='done'){
- const detail=make('details');detail.append(make('summary',role),line(body,'body'))
+ const detail=make('details');detail.append(make('summary',assignments[Number(role.slice(5))-1]?.role||role),line(body,'body'))
  activeTurn.work.append(detail)
  }
- activeTurn.status.textContent=role==='Model'?'Connecting to '+body+'…':state==='working'?(role==='Lead'?'Combining both responses…':role==='Assistant'?'Writing a reply…':'Writer and Reviewer are working…'):'Received '+role.toLowerCase()+' response'
+ activeTurn.status.textContent=role==='Model'?'Connecting to '+body+'…':role==='Coordinator'&&!activeTurn.planned?'Choosing a team…':role.startsWith('agent')?'Working on assignments…':assignments.length?'Combining contributions…':'Writing a reply…'
 })
 async function desktops(turn){
  tab('seats')
  await action('Running editors',async()=>{
  await listen;resetSeats()
- text('seatIntro','Each agent writes its own response in a separate WSL editor. Windows verifies both saved notes.')
+ turn.agents.forEach((a,i)=>{roles['agent'+(i+1)]=a.role})
+ text('seatIntro','Each agent writes its own response in a separate WSL editor. Windows verifies the saved notes.')
  summaries=await invoke('write_desks',{guest:guest(),id:turn.id})
  finishSeats()
  for(const r of summaries)evidence(roles[r.role]+' editor',r.anchor)
  })
 }
 function showTurn(turn,panel){
- panel.status.textContent=(turn.draft?'Lead':'Assistant')+'   ·   '+turn.model
+ panel.status.textContent=(turn.agents.length?'Coordinator':'Assistant')+'   ·   '+turn.model
  panel.status.classList.add('complete')
  const controls=line('','actions left')
  const save=addButton(controls,'Save to Windows',()=>action('Saving notes',async()=>{
@@ -128,7 +145,7 @@ function showTurn(turn,panel){
 
  save.dataset.export='true'
  }))
- if(turn.draft)addButton(controls,'Write in WSL',()=>desktops(turn))
+ if(turn.agents.length)addButton(controls,'Write in WSL',()=>desktops(turn))
  addButton(controls,turn.anchor.count+' signed records',()=>tab('log'))
  panel.node.append(line(turn.answer,'body'),controls)
  evidence('Chat · '+turn.model,turn.anchor)
@@ -150,7 +167,7 @@ $('composer').onsubmit=async e=>{
  activeTurn=panel
  try{
  await agentEvents
- result=await invoke('converse',{model:selected.id,prompt,swarm:mode!=='single'})
+ result=await invoke('converse',{model:selected.id,prompt,mode})
  showTurn(result,panel);turns++
  }catch(err){
  status.textContent='No final answer'

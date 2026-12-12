@@ -299,7 +299,7 @@ async fn converse(
     state: State<'_, Session>,
     model: String,
     prompt: String,
-    swarm: bool,
+    mode: String,
 ) -> Result<chat::Turn> {
     work(state, move |t, stop| {
         chat::ask(
@@ -308,7 +308,7 @@ async fn converse(
             &mut t.chat,
             &model,
             &prompt,
-            swarm,
+            &mode,
             stop,
         )
     })

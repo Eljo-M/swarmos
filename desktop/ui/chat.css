@@ -64,3 +64,8 @@ body:is([data-view=seats],[data-view=log]) .shell{grid-template-columns:var(--ra
 #csvPreview pre{margin-block:17px;line-height:1.7}
 #tools #attach{gap:4px;padding-inline:8px}
 @media(max-width:1150px){#tools{gap:5px}#tools #attach{font-size:0;gap:0}#chooseModel{max-width:44%}}
+.member>div:nth-child(2){min-width:0;flex:1}
+.member small{overflow-wrap:anywhere}
+.member .pointer{flex-shrink:0}
+.assignment{color:var(--dim);padding:7px 0}
+.assignments[open]{border-bottom:1px solid var(--edge);margin-bottom:10px}

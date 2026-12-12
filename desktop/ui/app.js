@@ -50,7 +50,7 @@ function group(label,rows,extra){
 }
 function resetSeats(){
  $('suggestion').hidden=true
- $('seatIntro').textContent='Use Swarm + WSL in Chat to write two notes, or run reports from a file audit.'
+ $('seatIntro').textContent='Use Swarm + WSL in Chat to write notes, or run reports from a file audit.'
  epoch++;cards.clear();$('screens').replaceChildren();summaries=[];focused=''
  text('seatsCount','');$('showReports').hidden=true
 }
@@ -152,9 +152,9 @@ document.addEventListener('keydown',e=>{
 })
 function makeCard(role){
  const card=make('div','','screen')
- card.style.setProperty('--seat',['writer','inventory'].includes(role)?'#409e82':'#ad70c4')
+ card.style.setProperty('--seat',['agent1','agent3','inventory'].includes(role)?'#409e82':'#ad70c4')
  const header=make('div','','seatHead')
- header.append(make('b',roles[role]+(['writer','reviewer'].includes(role)?'  /  Notes':'  /  nano')))
+ header.append(make('b',roles[role]+(role.startsWith('agent')?'  /  Notes':'  /  nano')))
  addButton(header,'Focus',()=>{
  focused=focused===role?'':role
  for(const [id,c] of cards){c.card.hidden=!!focused&&id!==focused;c.card.querySelector('button').textContent=focused===id?'Show both':'Focus'}
@@ -178,13 +178,13 @@ function paint(t){
  if(Math.abs(c[axis]-f[axis])>.1)more=true;else{c[axis]=f[axis];c[vel]=0}
  }
  g.drawImage(c.image,0,0)
- const color=['inventory','writer'].includes(c.role)?'#96e7cb':'#c8baff'
+ const color=['inventory','agent1','agent3'].includes(c.role)?'#96e7cb':'#c8baff'
  g.save();g.translate(c.x,c.y)
  g.fillStyle=color;g.strokeStyle='#091219';g.lineWidth=2
  g.beginPath();g.moveTo(0,0);g.lineTo(6,22);g.lineTo(11,13);g.lineTo(21,10);g.closePath();g.stroke();g.fill()
  const dx=c.x>470?-153:16,dy=c.y<46?-14:c.y>280?-34:20
- g.beginPath();g.roundRect(dx,dy,89,25,6);g.fill()
- g.fillStyle='#101318';g.font='600 14px Segoe UI';g.fillText(roles[c.role],dx+9,dy+17)
+ g.beginPath();g.roundRect(dx,dy,113,25,6);g.fill()
+ g.fillStyle='#101318';g.font='600 14px Segoe UI';g.fillText(roles[c.role],dx+9,dy+17,97)
  g.restore()
  const age=t-c.clickAt
  if(age>=0&&age<380){g.strokeStyle=color;g.beginPath();g.arc(c.clickX,c.clickY,4+age/16,0,2*Math.PI);g.stroke();more=true}
@@ -201,7 +201,7 @@ const listen=window.__TAURI__.event.listen('seat-frame',({payload:{role,frame,se
  if(epoch!==ticket||seq<=c.last)return
  if(!c.frame||motion.matches){c.x=frame.x;c.y=frame.y;c.vx=c.vy=0}
  c.t=performance.now();c.last=seq;c.image=img;c.frame=frame
- if((frame.op==='click'||(frame.op==='write'&&['writer','reviewer'].includes(role)))&&!motion.matches){c.clickAt=c.t;c.clickX=frame.x;c.clickY=frame.y}
+ if((frame.op==='click'||(frame.op==='write'&&role.startsWith('agent')))&&!motion.matches){c.clickAt=c.t;c.clickX=frame.x;c.clickY=frame.y}
  if(!c.complete)c.foot.textContent='Frame '+(seq+1)+' · '+frame.op+' · X11'
  if(!raf)raf=requestAnimationFrame(paint)
  }

@@ -22,7 +22,7 @@ def require(ok):
 
 
 def edit(role, text):
-    require(role in ("writer", "reviewer") and 0 < len(text.encode()) <= 16000)
+    require(role in ("writer", "reviewer", "agent1", "agent2", "agent3", "agent4") and 0 < len(text.encode()) <= 16000)
     require(not os.path.exists("/mnt/c") and not os.path.exists("/mnt/wslg"))
     require(os.getuid() != 0 and os.listdir("/home") == ["agent"])
     os.environ.update(DISPLAY=":71", XKB_CONFIG_ROOT="/usr/share/X11/xkb")
@@ -39,7 +39,7 @@ def edit(role, text):
         app = tk.Tk()
         app.geometry("648x360+0+0")
         app.configure(bg="#191e26")
-        accent = "#81e8cc" if role == "writer" else "#b9acff"
+        accent = "#81e8cc" if role in ("writer", "agent1", "agent3") else "#b9acff"
         title = tk.StringVar(value=role.title() + "    /    Unsaved note")
         tk.Label(app, textvariable=title, bg="#191e26", fg=accent,
                  font=("DejaVu Sans", 11, "bold")).place(x=16, y=12)

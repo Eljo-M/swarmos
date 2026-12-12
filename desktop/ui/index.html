@@ -34,7 +34,7 @@
 <path d="M99 43 L92 72 L86 59 L73 56Z" fill="var(--sky)"/>
 </svg>
 <h2>What should we work on?</h2>
-<p id="explain">Two agents work in parallel. A third brings their answers together.</p>
+<p id="explain">Your model can answer directly or assemble a team for the task.</p>
 </div>
 <div id="messages" aria-live="polite"></div>
 </div>
@@ -48,7 +48,7 @@
 <textarea id="prompt" rows="3" maxlength="2400" placeholder="Ask your swarm anything…" aria-label="Message" required></textarea>
 <input hidden type="file" accept=".csv" id="csvFile">
 <div id="tools"><button type="button" id="attach" aria-label="Analyze a CSV in WSL" title="Analyze CSV in isolated WSL · Preview figures before sending" data-i="plus">CSV</button><button type="button" id="chooseModel"><span data-i="cube"></span><span id="selected">Find a model</span>⌄</button>
-<select aria-label="Execution mode" id="mode"><option value="swarm">Swarm</option><option value="desks">Swarm + WSL</option><option value="single">Solo</option></select>
+<select aria-label="Execution mode" id="mode"><option value="auto">Auto</option><option value="swarm">Swarm</option><option value="desks">Swarm + WSL</option><option value="single">Solo</option></select>
 <div class="spacer"></div><button type="button" id="cancel" class="stop" hidden>Stop</button><button class="primary" id="send" aria-label="Send message" title="Send · Enter" data-i="up" disabled></button>
 </div></form>
 <div id="hint">Enter to send · Shift + Enter for a new line</div>
@@ -88,7 +88,7 @@
 <div id="rows"></div></div>
 </section>
 <section id="seats" hidden>
-<div id="seatIntro" class="note">Choose a trusted WSL2 distribution. Use Swarm + WSL in Chat to write two notes or run reports from a file audit.</div>
+<div id="seatIntro" class="note">Choose a trusted WSL2 distribution. Use Swarm + WSL in Chat to write notes or run reports from a file audit.</div>
 <details id="guest"><summary id="target">SwarmOS-L2 · swarm</summary><label>Distribution <input id="distro" value="SwarmOS-L2" maxlength="64"></label> <label>Linux user <input id="user" value="swarm" maxlength="64"></label></details>
 <div id="screens"></div>
 <div class="actions left"><button id="runSeats" class="primary">Run audit reports</button><button data-show="reports" id="showReports" hidden>Open reports ↗</button></div>
@@ -97,7 +97,7 @@
 </main>
 <aside>
 <div id="team">
-<div class="between"><strong>Team</strong><small id="howMany">3 agents</small></div>
+<div class="between"><strong>Team</strong><small id="howMany">Automatic</small></div>
 <div id="members"></div>
 <div class="group"><b>Model</b><button id="swap"><span id="modelName">Select model</span><small id="modelInfo">Open library</small></button></div>
 <div class="group"><b>Computer access</b><p id="scope"></p><button id="inspectGuest"><span data-i="monitor"></span>WSL settings</button></div>

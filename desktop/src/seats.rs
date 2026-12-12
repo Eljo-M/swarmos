@@ -74,7 +74,10 @@ impl Guest {
 const COLUMNS: &str = include_str!("../guest/columns.py");
 const WRITER: &str = include_str!("../guest/writer.py");
 fn editor(role: &str) -> bool {
-    matches!(role, "writer" | "reviewer")
+    matches!(
+        role,
+        "writer" | "reviewer" | "agent1" | "agent2" | "agent3" | "agent4"
+    )
 }
 fn boundary(role: &str) -> String {
     if editor(role) {
@@ -284,7 +287,7 @@ pub fn drafts(
     emit: impl Fn(Event) + Sync,
 ) -> Result<Vec<Report>> {
     guest.validate()?;
-    if turn.draft.is_empty() || turn.review.is_empty() {
+    if turn.agents.is_empty() {
         return Err("Select a completed swarm response.".into());
     }
     directory(base)?;
@@ -295,41 +298,29 @@ pub fn drafts(
         "edit-drafts",
         guest,
         &turn.anchor.final_hash,
-        hash(&turn.draft),
-        hash(&turn.review),
+        hash(bytes(&turn.agents)?),
         hash(WRITER),
     ))?;
     create(&root.join("request.json"), &plan)?;
     let digest = hash(plan);
-    thread::scope(|s| {
-        let a = s.spawn(|| {
-            run(
-                guest,
-                "writer",
-                &turn.draft,
-                &root,
-                &digest,
-                key.clone(),
-                stop,
-                &emit,
-            )
-        });
-        let b = s.spawn(|| {
-            run(
-                guest,
-                "reviewer",
-                &turn.review,
-                &root,
-                &digest,
-                key.clone(),
-                stop,
-                &emit,
-            )
-        });
-        let left = a.join().map_err(|_| "Writer stopped")?;
-        let right = b.join().map_err(|_| "Reviewer stopped")?;
-        Ok(vec![left?, right?])
-    })
+    let mut results = vec![];
+    for (batch, chunk) in turn.agents.chunks(2).enumerate() {
+        thread::scope(|s| -> Result<()> {
+            let mut handles = vec![];
+            for (i, a) in chunk.iter().enumerate() {
+                let role = format!("agent{}", 1 + i + batch * 2);
+                let (root, digest, key, emit) = (&root, &digest, key.clone(), &emit);
+                handles.push(
+                    s.spawn(move || run(guest, &role, &a.output, root, digest, key, stop, emit)),
+                );
+            }
+            for h in handles {
+                results.push(h.join().map_err(|_| "Editor stopped")??);
+            }
+            Ok(())
+        })?
+    }
+    Ok(results)
 }
 pub fn pair(
     guest: &Guest,
