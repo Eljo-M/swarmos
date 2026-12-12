@@ -147,6 +147,9 @@
   }
   text('findWindows','Refresh windows');sync()
  }
+ const alreadySelected=c=>['TabItem','RadioButton'].includes(c?.role)&&c.state==='selected'&&Array.isArray(c.actions)&&!c.actions.length
+ const validActions=c=>Array.isArray(c.actions)&&(c.state==='selected'?alreadySelected(c):
+  c.actions.length===1&&Object.hasOwn(verbs,c.actions[0]))
  function showControls(verified=null){
   deselect()
   const box=$('accessControls')
@@ -167,8 +170,17 @@
    sync()
    return
   }
+  let readOnly=0
   for(const c of inspection.controls){
    if(verified&&c!==verified)continue
+   if(alreadySelected(c)){
+    if(!verified&&!search('accessIntent',[c.label,c.role,c.state].join(' ')))continue
+    const item=make('div','','accessRow')
+    item.append(make('b',plain(c.label)),make('small',[plain(c.role),'Selected · Read only',position(c)].filter(Boolean).join(' · ')))
+    box.append(item)
+    readOnly++
+    continue
+   }
    for(const op of c.actions){
     if(!Object.hasOwn(verbs,op)||(!verified&&!search('accessIntent',[c.label,c.role,c.state,op,verbs[op]].join(' '))))continue
     const b=row(box,plain(c.label),[verified?'Exact match':'',plain(c.role),plain(c.state),position(c)].filter(Boolean).join(' · '),()=>{
@@ -183,7 +195,8 @@
     b.setAttribute('aria-pressed','false')
    }
   }
-  status(box.childElementCount?box.childElementCount+' available · Select a control to review its action.':
+  status(box.childElementCount>readOnly?(box.childElementCount-readOnly)+' available · Select a control to review its action.':
+   readOnly?'Already selected · No action required.':
    inspection.controls.length?'No matching controls. Shorten your search.':
     eligibleFrame(w)?'No supported actions. You can still request a local frame check.':'No supported controls. Choose another window or refresh the list.')
   sync()
@@ -204,13 +217,12 @@
     if(!fresh()||!sameWindow(w,p?.window)||!readAnchor(p.anchor))throw Error('Window changed')
     const c=matches[0],v=p.control
     if(v!==null&&(matches.length!==1||!v||!['id','role','label','state','x','y'].every(k=>c[k]===v[k])||
-       !position(c)||c.actions.length!==1||!Object.hasOwn(verbs,c.actions[0])||
-       !Array.isArray(v.actions)||v.actions.length!==1||v.actions[0]!==c.actions[0]))throw Error('Control changed')
+       !position(c)||!validActions(v)||v.actions.length!==c.actions.length||v.actions[0]!==c.actions[0]))throw Error('Control changed')
     proof('Check exact Windows control',p.anchor)
     // The observed match narrows the list. Deliberate row selection,
     // review, native confirmation and foreground handoff remain separate.
     showControls(v?c:null)
-    if(!hosted(w))status(v?'One exact match. Select it to review the action.':
+    if(!hosted(w))status(alreadySelected(v)?'Exact match · Already selected.':v?'One exact match. Select it to review the action.':
      'No unique match. Check the control names in the app before selecting one.')
     text('pcResult',v?'Exact match · '+plain(c.label)+' · No action taken':'No unique match · No action taken')
    }catch{
@@ -308,10 +320,13 @@
   windowsTask('Inspecting controls…',async(d,check)=>{
    const p=await invoke('access_inspect',{target:w.id})
    check()
-   if(!sameWindow(w,p?.window)||!Array.isArray(p.controls)||p.controls.some(c=>!c?.id||!c.label||!Array.isArray(c.actions))||
+   if(!sameWindow(w,p?.window)||!Array.isArray(p.controls)||p.controls.some(c=>!c?.id||!c.label||!Array.isArray(c.actions)||
+      (c.state==='selected'&&!alreadySelected(c)))||
       new Set(p.controls.map(c=>c.id)).size!==p.controls.length)throw Error('This window changed. Refresh and inspect it again.')
    proof('Inspect Windows controls',p.anchor)
-   inspection=p;expireSoon()
+   // An unknown action is unavailable. Never drop valid siblings or offer a
+   // known verb from a mixed, malformed action list.
+   inspection={...p,controls:p.controls.filter(validActions)};expireSoon()
    $('accessInspection').hidden=false;$('accessQuery').parentElement.hidden=$('accessWindows').hidden=true
    showControls();text('pcResult',p.controls.length+' controls inspected · No action taken')
   })?.then(()=>{if(inspection&&current==='pc')goto('accessIntent')})

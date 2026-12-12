@@ -28,6 +28,7 @@ use zeroize::Zeroizing;
 
 const INVALID: &str = "Windows returned an unsupported or incomplete response.";
 const STALE: &str = "Selection changed or expired. Refresh the windows and inspect again.";
+const NOT_SENT: &str = "No action was sent. Inspect the control again. After approval, switch to the chosen app within ten seconds and keep the control visible.";
 const STOP: &str = "Windows access stopped.";
 const LIMIT: usize = 128 * 1024;
 const READ_TTL: u64 = 180_000;
@@ -359,7 +360,10 @@ impl Target {
             && self.image.len() <= 72
             && self.app.trim() == self.app
             && (self.app.eq_ignore_ascii_case("notepad++")
-                || self.app.bytes().all(|b| b.is_ascii_alphanumeric() || b" ._()-".contains(&b)))
+                || self
+                    .app
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b" ._()-".contains(&b)))
             && self
                 .image
                 .eq_ignore_ascii_case(&format!("{}.exe", self.app))
@@ -424,7 +428,8 @@ impl Item {
                     | "annotation"
                     | "summary"
             ),
-            ("select", "TabItem" | "RadioButton", "unselected") => matches!(
+            ("select", "TabItem" | "RadioButton", "unselected")
+            | ("observe", "TabItem" | "RadioButton", "selected") => matches!(
                 name,
                 "home"
                     | "view"
@@ -500,12 +505,16 @@ impl Item {
             label: self.label.clone(),
             role: self.role.clone(),
             state: self.state.clone(),
-            actions: vec![self.action.clone()],
+            actions: if self.action == "observe" {
+                Vec::new()
+            } else {
+                vec![self.action.clone()]
+            },
             x: self.x,
             y: self.y,
         }
     }
-    fn accepts(&self, r: &Observation, text: &str) -> bool {
+    fn accepts(&self, r: &Observation, text: &str, w: &Target) -> bool {
         if r.action != self.action || r.id != self.id || (r.x, r.y) != (self.x, self.y) {
             return false;
         }
@@ -516,6 +525,9 @@ impl Item {
                 (self.state.as_str(), r.observed.as_str()),
                 ("on", "off") | ("off", "on")
             ),
+            "select" if self.role == "TabItem" && w.image.eq_ignore_ascii_case("notepad++.exe") => {
+                r.observed == "native-selected"
+            }
             "select" => r.observed == "selected",
             "expand" => r.observed == "expanded",
             "collapse" => r.observed == "collapsed",
@@ -632,6 +644,7 @@ fn exchange_scoped<T: DeserializeOwned>(
                         }
                         Some(14) => "Windows did not verify the change.",
                         Some(15) => "Windows access timed out.",
+                        Some(16) if verb == "access-run" => NOT_SENT,
                         _ => INVALID,
                     }
                     .into());
@@ -834,6 +847,9 @@ impl Plan {
         self.lifetime.check()?;
         let w = cat.target(&s.window_id)?;
         let c = s.find(&self.control_id)?;
+        if c.action == "observe" {
+            return Err("The selected control is read only.".into());
+        }
         if w.runtime_host() {
             return Err("Hosted programs support read-only inspection.".into());
         }
@@ -880,7 +896,7 @@ impl State {
         let s = self.snapshot.as_ref().ok_or(STALE)?;
         let w = cat.target(&s.window_id)?;
         let c = s.find(&control)?;
-        if c.action != action {
+        if c.action == "observe" || c.action != action {
             return Err(STALE.into());
         }
         if action == "write" {
@@ -1056,18 +1072,27 @@ fn complete(
     c: &Item,
     text: &str,
     result: Result<Observation>,
+    w: &Target,
 ) -> Result<Outcome> {
     let (status, message) = match result {
-        Ok(obs) if c.accepts(&obs, text) => {
+        Ok(obs) if c.accepts(&obs, text, w) => {
             audit.step("access.readback", "verified", hash(bytes(&obs)?))?;
             let note = if c.action == "invoke" {
                 "Windows reported a change in the selected view."
             } else if c.action == "write" {
                 "The selected field returned the exact text."
+            } else if obs.observed == "native-selected" {
+                "Notepad++ and Windows both confirmed the selected tab."
+            } else if c.action == "select" {
+                "Windows confirmed the requested selection."
             } else {
                 "Windows returned the requested control state."
             };
             ("verified", note)
+        }
+        Err(ref msg) if msg == NOT_SENT => {
+            audit.step("access.blocked", "blocked", hash(NOT_SENT))?;
+            ("failed", NOT_SENT)
         }
         _ => {
             audit.step(
@@ -1146,7 +1171,7 @@ fn perform(
     }
     let result = exchange("access-run", d, input(d, w, c, &p.text), stop);
     const UNVERIFIED:&str="The action may have completed, but the receipt could not be verified. Check the app before trying again.";
-    let outcome = complete(audit, c, &p.text, result).map_err(|_| UNVERIFIED)?;
+    let outcome = complete(audit, c, &p.text, result, w).map_err(|_| UNVERIFIED)?;
     if outcome.status == "verified" && !stop.load(Ordering::SeqCst) {
         t.handoffs
             .control(&w.app, &c.role, &c.label, &c.action, &outcome.anchor);
@@ -1179,7 +1204,15 @@ mod tests {
         assert!(t.valid());
         t.image = "other.exe".into();
         assert!(!t.valid());
-        for name in ["notepad+", "notepad+++", "notepad++.exe", "notePAD ++", "notepad＋＋", "node++", "other++"] {
+        for name in [
+            "notepad+",
+            "notepad+++",
+            "notepad++.exe",
+            "notePAD ++",
+            "notepad＋＋",
+            "node++",
+            "other++",
+        ] {
             t.app = name.into();
             t.image = format!("{name}.exe");
             assert!(!t.valid());
@@ -1360,8 +1393,8 @@ mod tests {
             (item("toggle", "CheckBox", "on", "Show ruler"), "off"),
         ] {
             assert!(c.valid(&display()));
-            assert!(c.accepts(&observed(&c, after), ""));
-            assert!(!c.accepts(&observed(&c, &c.state), ""));
+            assert!(c.accepts(&observed(&c, after), "", &target()));
+            assert!(!c.accepts(&observed(&c, &c.state), "", &target()));
             assert!(input(&display(), &target(), &c, "").contains("\n-\n"));
         }
         for c in [
@@ -1382,16 +1415,16 @@ mod tests {
         let c = note();
         let exact = hash("Testing");
         let mut r = observed(&c, &exact);
-        assert!(c.accepts(&r, "Testing"));
-        assert!(!c.accepts(&r, "testing"));
+        assert!(c.accepts(&r, "Testing", &target()));
+        assert!(!c.accepts(&r, "testing", &target()));
         r.id = hash("another control");
-        assert!(!c.accepts(&r, "Testing"));
+        assert!(!c.accepts(&r, "Testing", &target()));
         r.id = c.id.clone();
         r.x += 1;
-        assert!(!c.accepts(&r, "Testing"));
+        assert!(!c.accepts(&r, "Testing", &target()));
         r.x = c.x;
         r.action = "invoke".into();
-        assert!(!c.accepts(&r, "Testing"));
+        assert!(!c.accepts(&r, "Testing", &target()));
     }
     #[test]
     fn native_wire_is_single_line_base64_and_no_hidden_instruction() {
@@ -1548,11 +1581,44 @@ mod tests {
             .is_err());
     }
     #[test]
+    fn active_selection_is_visible_but_never_authorizes_an_action() {
+        for role in ["TabItem", "RadioButton"] {
+            let mut s = fixture();
+            let active = item("observe", role, "selected", "Overview");
+            assert!(active.valid(&display()));
+            assert!(active.public("control").actions.is_empty());
+            assert!(!item("observe", role, "unselected", "Overview").valid(&display()));
+            assert!(!item("select", role, "selected", "Overview").valid(&display()));
+            assert!(!item("observe", role, "selected", "Publish").valid(&display()));
+            s.snapshot.as_mut().unwrap().controls[0].1 = active;
+            for verb in ["observe", "select", "invoke"] {
+                assert!(s
+                    .preview("control".into(), verb.into(), String::new())
+                    .is_err());
+                assert!(s.pending.is_none());
+            }
+        }
+    }
+    #[test]
+    fn editor_tab_requires_both_accessibility_and_native_selection() {
+        let mut editor = target();
+        editor.app = "Notepad++".into();
+        editor.image = "notepad++.EXE".into();
+        let c = item("select", "TabItem", "unselected", "Overview");
+        let native = observed(&c, "native-selected");
+        let generic = observed(&c, "selected");
+        assert!(c.accepts(&native, "", &editor));
+        assert!(!c.accepts(&generic, "", &editor));
+        assert!(c.accepts(&generic, "", &target()));
+        assert!(!c.accepts(&native, "", &target()));
+    }
+    #[test]
     fn signed_terminal_status_distinguishes_uncertain_effects() {
         let dir = std::env::temp_dir().join(format!("access-fixture-{}", token()));
         fs::create_dir(&dir).unwrap();
         for (result, status, receipt) in [
             (Err(STOP.into()), "unknown", "failed"),
+            (Err(NOT_SENT.into()), "failed", "blocked"),
             (
                 Ok(observed(&note(), &hash("different"))),
                 "unknown",
@@ -1570,7 +1636,7 @@ mod tests {
             audit
                 .step("test.synthetic", "prepared", hash("test"))
                 .unwrap();
-            let o = complete(audit, &note(), "match", result).unwrap();
+            let o = complete(audit, &note(), "match", result, &target()).unwrap();
             assert_eq!(o.status, status);
             let data = fs::read(folder.join("receipts.jsonl")).unwrap();
             let chain = verify(&data, &o.anchor).unwrap();

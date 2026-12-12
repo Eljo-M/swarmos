@@ -8,6 +8,8 @@ const assert=require('node:assert/strict')
 const code=fs.readFileSync(path.resolve(__dirname,'../ui/access.js'),'utf8')
 const pin='b'.repeat(64)
 async function scenario(mode,propose=false){
+ const active=['selected','selected-drift'].includes(mode)
+ const query=active?'OVERVIEW':'SHOW grid'
  const nodes=new Map(),calls=[],proofs=[]
  const anchor={v:1,run:'a'.repeat(32),count:2,nonce:pin,final_hash:pin,public_key:pin}
  const app=mode==='unsupported'?'PowerShell':mode==='hosted'?'dotnet':'CalculatorApp'
@@ -41,17 +43,21 @@ async function scenario(mode,propose=false){
   invoke:async(command,payload)=>{
    calls.push([command,JSON.stringify(payload)])
    if(command==='access_list')return {windows:[win],anchor}
-   const control={id:'opaque-control',label:'Show grid',role:'CheckBox',state:'off',actions:['toggle'],x:44,y:80}
+   const control=active?{id:'opaque-control',label:'Overview',role:'TabItem',state:'selected',actions:[],x:22,y:44}:
+    {id:'opaque-control',label:'Show grid',role:'CheckBox',state:'off',actions:['toggle'],x:44,y:80}
    const controls=mode==='twins'?[control,{...control,id:'other'}]:[control]
+   if(mode==='ok')controls.push({...control,id:'unsupported',actions:['unsupported']},
+    {...control,id:'mixed',actions:['toggle','unsupported']})
    if(command==='access_inspect')return {window:{...win},controls:propose?controls:[],anchor}
    if(propose){
     assert.equal(command,'access_propose')
-    assert.equal(JSON.stringify(payload),JSON.stringify({target:win.id,label:'SHOW grid'}))
+    assert.equal(JSON.stringify(payload),JSON.stringify({target:win.id,label:query}))
     const result={window:{...win},control:{...control},anchor}
     if(mode==='ambiguous')result.control=null
     if(mode==='wrong-window')result.window.title='Another'
     if(mode==='wrong-control')result.control.id='new'
     if(mode==='wrong-action')result.control.actions=['write']
+    if(mode==='selected-drift')result.control.actions=['select']
     if(mode==='drift')result.control.x++
     if(mode==='state')result.control.state='on'
     if(mode==='missing')result.anchor={run:anchor.run}
@@ -92,17 +98,24 @@ async function scenario(mode,propose=false){
     await $('checkExact').onclick()
     assert.equal(calls.length,2)
    }
-   $('accessIntent').value='SHOW grid'
+   $('accessIntent').value=query
    $('accessIntent').oninput()
    assert.equal($('checkExact').disabled,false)
    await $('checkExact').onclick()
    assert.equal(calls.length,3)
-   const valid=mode==='ok'||mode==='ambiguous'||mode==='hosted'
+   const valid=mode==='ok'||mode==='ambiguous'||mode==='hosted'||mode==='selected'
    assert.equal(proofs.length,valid?3:2,mode)
    assert.equal($('accessInspection').hidden,!valid,mode)
    assert.equal($('accessSelection').hidden,true)
    assert.equal($('accessPreview').disabled,true)
-   assert.equal($('pcResult').textContent.includes('Exact match'),mode==='ok'||mode==='hosted')
+   assert.equal($('pcResult').textContent.includes('Exact match'),mode==='ok'||mode==='hosted'||mode==='selected')
+   if(mode==='selected'){
+    assert.match($('pcResult').textContent,/No action taken/)
+    assert.equal($('accessControls').children.length,1)
+    const row=$('accessControls').children[0]
+    assert.match(row.children[1].textContent,/Selected · Read only/)
+    assert.equal(row.onclick,undefined)
+   }
    if(mode==='hosted'){
     assert.match($('accessTitleText').textContent,/host executable/)
     assert.match($('pcResult').textContent,/No action taken/)
@@ -140,7 +153,7 @@ async function scenario(mode,propose=false){
 ;(async()=>{
  const tests=['ok','declined','secret','obscured','unsupported','expired','late','display','stopped','forged','missing','pixel','dimensions']
  for(const mode of tests)await scenario(mode)
- const proposals=['ok','hosted','ambiguous','wrong-window','wrong-control','wrong-action','drift','state','missing','late','stopped','different','denied','twins']
+ const proposals=['ok','hosted','selected','selected-drift','ambiguous','wrong-window','wrong-control','wrong-action','drift','state','missing','late','stopped','different','denied','twins']
  for(const mode of proposals)await scenario(mode,true)
  console.log('PASS '+tests.length+' frame and '+proposals.length+' candidate IPC tests without a model or native action.')
 })().catch(e=>{console.error(e);process.exitCode=1})

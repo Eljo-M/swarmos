@@ -27,6 +27,15 @@ static class AccessTests {
     }
     static void Check(bool ok,string label){if(!ok)throw new InvalidDataException(label);}
     static void Headless(){
+        Check((bool)Call(access,"TabIndex",2,0,1,false),"inactive tab");
+        Check((bool)Call(access,"TabIndex",2,1,1,true),"active tab");
+        foreach(var bad in new[]{new[]{0,0,0},new[]{2,-1,0},new[]{2,0,2},new[]{33,0,1},new[]{2,0,0}})
+            Check(!(bool)Call(access,"TabIndex",bad[0],bad[1],bad[2],false),"invalid or stale tab");
+        Check(!(bool)Call(access,"TabIndex",2,1,0,true),"native selection changed");
+        bool blocked=false;
+        try{Call(access,"Body","observe","-");}
+        catch(TargetInvocationException ex){blocked=ex.InnerException.GetType().Name=="Refusal";}
+        Check(blocked,"observation granted action");
         var client=access.GetNestedType("Client",BindingFlags.NonPublic);
         var element=access.GetNestedType("NativeElement",BindingFlags.NonPublic);
         Check(Marshal.GetComSlotForMethodInfo(client.GetMethod("ElementFromPoint"))==7&&

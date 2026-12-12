@@ -24,6 +24,9 @@
 .bsDeviceLabel::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--tone)}
 .bsDeviceLabel b{font-weight:600}
 .bsDeviceLabel small{margin-left:auto;text-align:right}
+.bsDeviceLabel{flex-wrap:wrap}
+.bsDeviceLabel .bsZoom{font-size:12px;padding:4px 7px;min-height:28px}
+.bsDevice:has(.bsZoom:not([hidden])) img{cursor:zoom-in}
 .bsBay{height:clamp(164px,34vh,405px);background:var(--soft);border-radius:8px;display:grid;place-items:center;overflow:hidden;margin:12px 0;container-type:size}
 .bsPlane{position:relative;aspect-ratio:1100/720;width:min(100cqw,152.778cqh);border-radius:4px;overflow:hidden}
 .bsDevice:last-child .bsPlane{aspect-ratio:390/780;width:min(100cqw,50cqh)}
@@ -43,6 +46,22 @@
 .bsDetails{margin:14px 0 0}
 .bsDetails summary{cursor:pointer}
 .bsDetails pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;color:var(--fg);font:12px/1.6 'Cascadia Mono',monospace}
+#browserCapture{--tone:#69d6bd;color:var(--fg);background:var(--panel);border:1px solid var(--edge);border-radius:16px;padding:0;width:min(1160px,96vw);max-width:96vw;height:min(920px,96vh);max-height:96vh;overflow:hidden}
+#browserCapture[open]{display:flex;flex-direction:column}
+#browserCapture::backdrop{background:#05080fcb}
+#browserCapture .bsHeader{gap:8px}
+#browserCapture h2{margin-right:auto;font-size:16px;letter-spacing:-.2px}
+#browserCapture .bsHeader button{flex:none;font-size:13px;padding:7px 10px}
+.bsViewport{min-height:0;flex:1;overflow:auto;display:flex;background:var(--soft);overscroll-behavior:contain;container-type:size}
+.bsViewport:focus-visible{outline-offset:-3px}
+.bsViewport .bsPlane{flex:none;margin:auto;width:min(100cqw,152.7777cqh);border-radius:0}
+#browserCapture[data-view=Narrow]{--tone:#b498fc}
+#browserCapture[data-view=Narrow] .bsPlane{width:min(100cqw,50cqh);aspect-ratio:390/780}
+#browserCapture .bsViewport[data-actual=true] .bsPlane{width:1100px}
+#browserCapture[data-view=Narrow] .bsViewport[data-actual=true] .bsPlane{width:390px}
+.bsInspectFoot{display:flex;gap:7px;align-items:center;justify-content:space-between;padding:10px 20px;flex-wrap:wrap}
+.bsInspectFoot small{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
+.bsInspectFoot .bsHistory{background:var(--base);flex:1 0 min(100%,270px);max-width:380px}
 @media(max-width:760px){
  .bsBody,.bsHeader,.bsActions{padding:13px}
  .bsPair{grid-template-columns:minmax(0,1fr)}

@@ -322,8 +322,60 @@ static partial class Host {
             object result;target.GetCurrentPattern(pattern.Id,out result);
             Check(result!=null);return result;
         }
+        // Read-only native cross-check for the signed editor. No WM_COMMAND,
+        // synthesized input, remote memory or control mutation via messages.
+        [DllImport("user32.dll",EntryPoint="SendMessageTimeoutW")]
+        static extern IntPtr QueryTab(IntPtr h,uint msg,IntPtr a,IntPtr b,uint flags,uint ms,out IntPtr value);
+        static bool TabIndex(int count,int active,int wanted,bool selected){
+            return count>=1&&count<=32&&active>=0&&active<count&&wanted>=0&&wanted<count&&selected==(active==wanted);
+        }
+        sealed class TabState {
+            public int Index,Active;
+            public string Layout;
+            static int Read(Window w, IntPtr tab, uint op){
+                Check((op==0x1304||op==0x130B)&&Pid(tab)==w.PidValue&&GetAncestor(tab,2)==w.H&&
+                    IsWindowVisible(tab)&&IsWindowEnabled(tab)&&Class(tab)=="SysTabControl32",12);
+                IntPtr value;
+                // TCM_GETITEMCOUNT or TCM_GETCURSEL. Abort on hang or exit.
+                Check(QueryTab(tab,op,IntPtr.Zero,IntPtr.Zero,0x22,100,out value)!=IntPtr.Zero,12);
+                long n=value.ToInt64();Check(n>=0&&n<=32,12);return (int)n;
+            }
+            public static TabState Capture(Window w,AutomationElement e,Point point,string label,bool selected){
+                var tab=WindowFromPoint(point);
+                int count=Read(w,tab,0x1304),active=Read(w,tab,0x130B);
+                var root=AutomationElement.FromHandle(tab);
+                Check(root.Current.ProcessId==w.PidValue&&root.Current.ControlType==ControlType.Tab,12);
+                var walker=TreeWalker.ControlViewWalker;
+                var child=walker.GetFirstChild(root);
+                var layout=new List<string>();
+                int index=-1,matches=0,marked=-1;
+                while(child!=null&&layout.Count<count){
+                    var info=child.Current;
+                    Check(info.ProcessId==w.PidValue&&info.ControlType==ControlType.TabItem&&!info.IsPassword,12);
+                    string name=info.Name;
+                    Check(name!=null&&name.Length<=260,12);
+                    if(Same(Shadow(name),Shadow(label)))matches++;
+                    if(Automation.Compare(e,child)){
+                        Check(index==-1&&name==label&&info.IsEnabled&&!info.IsOffscreen,12);
+                        index=layout.Count;
+                    }
+                    object pattern;
+                    Check(child.TryGetCurrentPattern(SelectionItemPattern.Pattern,out pattern),12);
+                    if(((SelectionItemPattern)pattern).Current.IsSelected){
+                        Check(marked==-1,12);marked=layout.Count;
+                    }
+                    // Sibling labels never leave this process as plain text.
+                    layout.Add(Pin(NativeId(child),name));
+                    child=walker.GetNextSibling(child);
+                }
+                Check(child==null&&layout.Count==count&&matches==1&&marked==active&&TabIndex(count,active,index,selected),12);
+                Check(Read(w,tab,0x1304)==count&&Read(w,tab,0x130B)==active&&WindowFromPoint(point)==tab,12);
+                return new TabState{Index=index,Active=active,Layout=Pin(tab.ToInt64(),NativeId(root),String.Join(".",layout))};
+            }
+        }
         sealed class Control {
             public AutomationElement Element,Zoom;
+            public TabState Tab;
             public string Id,Label,RoleName,Action,State,Runtime;
             public Point Point;
             public double Before;
@@ -343,7 +395,7 @@ static partial class Host {
                 Check(!rect.IsEmpty&&rect.Width>=4&&rect.Height>=4&&rect.Width<=65535&&rect.Height<=65535);
                 var point=new Point(checked((int)(rect.X+rect.Width/2)),checked((int)(rect.Y+rect.Height/2)));
                 Check(w.Area.Contains(point)&&DisplayTarget.Active.Work.Contains(point)&&Hit(w,e,point),10);
-                object pattern;string state;double before=0;
+                object pattern;string state;double before=0;TabState tab=null;
                 switch(action){
                     case "toggle":
                         Check(e.TryGetCurrentPattern(TogglePattern.Pattern,out pattern));
@@ -351,8 +403,13 @@ static partial class Host {
                         Check(toggled==ToggleState.On||toggled==ToggleState.Off);
                         state=toggled==ToggleState.On?"on":"off";break;
                     case "select":
-                        Check(e.TryGetCurrentPattern(SelectionItemPattern.Pattern,out pattern)&&!((SelectionItemPattern)pattern).Current.IsSelected);
-                        state="unselected";break;
+                        Check(e.TryGetCurrentPattern(SelectionItemPattern.Pattern,out pattern));
+                        bool selected=((SelectionItemPattern)pattern).Current.IsSelected;
+                        if(role=="TabItem"&&Same(w.Image,"notepad++.exe"))
+                            tab=TabState.Capture(w,e,point,label,selected);
+                        state=selected?"selected":"unselected";
+                        if(selected)action="observe";
+                        break;
                     case "branch":
                         Check(e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out pattern));
                         var expanded=((ExpandCollapsePattern)pattern).Current.ExpandCollapseState;
@@ -375,13 +432,15 @@ static partial class Host {
                 var runtime=NativeId(e);
                 string pin=Pin("control.v1",w.Id,runtime,role,label,action,state,info.AutomationId,info.ClassName,
                     rect.X,rect.Y,rect.Width,rect.Height,zoom==null?"":NativeId(zoom),before);
-                return new Control{Element=e,Id=pin,Runtime=runtime,RoleName=role,Label=label,Action=action,State=state,Point=point,Zoom=zoom,Before=before};
+                if(tab!=null)pin=Pin("editor.tabs.v1",pin,tab.Layout,tab.Active,tab.Index);
+                return new Control{Element=e,Id=pin,Runtime=runtime,RoleName=role,Label=label,Action=action,State=state,Point=point,Zoom=zoom,Before=before,Tab=tab};
             }
             void Apply(string data,Window w,IntPtr foreground){
                 var client=BackgroundClient();
                 AutomationPattern type=Action=="toggle"?TogglePattern.Pattern:Action=="select"?SelectionItemPattern.Pattern:
                     Action=="write"?ValuePattern.Pattern:Action=="invoke"?InvokePattern.Pattern:ExpandCollapsePattern.Pattern;
                 object native=Pattern(client,Point,Element,type);
+                w.Confirm(true);
                 Check(Describe(w,Element,Zoom).Id==Id,12);
                 Check(GetForegroundWindow()==w.H&&foreground==w.H,10);
                 Check(GetAsyncKeyState(27)>=0,5);
@@ -408,7 +467,14 @@ static partial class Host {
                         if(State=="on"&&value==ToggleState.Off)return "off";
                         if(State=="off"&&value==ToggleState.On)return "on";break;
                     case "select":
-                        if(((SelectionItemPattern)Element.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected)return "selected";break;
+                        if(!((SelectionItemPattern)Element.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected)break;
+                        Check(info.Name==Label&&info.IsEnabled&&!info.IsOffscreen&&Hit(w,Element,Point),14);
+                        if(Tab!=null){
+                            var fresh=TabState.Capture(w,Element,Point,Label,true);
+                            Check(fresh.Layout==Tab.Layout&&fresh.Index==Tab.Index&&fresh.Active!=Tab.Active,14);
+                            return "native-selected";
+                        }
+                        return "selected";
                     case "expand":case "collapse":
                         var current=((ExpandCollapsePattern)Element.GetCurrentPattern(ExpandCollapsePattern.Pattern)).Current.ExpandCollapseState;
                         if(Action=="expand"&&current==ExpandCollapseState.Expanded)return "expanded";
@@ -432,6 +498,7 @@ static partial class Host {
                 return null;
             }
             public string Act(Window w,string data){
+                Check(Action!="observe",16);
                 w.Confirm(true);
                 Check(Describe(w,Element,Zoom).Id==Id,12);
                 IntPtr foreground=GetForegroundWindow();
@@ -506,7 +573,7 @@ static partial class Host {
                 var foreground=GetForegroundWindow();
                 Check(foreground!=IntPtr.Zero,10);
                 query=label;
-                var controls=Read();
+                var controls=ReadIncludingSelection();
                 Check(GetForegroundWindow()==foreground,10);
                 Check(!partial&&time.ElapsedMilliseconds<=6400,12);
                 var hit=similar==1?controls.SingleOrDefault(c=>ExactCaption(c.Label)&&Same(c.Label,label)):null;
@@ -518,6 +585,9 @@ static partial class Host {
                 return "{\"controls\":["+String.Join(",",controls.Select(c=>c.Json()))+"],\"matched\":"+(hit==null?"null":Q(hit.Id))+"}";
             }
             public List<Control> Read(){
+                return ReadIncludingSelection().Where(c=>c.Action!="observe").ToList();
+            }
+            public List<Control> ReadIncludingSelection(){
                 window.Confirm(true);
                 var root=AutomationElement.FromHandle(window.H);
                 Check(root.Current.ProcessId==window.PidValue);
@@ -658,6 +728,7 @@ static partial class Host {
             var s=Line();Check(Digest.IsMatch(s),6);return s;
         }
         static string Body(string action,string data){
+            Check(OneOf(action,"select|invoke|write|toggle|expand|collapse"),6);
             if(action!="write"){Check(data=="-",6);return "";}
             return Literal(data);
         }
@@ -800,11 +871,18 @@ static partial class Host {
             if(Same(target.Image,"notepad++.exe"))Check(EditorIdentity(target.PathName));
             if(observe)return Observe(target,lane[0]-'0',show=="1");
             if(propose)return new Scan(target).Propose(label);
-            if(run){CheckNotHosted(target);Handoff(target);}
-            var controls=new Scan(target).Read();
+            if(run){
+                CheckNotHosted(target);
+                try{Handoff(target);}catch(Refusal ex){
+                    if(ex.Code==10||ex.Code==12)throw new Refusal(16);
+                    throw;
+                }
+            }
+            var controls=new Scan(target).ReadIncludingSelection();
             if(!run)return "["+String.Join(",",controls.Select(c=>c.Json()))+"]";
-            var selected=controls.SingleOrDefault(c=>c.Id==control&&c.Action==action);
-            Check(selected!=null,12);
+            var selected=controls.SingleOrDefault(c=>c.Action!="observe"&&c.Id==control&&c.Action==action);
+            // This refusal is possible only before the first pattern call.
+            Check(selected!=null,16);
             return selected.Act(target,data);
         }
         public static int Run(string mode){

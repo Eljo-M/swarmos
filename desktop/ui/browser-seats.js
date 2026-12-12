@@ -22,6 +22,64 @@
   const hash=await crypto.subtle.digest('SHA-256',bytes)
   return [...new Uint8Array(hash)].map(x=>x.toString(16).padStart(2,'0')).join('')
  }
+ // Both views use the same observed coordinates, scaled in the image's
+ // own coordinate space. The enlarged view never re-opens the page.
+ function paint(image,marker,i,j,frame){
+  const [w,h]=views[i]
+  image.alt=names[i]+' view · '+captions[j]
+  image.src='data:image/png;base64,'+frame.png
+  image.hidden=false
+  marker.hidden=j!==1
+  if(!marker.hidden){
+   marker.style.left=100*frame.x/w+'%'
+   marker.style.top=100*frame.y/h+'%'
+   image.alt+=' at '+frame.x+', '+frame.y
+  }
+ }
+ function inspect(i,frames,selected,opener){
+  if(busy||!frames[selected]||$('browserCapture'))return
+  const [w,h]=views[i]
+  const viewer=make('dialog'),header=line('','bsHeader'),title=make('h2',names[i]+' · '+w+' × '+h)
+  viewer.id='browserCapture';title.id='bsCaptureTitle'
+  viewer.setAttribute('aria-labelledby',title.id)
+  header.append(title)
+  const fit=addButton(header,'Fit',()=>{actual=!actual;render()})
+  const back=addButton(header,'Back',()=>viewer.close())
+  const panel=line('','bsViewport'),plane=line('','bsPlane'),image=make('img'),marker=line('','bsTarget')
+  panel.tabIndex=0
+  panel.setAttribute('role','region')
+  panel.setAttribute('aria-label','Screenshot · Use arrow keys to scroll')
+  marker.setAttribute('aria-hidden','true')
+  plane.append(image,marker);panel.append(plane)
+  const foot=line('','bsInspectFoot'),readout=make('small'),history=line('','bsHistory')
+  readout.setAttribute('role','status')
+  const buttons=captions.map((text,j)=>{
+   const button=addButton(history,text,()=>{selected=j;render()})
+   button.disabled=!frames[j]
+   return button
+  })
+  foot.append(readout,history)
+  let actual=true
+  function render(){
+   const frame=frames[selected]
+   fit.textContent=actual?'Fit':'Actual size'
+   panel.dataset.actual=String(actual)
+   paint(image,marker,i,selected,frame)
+   buttons.forEach((button,j)=>button.setAttribute('aria-pressed',String(selected===j)))
+   readout.textContent=captions[selected]+' · '+frame.elapsed_ms+' ms'+(selected===1?' · '+frame.x+', '+frame.y+' px':'')
+   panel.scrollLeft=selected===1?frame.x-panel.clientWidth/2:0
+   panel.scrollTop=selected===1?frame.y-panel.clientHeight/2:0
+  }
+  viewer.dataset.view=names[i]
+  viewer.append(header,panel,foot)
+  viewer.addEventListener('close',()=>{
+   viewer.remove()
+   if(opener.isConnected)opener.focus({preventScroll:true})
+  },{once:true})
+  document.body.append(viewer)
+  viewer.showModal()
+  render();back.focus({preventScroll:true})
+ }
  function seat(parent,i){
   const [w,h]=views[i]
   const area=make('article','','bsDevice'),title=line('','bsDeviceLabel'),stage=make('small','Waiting')
@@ -41,19 +99,15 @@
   })
   area.append(title,bay,actions,info)
   parent.append(area)
-  let last=-1
+  let last=-1,selected=-1
+  const zoom=addButton(title,'Enlarge',()=>inspect(i,frames,selected,zoom),'bsZoom')
+  zoom.setAttribute('aria-label','Enlarge '+names[i]+' capture')
+  zoom.hidden=true
   function display(j){
    const frame=frames[j]
-   image.alt=names[i]+' view · '+captions[j]
-   image.src='data:image/png;base64,'+frame.png
-   image.hidden=false
+   selected=j
+   paint(image,marker,i,j,frame)
    stage.textContent=captions[j]+' · '+frame.elapsed_ms+' ms'
-   marker.hidden=j!==1
-   if(!marker.hidden){
-    marker.style.left=100*frame.x/w+'%'
-    marker.style.top=100*frame.y/h+'%'
-    image.alt+=' at '+frame.x+', '+frame.y
-   }
    buttons.forEach((b,k)=>b.setAttribute('aria-pressed',String(k===j)))
   }
   function receive(frame){
@@ -85,10 +139,13 @@
     for(const text of s.checks)info.append(make('li',text))
     for(const text of s.issues)info.append(make('li',text,'bsIssue'))
     buttons.forEach((b,j)=>b.disabled=!frames[j])
+    zoom.hidden=false
+    image.onclick=()=>zoom.click()
     display(2)
    },
    discard(){
     image.hidden=marker.hidden=true;image.removeAttribute('src')
+    zoom.hidden=true;image.onclick=null
     frames.length=0;info.replaceChildren();stage.textContent='Unconfirmed'
     buttons.forEach(b=>b.disabled=true)
    }
@@ -119,18 +176,29 @@
   const run=addButton(footer,'Review test…',test,'primary');run.disabled=true
   const stop=addButton(footer,'Stop',cancel,'stop');stop.hidden=true
   sheet.append(head,body,footer);document.body.append(sheet)
-  sheet.addEventListener('close',()=>{disposed=true;sheet.remove()},{once:true})
+  // Disabling the focused Review button can move focus to document.body.
+  // Capture before the app-wide Escape listener and the dialog cancel event.
+  const escape=e=>{
+   if(e.key!=='Escape'||!sheet.open||!running)return
+   e.preventDefault();e.stopPropagation();cancel()
+  }
+  document.addEventListener('keydown',escape,true)
+  sheet.addEventListener('close',()=>{
+   document.removeEventListener('keydown',escape,true)
+   disposed=true;sheet.remove()
+  },{once:true})
   sheet.addEventListener('cancel',e=>{if(running){e.preventDefault();cancel()}})
   sheet.showModal()
   function cancel(){
    if(!running||closing)return
    closing=true;stop.disabled=true
    summary.textContent='Stopping both browsers…'
-   if(!$('stop').hidden)$('stop').click()
+   if(generation===stopGeneration&&!$('stop').hidden)$('stop').click()
   }
   function lockSheet(value){
    running=value
    stop.hidden=!value;exit.disabled=value;stop.disabled=false
+   if(value)stop.focus({preventScroll:true})
   }
   const generation=stopGeneration
   lockSheet(true)
