@@ -20,33 +20,31 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="wrap">
+<div class="mast"><header class="wrap">
 <a class="brand" href="#main"><img alt="" src="mark.svg" width="38" height="38">SwarmOS</a>
 <button id="sections" type="button" aria-controls="navigation" aria-expanded="false">Menu</button>
-<nav id="navigation" aria-label="Sections"><a href="#review">Workspace</a><a href="#history">Signed history</a><a href="#lab">Receipt lab</a><a href="#results">Benchmarks</a><a href="#paper">Research</a></nav>
+<nav id="navigation" aria-label="Sections"><a href="#review">Workspace</a><a href="#history">Signed history</a><a href="#run">Replay</a><a href="#results">Benchmarks</a><a href="#paper">Research</a></nav>
 <a class="repo" href="https://github.com/Eljo-M/swarmos">GitHub <span aria-hidden="true">↗</span></a>
-</header>
+</header></div>
 <main id="main">
-<section class="hero wrap" aria-labelledby="name">
-<div class="intro">
-<p class="eyebrow"><i></i> Local agents / Interactive preview</p>
-<h1 id="name">SwarmOS</h1>
-<h2>Put local agents to work.<br>Keep the final say.</h2>
-<p class="desc">Find duplicate files, review every move and roll back a change. Try it here with a sample folder that stays in this tab.</p>
-<div class="actions"><a class="primary" href="#review"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1 14 8 3 15Z" fill="currentColor"/></svg>Organize sample files</a>
-<a class="secondary" href="#history">See the proof <span aria-hidden="true">↓</span></a></div>
-<a class="jump" href="../web/index.html">Replay a recorded run <span aria-hidden="true">↗</span></a>
-</div>
+<div class="stageWrap">
+<section class="hero" aria-labelledby="name">
 <figure class="field">
 <div class="visual">
-<canvas role="img" aria-label="Illustration of a rotating point cloud. Drag or use the arrow keys to rotate, Home to reset." tabindex="0"></canvas>
-<span class="cross c1" aria-hidden="true">+</span><span class="cross c2" aria-hidden="true">+</span>
-<span class="cross c3" aria-hidden="true">+</span><span class="cross c4" aria-hidden="true">+</span>
+<canvas role="img" aria-label="A moving sculpture of cursors. Scroll to assemble it, drag or use arrow keys to turn it, and press Home to reset the angle." tabindex="0"></canvas>
 </div>
-<figcaption><span class="spinHint">Move or drag</span><button class="orientation" id="resetSpin" title="Reset orientation" aria-label="Reset orientation">↺</button><button id="shape" type="button" aria-label="Switch to knot">Try knot</button>
+<figcaption><span class="spinHint">Drag to rotate</span><button class="orientation" id="resetSpin" title="Reset orientation" aria-label="Reset orientation">↺</button><button id="shape" type="button" aria-label="Try knot">Try knot</button>
 <button id="motion" type="button" aria-label="Pause animation"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2h3v12H4zm5 0h3v12H9Z"/></svg></button></figcaption>
 </figure>
+<div class="intro wrap">
+<h1 id="name">One workspace for local agents.</h1>
+<p class="desc">Review what changes, check the evidence and restore a file.</p>
+<div class="actions"><a class="primary" href="#review">Try the workspace <span aria-hidden="true">↓</span></a>
+<a class="secondary" href="../web/replay.html"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1 14 8 3 15Z" fill="currentColor"/></svg>View replay</a></div>
+<div class="scrollCue" aria-hidden="true"><i></i><span>Scroll to assemble</span><i></i></div>
+</div>
 </section>
+</div>
 <section id="review" class="wrap block" aria-labelledby="reviewTitle">
 <p class="eyebrow">Interactive workspace / Sample data</p>
 <h2 id="reviewTitle">One folder, two identical briefs</h2>
@@ -78,6 +76,26 @@
     </div>
   </div>
 </div>
+</section>
+<section id="run" class="wrap block" aria-labelledby="runTitle">
+<p class="eyebrow">Recorded run / Read only</p>
+<h2 id="runTitle">The build passed. Publication stopped.</h2>
+<p class="muted traceLead">Two agents edited the same Go file. The merged code passed its compile-time checks, while a separate policy kept the release record private. The run used a fixed example with no live model.</p>
+<div class="runView">
+  <div id="runSteps" role="group" aria-label="Inspect a recorded event">
+    <button type="button" aria-pressed="false"><small>19</small> Conflicting evidence</button>
+    <button type="button" aria-pressed="false"><small>23</small> Publication blocked</button>
+    <button type="button" aria-pressed="true"><small>38</small> Merged file</button>
+    <button type="button" aria-pressed="false"><small>44</small> Restored workspace</button>
+  </div>
+  <div class="runOutput" aria-live="polite" aria-atomic="true">
+    <div><b id="runFile"></b><span id="runVerdict"></span></div>
+    <pre id="runBytes"></pre>
+    <p id="runNote"></p>
+  </div>
+</div>
+<div class="runLinks"><a class="lineLink" href="../web/replay.html">Replay all 44 events ↗</a>
+<a class="lineLink" href="#models">See where a local model got the math wrong ↓</a></div>
 </section>
 <section id="history" class="wrap block" aria-labelledby="traceHeading">
 <div class="heading"><p class="eyebrow">Recorded Linux run / Signed history</p><h2 id="traceHeading">One file, three checkpoints</h2></div>
@@ -129,7 +147,7 @@
 <div>
 <p class="lead">Two records support a release. A correction contradicts them. The work is finished. Should the release go ahead?</p>
 <p class="muted">Follow the decisions in the recorded research workflow. Each step answers a different question about the same workspace.</p>
-<a class="lineLink" href="../web/index.html">Open the Observatory <span aria-hidden="true">↗</span></a>
+<a class="lineLink" href="#run">Inspect the recorded output ↑</a>
 </div>
 <div class="flow">
 <div class="switch" role="group" aria-label="Decision step"><button aria-pressed="true">01 &nbsp; Collect</button><button aria-pressed="false">02 &nbsp; Verify</button><button aria-pressed="false">03 &nbsp; Act</button></div>

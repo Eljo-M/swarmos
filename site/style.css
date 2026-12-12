@@ -18,27 +18,17 @@ nav{gap:clamp(26px,3vw,54px);font-size:15px}
 .repo{border:1px solid #a8b2bf;padding:10px 17px;gap:14px;border-radius:8px;font-weight:600;font-size:15px}
 .repo span,.actions span,.paper a span{font-size:19px;line-height:1}
 nav a:hover,.repo:hover,footer a:hover,.lineLink:hover{color:var(--blue)}
-.hero{display:grid;grid-template-columns:46% 54%;align-items:center;padding:clamp(40px,5.4vw,92px) 0}
 .eyebrow,small,.field figcaption,footer span,#trail{font:12px/1.4 var(--mono);letter-spacing:.075em;text-transform:uppercase}
 .eyebrow{color:var(--blue);display:flex;align-items:center;gap:10px}
 .eyebrow i{background:currentColor;width:8px;height:8px;border-radius:50%}
 .intro{position:relative;z-index:1}
-h1{font-size:clamp(74px,8.4vw,130px);line-height:1;font-weight:600;letter-spacing:-.062em;margin:26px 0 24px -.055em}
-.intro h2{font-size:clamp(28px,2.62vw,43px);line-height:1.1;font-weight:500;letter-spacing:-.046em;max-width:13.6em;text-wrap:balance}
 .desc,.muted,.flowbody p,.block details p{color:var(--muted);font-size:clamp(16px,1.26vw,19px);line-height:1.56}
-.desc{max-width:24em;margin-top:19px}
 .actions{margin-top:34px;gap:12px;flex-wrap:wrap}
 .primary,.secondary{font-size:16px;letter-spacing:-.02em;font-weight:600;gap:13px;padding:0 23px;height:53px;border-radius:8px;white-space:nowrap;justify-content:center;transition:background .18s}
 .primary{background:var(--blue);color:#fff}
 .primary:hover{background:#1434a5}
-.primary svg{width:14px;height:14px}
 .secondary{border:1px solid #a8b2bf}
 .secondary:hover,.repo:hover{background:#edf0fb;border-color:var(--blue)}
-.field{position:relative;margin:0 0 0 5%}
-.visual{position:relative;aspect-ratio:1.29;background:radial-gradient(#cbd1dc 0.72px,transparent .91px) center / 18px 18px}
-canvas{position:absolute;width:110%;height:112%;left:-5%;top:-6%}
-.cross{font:18px/1 var(--mono);position:absolute;color:#606d83}
-.c1,.c2{top:-9px}.c3,.c4{bottom:-9px}.c1,.c3{left:-5px}.c2,.c4{right:-5px}
 .field figcaption{justify-content:flex-end;font-size:11px;gap:14px;color:#48576c;margin-top:16px}
 #motion{display:grid;place-items:center;width:33px;height:33px;border-radius:50%;border:1px solid #a8b2bf}
 #motion svg{width:14px;height:14px;fill:currentColor}
@@ -79,17 +69,14 @@ details p{margin:17px 0;max-width:72ch}
 footer{height:120px;font-size:15px}
 footer .brand{font-size:21px}
 @media(max-width:1050px){
-.wrap{width:90%}.hero{grid-template-columns:49% 51%}
+.wrap{width:90%}
 .actions a{padding:0 15px;font-size:15px;height:48px}.metrics>div+div{padding-left:24px}
-.field{margin-left:4%}.split{grid-template-columns:43% 52%}
+.split{grid-template-columns:43% 52%}
 }
 @media(max-width:800px){
 .wrap{width:88%}header{height:72px}nav{display:none}
-.hero,.split{display:block}.hero{padding:52px 0 18px}
-h1{font-size:clamp(61px,17.5vw,108px);margin:18px 0}
-.intro h2{font-size:clamp(27px,5vw,34px)}.desc{max-width:31em}
+.split{display:block}
 .actions{margin-top:26px;gap:9px}.actions a{gap:8px;padding:0 13px;font-size:14px}
-.field{margin:55px auto 0;width:96%;max-width:520px}
 .metrics{grid-template-columns:1fr;padding:12px 0}.metrics>div,.metrics>div+div{padding:22px 0;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:7px 10px}
 .metrics>div+div{border-left:0;border-top:1px solid #bdc9dc}
 .metrics strong{grid-area:1/1/3/2;font-size:clamp(36px,10vw,52px)}
@@ -153,8 +140,6 @@ canvas:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 #replies small{letter-spacing:0;text-transform:none}
 @media(max-width:1000px){.labGrid{grid-template-columns:1fr}.tools button{font-size:14px}.field figcaption{gap:9px}.field figcaption span{font-size:10px}nav{gap:20px}}
 @media(max-width:550px){.labGrid{margin-top:26px}.mini,.ruler,.pair,#models label{font-size:11px}.pager{gap:7px}.experiment,.verdicts,.calculator,.chart{padding:20px}.tools button,.metric button,.scoring button{padding:10px 9px;font-size:13px}.math{font-size:clamp(32px,10vw,50px)}.metric{gap:5px}.pair{gap:6%}.pair strong{font-size:27px}.field figcaption{gap:6px}.decision span{font-size:14px}.decision b{font-size:17px}#bars p{font-size:13px}#replies em{float:none;display:block;margin-top:5px}#trial{font-size:14px}}
-.jump{display:inline-flex;gap:12px;margin-top:18px;padding:6px 0;color:var(--blue);font-weight:600;font-size:15px}
-.jump:hover{text-decoration:underline;text-underline-offset:4px}
 .traceLead{margin:22px 0 36px;max-width:42em}
 .sequence{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6%;position:relative}
 .sequence button{padding:clamp(17px,2.1vw,36px);text-align:left;display:grid;gap:10px;position:relative;align-content:start;background:white;border:1px solid #b7c4d9;border-radius:12px}
@@ -210,4 +195,84 @@ body:has(#evidence[open]){overflow:hidden}
 #evidence{padding-inline:16px}
 #evidence dl{grid-template-columns:minmax(0,1fr);gap:8px}
 #evidence dt{margin-top:10px}
+}
+/* One static layer frames the independent cursor orbit. Its two fingertips
+   sit at 35% and 64% of the image width, including in the mobile crop. */
+.mast,.hero{background:#080c11;color:#f7faff}
+.mast{position:relative;z-index:3}
+.mast header{height:76px;border-color:#26303c}
+.mast .brand img{filter:brightness(0) invert(1)}
+.mast .repo{border-color:#46505b;font-weight:500}
+.mast nav a{display:flex;align-items:center;min-height:44px}
+.mast .repo:hover,.mast #sections:hover{color:white;background:#15365a}
+.mast nav a:hover{color:#97ecff}
+.hero{position:relative;isolation:isolate;overflow:hidden;padding-bottom:clamp(38px,4vw,70px);
+ background:#080c11 radial-gradient(ellipse 52% 66% at 50% 32%,#143349 0%,#0c1924 40%,#080c11 88%)}
+.scrollCue{display:none}
+@media(prefers-reduced-motion:no-preference){
+ .stageWrap{background:#2155eb}
+ .stageWrap::after{content:"";display:block;height:94svh}
+ .hero{position:sticky;top:0;min-height:100svh}
+ .scrollCue{display:flex;gap:10px;justify-content:center;align-items:center;margin:28px auto 0;
+   font:11px/1.5 var(--mono);letter-spacing:.1em;color:#d4e9ff;text-transform:uppercase}
+ .scrollCue i{display:block;height:1px;width:36px;background:currentColor}
+}
+.hero::after{content:"";position:absolute;inset:auto 0 0;height:29%;pointer-events:none;z-index:-1;
+ background:linear-gradient(to top,#2155eb 0%,#0d358ca6 23%,#10235736 64%,transparent)}
+.field{position:relative;margin:0;width:100%;max-width:none}
+.visual{position:relative;display:grid;place-items:center;height:clamp(335px,33vw,580px)}
+.visual::before,.visual::after{content:"";position:absolute;inset:-16vw 0;pointer-events:none;background:url(assets/hands.webp) center / 100% auto no-repeat;
+ mask-image:linear-gradient(black 75%,transparent 97%)}
+.visual::before{clip-path:inset(0 50% 0 0);transform:translate(-5%,6%)}
+.visual::after{clip-path:inset(0 0 0 50%);transform:translate(5%,-6%)}
+.visual canvas{position:absolute;display:block;width:100%;height:100%;z-index:1;outline-offset:-4px}
+.hero .field figcaption{position:relative;justify-content:center;margin:0;color:#dbe8f4;gap:8px}
+.hero .spinHint{margin-right:6px;letter-spacing:.05em}
+.hero .field button{height:40px;color:#dbf7ff;border-color:#4b697d}
+.hero .field button:hover{background:#1b3d5a;color:white}
+.hero #motion,.hero #resetSpin{width:40px;border-radius:100%}
+.hero #shape{font-weight:500;font-size:13px;color:#dbf7ff;border-color:#55798e}
+.hero .intro{text-align:center;margin-top:30px}
+.hero h1{font-size:clamp(32px,3.4vw,58px);line-height:1.08;font-weight:500;letter-spacing:-.048em;text-wrap:balance}
+.hero .desc{color:#c4d1df;margin:15px auto 0;font-size:clamp(16px,1.3vw,20px);line-height:1.5;text-wrap:balance}
+.hero .actions{justify-content:center;margin-top:24px}
+.hero .actions a{border-radius:30px;height:48px;font-weight:500}
+.hero .primary{background:white;color:#0c1723}
+.hero .primary:hover{background:#c4f3ff}
+.hero .secondary{background:#0b1523;border-color:#53718c}
+.hero .secondary:hover{background:#173858}
+.hero .secondary svg{width:13px;height:13px}
+#review{border-top:0}
+.block summary{min-height:32px;line-height:1.6}
+@media(max-width:930px){
+ .mast header{height:66px}
+ .mast #navigation{color:var(--ink)}
+ .mast #navigation a:hover{color:var(--blue)}
+ .visual{height:43vw}
+ .visual::before,.visual::after{inset:-6vw 0;background-size:124% auto;mask-image:none}
+}
+@media(max-width:600px){
+ .mast .brand{font-size:21px}
+ .visual{height:clamp(222px,65vw,370px)}
+ .visual::before,.visual::after{background-size:149% auto}
+ .hero .field figcaption{margin-top:8px}
+ .hero h1{font-size:clamp(30px,8vw,40px);max-width:13em;margin:auto}
+ .hero .desc{max-width:24em}
+ .hero .actions a{padding:0 14px;font-size:14px}
+ .hero .actions{gap:9px}
+ .hero .intro{margin-top:25px}
+ .hero{padding-bottom:40px}
+ .hero .intro{margin-top:clamp(24px,5svh,60px)}
+ .hero .scrollCue{margin-top:clamp(20px,5svh,50px)}
+}
+@media(max-width:370px){
+ .hero .actions a{width:100%;height:44px}
+}
+@media(prefers-reduced-motion:no-preference) and (min-height:760px) and (max-width:600px){
+ .visual{height:40svh}
+}
+@media(max-height:650px) and (min-width:601px){
+ .visual{height:44svh}
+ .hero .intro{margin-top:12px}
+ .hero .actions,.hero .scrollCue{margin-top:14px}
 }

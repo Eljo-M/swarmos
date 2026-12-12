@@ -37,7 +37,11 @@
     el('downloadPlan').disabled=false;
   }
   el('downloadPlan').onclick = () => {
-    const log = JSON.stringify({scope:'Unsigned browser sample',activity},null,2);
+    const current = files.map((f,i)=>({
+      name:f.name,folder:f.folder,sha256:hashes[i],
+      proposedFolder:committed ? null : targets[i]
+    }));
+    const log = JSON.stringify({scope:'Unsigned browser sample',current,activity},null,2);
     const url = URL.createObjectURL(new Blob([log],{type:'application/json'}));
     const link = document.createElement('a');
     link.href=url;
@@ -78,6 +82,7 @@
   }
   async function refresh(note='', returnFocus=false) {
     const revision = ++version;
+    el('downloadPlan').disabled=true;
     const applied = Boolean(committed);
     targets = applied ? files.map(f=>f.folder) : files.map(destination);
     const count = targets.filter(t=>t!=='Inbox').length;
@@ -119,6 +124,7 @@
       approve.disabled = !count;
       if (!activity.length) record('Opened sample folder');
       if (note) record(note);
+      el('downloadPlan').disabled=false;
       status(note || (applied ? 'Changes saved in this tab.' :
         count ? el('fileCount').textContent+'. Review the destinations.' : 'No files match this request.'));
       if (returnFocus && document.activeElement===document.body) {

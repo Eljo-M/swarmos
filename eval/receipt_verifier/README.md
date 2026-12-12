@@ -1,5 +1,20 @@
 # Offline v1 receipt verifier
 
+## Desktop team-v2 projects
+
+The default team-v1 reader and the original fixed-role conversation remain available. Select team-v2 explicitly for signed assignments, a bounded answer retry, checked contributions and ordered Windows project events. There is no automatic fallback after a profile mismatch.
+
+Run `python -B mixed17.py` to verify the bundled mixed exchange against its independently supplied anchor checksum. The check reconstructs the three accepted tasks, recomputes the column counts and decimal total, verifies the guest reports including their final LF, and matches the native table, checklist and extra note to the signed events. It checks the answer for this fixture only.
+
+```sh
+python -B bundle.py "$chains" --profile team-v2 --manifest-sha256 "$pin" \
+  --roles Analyst Auditor Analyst --assignments "$roster" --csv "$source" \
+  --expected-answer "$answer" --project "$outputs" --replay "$recording"
+python -B table.py "$source" "$outputs"
+```
+
+Supply the exact compact pre-dispatch roster, including empty output strings, and an independently calculated expected answer. Inputs are optional except for the pin and chains. Native replay requires the project directory and original CSV. Supply a stationary copy. The verifier checks host event field order, target coordinates, time ordering, table row and checklist prefixes, note insertions, sorting, saves and host plan linkage. The policy digest is opaque without the companion executable. Recorded actions do not establish physical input, operator consent or display attestation.
+
 ## Desktop team-v1 exchange
 
 Run from this directory against a stationary local copy. The existing fixed-role v1 conversation profile is unchanged.

@@ -69,6 +69,16 @@ async function check(browser,width) {
     await seek('#approveDesk');await press('Enter');await settled('restore');
     assert.match(await el('#deskStatus').textContent(),/Restored/);
     assert.equal(await draft.inputValue(),original);
+    assert.match(await el('#runNote').textContent(),/78 bytes match/);
+    await seek('#runSteps button:first-child');await press('Enter');
+    assert.equal(await el('#runVerdict').textContent(),'CONTESTED');
+    await press('Tab');await press('Enter');
+    assert.equal(await el('#runVerdict').textContent(),'Blocked');
+    await press('Tab');await press('Enter');
+    assert.match(await el('#runBytes').textContent(),/const Cells = Rows \* Columns/);
+    await press('Tab');await press('Enter');
+    assert.equal(await el('#runVerdict').textContent(),'Restored');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
     await seek('.sequence button:first-of-type');
     await press('End');assert(await focused('.sequence button:last-of-type'));
     await press('Home');await press('ArrowRight');assert(await focused('.sequence button:nth-of-type(2)'));
