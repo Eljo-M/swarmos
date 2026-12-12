@@ -1,6 +1,6 @@
 # Offline v1 receipt verifier
 
-## Commons gallery, successful first attempts
+## Commons gallery
 
 Run from the repository root with the challenge and the reviewed plan digest supplied separately. Use a stationary copy of the run directory and an independently trusted anchor. The checker never visits a URL.
 
@@ -10,7 +10,17 @@ python -B eval/receipt_verifier/verify.py run/receipts.jsonl --anchor trusted/an
 
 For an independent pin on the exact candidate list, add `--candidates-sha256 $reviewedCandidates`. Without it, the signed search event still binds the file. The result distinguishes the two cases with `candidates_pinned`. A local `--consume-in` ledger accepts the challenge only after all file reads and checks pass.
 
-The profile binds compact UTF-8 plan.json, candidates.json, photos.json and numbered JPEGs. It checks candidate attribution, distinct source selections, worker assignment, the ordered pick, fetch and write transitions per slot, and the final manifest. Other slots can progress between these transitions. The scope excludes retries, partial runs and failed slots. Limits are 256 photos, 8,192 candidates, 16 MiB per JPEG and 256 MiB of JPEG data per run.
+The profile binds compact UTF-8 plan.json, candidates.json, photos.json and numbered JPEGs. It checks candidate attribution, distinct source selections and output digests, worker assignment, the ordered pick, fetch and write transitions per slot, and the final manifest. Other slots can progress between these transitions. Limits are 256 photos, 8,192 candidates, 16 MiB per JPEG and 256 MiB of JPEG data per run.
+
+The default accepts only first-attempt success. Add `--gallery-retries` to allow up to three selections per slot. A failed fetch must preserve its URL hash. A blocked duplicate must preserve the observed input hash. The same worker must then select an unused candidate. Every slot still requires a verified write. The checker reports duplicate decisions as recorded by the producer. It cannot independently reconstruct the perceptual comparison from a rejected input digest.
+
+To inspect a signed failed finish, use the separate audit command with both pins.
+
+```powershell
+python -B eval/receipt_verifier/audit_gallery.py run --anchor trusted/anchor.json --nonce $challenge --plan-sha256 $reviewedPlan --candidates-sha256 $reviewedCandidates
+```
+
+Exit code 2 means the signed failure was consistent. The report sets `chain_verified=true`, `verified=false` and `gallery_complete=false`. Exit code 1 indicates an invalid or unreadable recording. This audit never consumes a challenge. Only the ordered, possibly empty set of successful slots in photos.json is read back. Unlisted files are outside the audit. A blocked selection alone cannot distinguish a stop request from a timeout. Truncated streams without a signed finish are rejected.
 
 The checker matches file bytes and frame dimensions without decoding pixels. It cannot confirm the remote response, the accuracy of the search, the validity of a license or whether an input produced the reported output. A signed input digest alone cannot establish those facts.
 

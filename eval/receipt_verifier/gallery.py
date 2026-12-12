@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Eljo Mustafaj <mustafajeljo@gmail.com>
-"""Offline Commons gallery v1. Only completed, single-attempt slots are accepted."""
+"""Offline Commons gallery v1. Only completed galleries are accepted."""
 
 from hashlib import sha256
 import json
@@ -35,8 +35,14 @@ def dimensions(data, require):
 class Gallery:
     policy = digest(b"commons.thumbnails.v1")
 
-    def __init__(self, root, plan_hash, candidates, require, binary, unique):
+    def __init__(self, root, plan_hash, candidates, require, binary, unique, *, retries=False,
+                 interrupted=False):
         self.root, self.require = root, require
+        self.retries = retries
+        self.interrupted = interrupted
+        self.stopped = self.failed_writes = 0
+        self.failed_fetches = self.blocked_duplicates = 0
+        self.picked = set()
         require(plan_hash is not None, "gallery requires a reviewed plan digest")
         if candidates is not None:
             binary(candidates, 32)
@@ -74,18 +80,24 @@ class Gallery:
             require(type(choice) is dict and choice.keys() == {*provenance, "thumbnail"}
                     and all(type(v) is str for v in choice.values()), "invalid gallery candidate")
             members.add(tuple(choice[k] for k in provenance))
-        selected = set()
+        self.sources = {digest(item[0].encode()) for item in members if item[0].startswith(
+            ("https://upload.wikimedia.org/", "https://commons.wikimedia.org/"))}
+        selected, outputs = set(), set()
         raw = self.read("photos.json", 2 * 1024 * 1024)
         self.manifest = digest(raw)
         self.photos = document(raw)
-        require(type(self.photos) is list and len(self.photos) == self.count, "gallery size mismatch")
+        require(type(self.photos) is list and len(self.photos) <= self.count
+                and (interrupted or len(self.photos) == self.count), "gallery size mismatch")
         fields = set("slot agent source title author license file hash input_hash width height".split())
-        self.pending = {}
-        for slot, photo in enumerate(self.photos):
+        self.pending = {f"{s}.{s % self.workers}": ("pick", None, 0, None, None) for s in range(self.count)}
+        previous = -1
+        for photo in self.photos:
+            require(type(photo) is dict and photo.keys() == fields, "invalid gallery fields")
+            slot = photo["slot"]
+            require(type(slot) is int and previous < slot < self.count, "unordered gallery slot")
+            previous = slot
             agent = slot % self.workers
-            require(type(photo) is dict and photo.keys() == fields
-                    and type(photo["slot"]) is int and photo["slot"] == slot
-                    and type(photo["agent"]) is int and photo["agent"] == agent
+            require(type(photo["agent"]) is int and photo["agent"] == agent
                     and photo["file"] == f"{slot+1:02}.jpg"
                     and all(type(photo[k]) is str for k in provenance)
                     and photo["source"].startswith(("https://upload.wikimedia.org/", "https://commons.wikimedia.org/"))
@@ -96,7 +108,9 @@ class Gallery:
             selected.add(photo["source"])
             binary(photo["hash"], 32)
             binary(photo["input_hash"], 32)
-            self.pending[f"{slot}.{agent}"] = (0, photo, digest(photo["source"].encode()))
+            require(photo["hash"] not in outputs, "repeated gallery output")
+            outputs.add(photo["hash"])
+            self.pending[f"{slot}.{agent}"] = ("pick", photo, 0, None, None)
         self.searched = self.finished = False
 
     def read(self, name, limit):
@@ -115,22 +129,53 @@ class Gallery:
         if not self.searched:
             require(event == ("gallery.search", "observed", self.plan, self.candidates), "invalid gallery search")
             self.searched = True
-        elif not self.pending:
-            require(event == ("gallery.finish", "verified", self.plan, self.manifest), "invalid gallery finish")
+        elif tools[0] == "gallery.finish":
+            status = "failed" if self.interrupted else "verified"
+            require(event == ("gallery.finish", status, self.plan, self.manifest)
+                    and all(state[1] is None for state in self.pending.values()), "invalid gallery finish")
             self.finished = True
         else:
             label = tools[0].split(".", 2)[-1]
             require(label in self.pending, "unknown or repeated gallery slot")
-            stage, photo, url = self.pending[label]
-            steps = [("gallery.pick.", "applied", self.candidates, url),
-                     ("gallery.fetch.", "observed", url, photo["input_hash"]),
-                     ("gallery.write.", "verified", photo["input_hash"], photo["hash"])]
-            prefix, status, before, after = steps[stage]
-            require(event == (prefix + label, status, before, after), "invalid gallery transition")
-            if stage == 2:
+            stage, photo, attempts, url, fetched = self.pending[label]
+            if self.interrupted and stage == "pick" and event == (
+                    "gallery.pick." + label, "blocked", self.candidates, self.candidates):
+                require(photo is None, "blocked slot in output manifest")
+                self.stopped += 1
+                del self.pending[label]
+            elif stage == "pick":
+                url = event[3]
+                require(event == ("gallery.pick." + label, "applied", self.candidates, url)
+                        and url in self.sources and url not in self.picked, "invalid gallery selection")
+                self.picked.add(url)
+                self.pending[label] = ("fetch", photo, attempts + 1, url, None)
+            elif stage == "fetch" and event[:3] == ("gallery.fetch." + label, "observed", url):
+                self.pending[label] = ("resolve", photo, attempts, url, event[3])
+            elif self.interrupted and stage == "resolve" and event == (
+                    "gallery.write." + label, "failed", fetched, fetched):
+                require(photo is None, "failed write in output manifest")
+                self.failed_writes += 1
+                del self.pending[label]
+            elif stage == "resolve" and photo is not None and event == (
+                    "gallery.write." + label, "verified", fetched, photo["hash"]):
+                require(fetched == photo["input_hash"] and url == digest(photo["source"].encode()),
+                        "gallery write does not match selection")
                 del self.pending[label]
             else:
-                self.pending[label] = stage + 1, photo, url
+                require(self.retries and (attempts < 3 or self.interrupted and photo is None),
+                        "unexpected gallery retry or transition")
+                if stage == "fetch":
+                    require(event == ("gallery.fetch." + label, "failed", url, url),
+                            "invalid failed fetch")
+                    self.failed_fetches += 1
+                else:
+                    require(event == ("gallery.duplicate." + label, "blocked", fetched, fetched),
+                            "invalid duplicate block")
+                    self.blocked_duplicates += 1
+                if attempts == 3:
+                    del self.pending[label]
+                else:
+                    self.pending[label] = ("pick", photo, attempts, None, None)
 
     def result(self):
         self.require(self.finished, "incomplete gallery")
@@ -142,6 +187,9 @@ class Gallery:
             self.require(digest(data) == photo["hash"], "JPEG digest mismatch")
             self.require(dimensions(data, self.require) == (photo["width"], photo["height"]),
                          "JPEG dimensions mismatch")
-        return dict(gallery_photos=self.count, gallery_bytes=total, candidates_sha256=self.candidates,
+        return dict(gallery_photos=len(self.photos), gallery_bytes=total, candidates_sha256=self.candidates,
+                    gallery_complete=not self.interrupted, gallery_blocked_picks=self.stopped,
+                    gallery_failed_writes=self.failed_writes, gallery_unfinished_slots=len(self.pending),
+                    gallery_failed_fetches=self.failed_fetches, gallery_duplicate_blocks=self.blocked_duplicates,
                     candidates_pinned=self.pinned, gallery_manifest_sha256=self.manifest,
                     remote_source_verified=False)
