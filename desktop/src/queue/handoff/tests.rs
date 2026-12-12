@@ -67,6 +67,71 @@ fn jobs() -> Vec<Row> {
         row("local", "Next synthetic lookup", Some(0)),
     ]
 }
+
+#[test]
+fn accepted_collection_supplies_only_the_reviewed_full_export() {
+    let f = Fixture::new();
+    let mut t = Task::default();
+    let stop = AtomicBool::new(false);
+    let query = "solar photovoltaic energy";
+    let mut search = row("research", query, None);
+    search.count = 3;
+    let output = row("research_export", "Create a cited presentation", Some(0));
+    let rev = revise(
+        &f.0,
+        &mut t.handoffs,
+        None,
+        None,
+        vec![search, output],
+        &stop,
+    )
+    .unwrap()
+    .anchor
+    .run;
+    let c = t
+        .research
+        .store(crate::research::queue_fixture(&f.0, query, 3, &stop).unwrap())
+        .unwrap();
+    let bind = |t: &Task, run: &str, ids: &[usize]| {
+        serde_json::from_value::<export::Binding>(json!({"revision":rev,"slot":1}))
+            .unwrap()
+            .bind(&f.0, t, run, ids, &stop)
+    };
+    let ids = [1, 2, 3];
+    t.handoffs.research(query, c.abstracts, &c.anchor);
+    assert!(bind(&t, &c.run, &ids).is_err());
+    grant(&f, &mut t, &rev, 0, &c.anchor).unwrap();
+    assert!(bind(&t, &token(), &ids).is_err());
+    assert!(bind(&t, &c.run, &[1, 2]).is_err());
+    assert!(bind(&t, &c.run, &[1, 1, 3]).is_err());
+    assert!(bind(&t, &c.run, &[3, 2, 1]).is_err());
+    let loc =
+        f.0.join(format!("research-{}", c.run))
+            .join("locators.json");
+    let bound = bind(&t, &c.run, &ids).unwrap();
+    let done = crate::research_export::queue_fixture(&f.0, &c, &ids, &stop).unwrap();
+    let a = done.queue_anchor();
+    assert!(!loc.exists());
+    assert!(grant(&f, &mut t, &rev, 1, a).is_err());
+    bound.publish(&f.0, &mut t, &done, &stop).unwrap();
+    let projected = fs::read(&loc).unwrap();
+    assert!(!String::from_utf8_lossy(&projected).contains("excerpt"));
+    bind(&t, &c.run, &ids).unwrap();
+    fs::write(&loc, b"changed").unwrap();
+    assert!(bind(&t, &c.run, &ids).is_err());
+    assert!(grant(&f, &mut t, &rev, 1, a).is_err());
+    assert_eq!(fs::read(&loc).unwrap(), b"changed");
+    fs::write(&loc, projected).unwrap();
+    let path =
+        f.0.join(format!("research-{}", a.run))
+            .join("Briefing.pptx");
+    let original = fs::read(&path).unwrap();
+    fs::write(&path, b"changed").unwrap();
+    assert!(grant(&f, &mut t, &rev, 1, a).is_err());
+    fs::write(path, original).unwrap();
+    grant(&f, &mut t, &rev, 1, a).unwrap();
+    assert!(bind(&t, &c.run, &ids).is_err());
+}
 #[test]
 fn research_requires_exact_topic_and_budget_and_a_pinned_collection() {
     let f = Fixture::new();

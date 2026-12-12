@@ -190,7 +190,7 @@
   window.attachResearchActions?.(extra,r,()=>[...saved].sort((a,b)=>a-b))
   observe?.(r.query,r.anchor,proof,r.abstracts+' / '+r.requested+' abstracts',r.complete,
    r.query+'\nCrossref and OpenAlex · '+r.sources.length+' distinct DOI records · '+r.metadata_only+' metadata only',
-   {requested:r.requested,abstracts:r.abstracts})
+   {requested:r.requested,abstracts:r.abstracts,collection:r})
   return view
  }
  window.prepareResearch=({query='',count=30},panel)=>{

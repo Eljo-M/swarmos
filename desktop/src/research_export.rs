@@ -10,6 +10,7 @@ use crate::{
     audit::{directory, token},
     dispatch::read_output,
     proof::*,
+    queue::handoff::export::{Binding, Bound},
     research::Collection,
     root, work, Session,
 };
@@ -92,6 +93,7 @@ pub(crate) struct Pending {
     plan: Plan,
     approval: String,
     created: Instant,
+    binding: Option<Bound>,
 }
 #[derive(Serialize, Clone)]
 struct FileInfo {
@@ -214,6 +216,7 @@ impl Pending {
             approval: hash(bytes(&plan)?),
             plan,
             created: Instant::now(),
+            binding: None,
         })
     }
     fn preview(&self) -> Preview {
@@ -243,13 +246,18 @@ impl Pending {
 
 #[tauri::command]
 pub async fn research_preview(
+    app: tauri::AppHandle,
     state: State<'_, Session>,
     run: String,
     ids: Vec<usize>,
+    binding: Option<Binding>,
 ) -> Result<Preview> {
     work(state, move |t, stop| {
         t.research_pending = None;
-        let p = Pending::prepare(t.research.get(&run)?, &ids)?;
+        let mut p = Pending::prepare(t.research.get(&run)?, &ids)?;
+        if let Some(binding) = binding {
+            p.binding = Some(binding.bind(&root(&app)?, t, &run, &ids, stop)?);
+        }
         running(stop)?;
         let result = p.preview();
         t.research_pending = Some(p);
@@ -372,6 +380,15 @@ fn produce(
     }
     Ok(files)
 }
+#[cfg(test)]
+pub(crate) fn queue_fixture(
+    base: &Path,
+    c: &Collection,
+    ids: &[usize],
+    stop: &AtomicBool,
+) -> Result<Done> {
+    execute(base, Pending::prepare(c, ids)?, stop, |_| {}, RENDERERS)
+}
 fn execute(
     base: &Path,
     p: Pending,
@@ -436,9 +453,13 @@ pub async fn research_export(
     approval: String,
 ) -> Result<Done> {
     work(state, move |t, stop| {
-        let pending = t.research_pending.take().ok_or(CHANGED)?;
+        let mut pending = t.research_pending.take().ok_or(CHANGED)?;
         pending.check(t.research.get(&run)?, &ids, &approval)?;
         let base = root(&app)?;
+        let binding = pending.binding.take();
+        if let Some(link) = &binding {
+            link.confirm(&base, t, &run, &ids, stop)?;
+        }
         let result = execute(
             &base,
             pending,
@@ -448,6 +469,9 @@ pub async fn research_export(
             },
             RENDERERS,
         )?;
+        if let Some(link) = binding {
+            link.publish(&base, t, &result, stop)?;
+        }
         t.chat
             .exports
             .insert(result.folder.clone(), base.join(&result.folder));
@@ -455,6 +479,66 @@ pub async fn research_export(
         Ok(result)
     })
     .await
+}
+
+impl Done {
+    pub(crate) fn queue_anchor(&self) -> &Anchor {
+        &self.anchor
+    }
+
+    pub(crate) fn queue_verify(&self, base: &Path, source: &Collection) -> Result<()> {
+        let ids = (1..=source.requested).collect::<Vec<_>>();
+        if !source.complete
+            || source.requested != source.abstracts
+            || source.sources.len() != ids.len()
+            || self.source_run != source.run
+            || source.anchor.public_key != self.anchor.public_key
+            || hash(bytes(&project(source, &ids, self.anchor.run.clone())?)?) != self.plan_hash
+        {
+            return Err(CHANGED.into());
+        }
+        // This helper only checks local bytes. It never activates PowerPoint.
+        powerpoint_source(base, self, &self.anchor.run)?;
+        let dir = base.join(&self.folder);
+        if fs::read_dir(&dir).map_err(|_| CHANGED)?.count() != 7 {
+            return Err(CHANGED.into());
+        }
+        let rows = verify(
+            &read_output(&dir.join("receipts.jsonl"), 65536)?,
+            &self.anchor,
+        )?;
+        if rows.len() != 11
+            || rows[0].tool_invocations != ["research.approve"]
+            || rows[0].status != "prepared"
+            || rows[0].pre_state_hash != source.anchor.final_hash
+            || rows[0].post_state_hash != self.plan_hash
+            || rows
+                .windows(2)
+                .any(|p| p[0].post_state_hash != p[1].pre_state_hash)
+        {
+            return Err(CHANGED.into());
+        }
+        let mut seen = [false; 3];
+        for block in rows[1..10].chunks_exact(3) {
+            let slot = (0..3)
+                .find(|i| block[0].tool_invocations == [format!("research.{i}.render")])
+                .ok_or(CHANGED)?;
+            if seen[slot]
+                || block
+                    .iter()
+                    .any(|r| r.post_state_hash != self.files[slot].hash)
+                || block[0].status != "observed"
+                || block[1].tool_invocations != [format!("research.{slot}.write")]
+                || block[1].status != "prepared"
+                || block[2].tool_invocations != [format!("research.{slot}.readback")]
+                || block[2].status != "verified"
+            {
+                return Err(CHANGED.into());
+            }
+            seen[slot] = true;
+        }
+        Ok(())
+    }
 }
 
 /// Rebuild from the in-memory, reviewed evidence. PowerPoint never accepts a

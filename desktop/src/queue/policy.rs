@@ -450,7 +450,7 @@ pub(super) fn bind(
     ]);
     let seek = starts(&[
         "find", "look", "show", "get", "pull", "fetch", "retrieve", "collect", "search", "compare",
-        "review", "research", "deep", "check",
+        "review", "research", "deep", "check", "bring", "dig", "grab", "display",
     ]);
     let media = has(&[
         "photos",
@@ -466,7 +466,7 @@ pub(super) fn bind(
     let papers =
         has(PUBLICATIONS) || has(&["openalex", "crossref"]) || starts(&["research", "deep"]);
     let written = starts(&[
-        "draft", "write", "create", "prepare", "make", "produce", "build",
+        "draft", "write", "create", "prepare", "make", "produce", "build", "compose", "generate",
     ]);
     let depends = has(&[
         "those", "these", "it", "them", "results", "previous", "above", "their", "findings",
@@ -601,6 +601,66 @@ pub(super) fn bind(
         } else if let Some((_, name)) = instruction.split_once(' ') {
             subject = name.trim().trim_end_matches(['.', '?', '!']).to_owned()
         }
+    } else if (written || starts(&["save", "export", "assemble", "compile", "turn", "convert"]))
+        && has(&[
+            "slides",
+            "deck",
+            "presentation",
+            "pptx",
+            "pdf",
+            "workbook",
+            "xlsx",
+            "bundle",
+            "report",
+            "paper",
+            "spreadsheet",
+        ])
+        && (part.sequential
+            || depends
+            || has(&[
+                "cited",
+                "citations",
+                "research",
+                "sources",
+                "references",
+                "studies",
+                "papers",
+            ]))
+        && prior.iter().any(|j| j.tool == "research")
+    {
+        // A suggestion may advertise the existing fixed export. Only an
+        // operator can bind it to an accepted collection at review time.
+        let source = prior.len() - 1;
+        if prior[source].tool != "research"
+            || prior[source].subject.is_empty()
+            || prior.iter().filter(|j| j.tool == "research").count() != 1
+            || after.is_some_and(|i| i != source)
+            || has(&[
+                "only",
+                "just",
+                "existing",
+                "custom",
+                "template",
+                "overwrite",
+                "replace",
+                "update",
+                "edit",
+                "email",
+                "print",
+                "open",
+                "launch",
+                "run",
+            ])
+        {
+            return unresolved();
+        }
+        return Job {
+            tool: "research_export".into(),
+            subject: task.into(),
+            task: task.into(),
+            count: 1,
+            after: Some(source),
+        };
     } else if (written && depends) || has(&["wikipedia", "reconcile", "reconciliation"]) {
         // No source material silently passes between reviews. Neither a
         // Wikipedia lookup nor reconciliation is an academic search.

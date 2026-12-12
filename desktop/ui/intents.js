@@ -71,28 +71,40 @@
  // body. Otherwise check for sibling tasks before matching a greedy editor,
  // window-action or connection rule. These clauses never grant authority.
  function mixed(t,note){
-  const lead=/^(?:open|launch|start|run|use|control|inspect|in|check|read|review|summari[sz]e|search|find|research|deep research|look up|look for|scan|list|locate|fetch|retrieve|compare|identify|write|type|add|enter|create|prepare|calculate|compute|draft|send|post|pull up|show|collect|update|get|make|reconcile|organize|put|paste)\b/iu
-  if(!lead.test(t))return false
-  const content=note?note[1]:t
-  const masked=content.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|(?:^|\s)'[^']*'(?=\s|$)/gu,' item ')
+  const request=t.replace(/^(?:i (?:want|need|would like) you to |would you mind |help me )/iu,'')
+  const retrieve=/^(?:find|search|look (?:up|for)|locate|scan|list|identify|fetch|retrieve|collect|grab|dig up|bring up|pull up|display|show|get|compare|review|check)\b/iu
+  const compose=/^(?:create|prepare|make|draft|write|build|produce|design|compose|generate|develop|assemble|compile|turn)\b/iu
+  const modify=/^(?:edit|update|revise|amend|correct|convert|rename|move|refactor|fix|debug|reconcile|organize|export|print|save|arrange)\b/iu
+  const operation=s=>retrieve.test(s)||compose.test(s)||modify.test(s)||
+    /^(?:open|launch|start|run|use|control|inspect|in|read|summari[sz]e|research|deep research|calculate|compute|send|post|share|type|add|enter|switch to|download|upload|delete|remove|pay|buy|publish|submit|copy|paste|put|record|stage|describe|attach|draw)\b/iu.test(s)
+  if(!operation(request))return false
+  const content=note?note[1]:request
+  const masked=content.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|(?:^|\s)'[^']*'(?=[\s,;.!?]|$)/gu,' item ')
   const pieces=masked
     .split(/(?:\s*[,;]\s*|[.!?]\s+|\s+(?:and(?: then)?|then|also|plus|while|next|finally|afterwards|&)\s+|\n+)+/iu)
     .map(s=>s.trim().replace(/^(?:and |then |also |next |finally |afterwards |please )+/iu,'')).filter(Boolean)
   if(pieces.length<2)return false
   const pc=/\b(?:notepad|calculator|paint|word|excel|office|windows|outlook|g-?mail|inbox|slack|teams|calendar|mcp|connector|connected app|apps?|window|vs code|powerpoint|crm|settings|chrome|edge|firefox|visual studio|blender|bambu studio)\b/iu
-  const step=/^(?:open|launch|start|run|use|control|inspect|check|read|search|find|look up|look for|calculate|compute|send|post|share|summari[sz]e|research|collect|pull up|show|create|prepare|draft|write|type|enter|switch to|in|review|update|get|download|upload|delete|remove|pay|buy|make|publish|submit|move|copy|rename|save|paste|put|record|stage|reconcile|export|print|scan|locate|list|identify|compare|fetch|retrieve|deep research|organize|describe|build|generate|attach|convert|draw)\b/iu
   // A first capability and an independent request are enough for a plan.
   // No individual clause is sent to a provider by this parser. A source
   // followed by an unsupported transformation must stay visible as well.
-  const source=/^(?:(?:deep )?research |(?:find|search|look|show|list|scan|locate|identify|fetch|retrieve|collect|pull up|get|compare|review|check)\b.*\b(?:photos?|photographs?|pictures?|pics|images?|studies|papers|publications|articles|wikipedia|openalex|crossref|files|folders?|directory|documents|duplicates)\b)/iu
+  const source=s=>/^(?:deep )?research /iu.test(s)||retrieve.test(s)&&
+   /\b(?:photos?|photographs?|pictures?|pics|images?|studies|papers?|abstracts?|publications?|articles?|wikipedia|openalex|crossref|files|folders?|directory|documents|duplicates)\b/iu.test(s)
   const output=/^(?:create|prepare|make|draft|write|build|produce)\b.*\b(?:checklist|brief|report|page|outline|summary|draft|website|markdown|note)\b/iu
   // Preserve an explicitly ordered remainder for manual review even when
   // no capability recognizes its verb. Quoted strings remain a single span.
   const orderedRemainder=/(?:\s+(?:then|afterwards|finally)\s+|;\s*)\S/iu.test(masked)&&
-     (source.test(pieces[0])||pc.test(pieces[0])||output.test(pieces[0])||!!note)
-  const different=source.test(pieces[0])&&pieces.slice(1).some(p=>step.test(p)&&
+     (source(pieces[0])||pc.test(pieces[0])||output.test(pieces[0])||!!note)
+  // Independent instructions can also be wholly unsupported. Keep separate
+  // action spans visible for review rather than selecting one arbitrary tool.
+  // A list of output nouns still goes to the document planner.
+  const siblings=pieces.slice(1).filter(operation)
+  const separate=(compose.test(pieces[0])||modify.test(pieces[0]))&&
+   (siblings.some(p=>modify.test(p)||source(p))||siblings.length>=2||
+    modify.test(pieces[0])&&siblings.some(p=>compose.test(p)))
+  const different=source(pieces[0])&&pieces.slice(1).some(p=>operation(p)&&
      !/^(?:send|post|share|upload|pay|buy|delete|publish|submit|remove|download)\b/iu.test(p))||
-    output.test(pieces[0])&&pieces.slice(1).some(p=>source.test(p))
+    separate
   const orderedPublic=/\b(?:then|afterwards|next|finally)\s+(?:find|research|collect|review|show|search|pull up|get)\b/iu.test(t)&&
    /\b(?:photos?|pictures?|images?|articles|papers|studies|research)\b/iu.test(pieces[0])
   if(!note&&!different&&!orderedRemainder&&!pc.test(t)&&!orderedPublic&&!/^(?:open|launch|start|run|control|inspect|in|use) /iu.test(t))return false
@@ -100,7 +112,7 @@
     /^(?:calculate|compute|work out) \d{1,6}\s*[+*×\-−]\s*\d{1,6}$/iu.test(pieces[1]))return false
   if(orderedRemainder)return true
   return pieces.slice(1).some((p,i)=>{
-   if(step.test(p)){
+   if(operation(p)){
     if(!note&&!i&&/^(?:open|launch|start|use|control|inspect|in) /iu.test(pieces[0])&&
        /^(?:type|enter|write|read|check|show|inspect|find|switch to|use) /iu.test(p)&&!pc.test(p))return false
     return true

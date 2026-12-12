@@ -41,6 +41,7 @@ async function check(browser,width,light){
     if(window.paperPlan){
      const rows=[{tool:'research',task:'Find sixteen studies on reefs',subject:'reefs',count:16,after:null},
       {tool:'launch',task:'open Paint',subject:'Paint',count:1,after:0}]
+     if(window.paperPlan==='export')rows[1]={tool:'research_export',subject:'compile a cited presentation',task:'compile a cited presentation',count:1,after:0}
      return window.paperPlan==='unsigned'?{goal:args.goal,notice:'Review manually.',outline:rows}:
       {goal:args.goal,model:model.label,workers:1,anchor:proof(),jobs:rows}
     }
@@ -72,6 +73,15 @@ async function check(browser,width,light){
      complete:abstracts===requested,retrieved_utc_ms:1700000000000,providers:[
       {name:'Crossref',status:'read',returned:abstracts,hash:'c'.repeat(64)},
       {name:'OpenAlex',status:'failed',returned:0,hash:''}]}
+   }
+   if(cmd==='research_preview'){
+    if(args.binding?.revision!==previous||args.binding.slot!==1||args.run!==prior.evidence||!accepted.includes(0))throw Error()
+    return {run:args.run,ids:args.ids,hash:'d'.repeat(64),topic:'reefs',date:'2023-11-14',findings:[],cautions:[]}
+   }
+   if(cmd==='research_export'){
+    const anchor={...proof(),count:11}
+    return {anchor,source_run:window.wrongParent?'0'.repeat(32):args.run,plan_hash:args.approval,folder:'research-'+anchor.run,
+     files:['Study.pdf','Briefing.pptx','Evidence.xlsx'].map((name,i)=>({name,hash:String(i).repeat(64),bytes:100}))}
    }
    if(cmd==='queue_revision'){
     if(args.previous!==previous)throw Error('Stale request')
@@ -334,9 +344,9 @@ async function check(browser,width,light){
    await reset()
   }
   await p.evaluate(()=>{window.nested=false;document.getElementById('recommend').checked=true})
-  for(const variant of ['complete','partial','wrong','unsigned']){
+  for(const variant of ['complete','partial','wrong','unsigned','export']){
    await p.evaluate(v=>{window.paperPlan=v;calls.length=0},variant)
-   await el('#prompt').fill('Find sixteen studies on reefs then open Paint')
+   await el('#prompt').fill('Find sixteen studies on reefs then '+(variant==='export'?'compile a cited presentation':'open Paint'))
    await el('#prompt').press('Enter')
    await p.waitForFunction(()=>!busy&&document.querySelector('.taskQueue'))
    await expand(0)
@@ -374,6 +384,33 @@ async function check(browser,width,light){
    if(variant==='complete'){
     await accept(0).click();await idle()
     assert.equal(await state(1),'Review')
+   }
+   if(variant==='export'){
+    await expand(1)
+    await accept(0).click();await idle()
+    await press(1);await idle()
+    await el('.queueModule').nth(1).locator('.rsExport').click()
+    const dialog=el('.researchExport')
+    assert(await dialog.locator('select').isDisabled())
+    const preview=async()=>{
+     await dialog.getByText('Review export',{exact:true}).click()
+     await dialog.getByText('locators.json',{exact:false}).waitFor()
+     const args=await p.evaluate(()=>calls.at(-1)[1])
+     assert.deepEqual(args.ids,[1,2,3])
+     assert.equal(args.binding.slot,1)
+     await dialog.getByText('Save three files',{exact:true}).click();await idle()
+    }
+    await p.evaluate(()=>window.wrongParent=true)
+    await preview()
+    assert.equal(await accept(1).count(),0)
+    await p.evaluate(()=>window.wrongParent=false)
+    await preview()
+    await dialog.getByText('Files saved',{exact:true}).waitFor()
+    assert.equal(await dialog.getByText('Render slides with PowerPoint').count(),0)
+    await dialog.getByText('Close',{exact:true}).click()
+    await accept(1).click();await idle()
+    assert.equal(await state(1),'Accepted by you')
+    assert.equal(await p.evaluate(()=>calls.filter(c=>c[0]==='research_collect').length),1)
    }
    await reset()
   }

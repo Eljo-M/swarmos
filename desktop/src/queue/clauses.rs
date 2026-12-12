@@ -31,7 +31,12 @@ pub(super) fn instruction(mut s: &str) -> &str {
         "can you ",
         "could you ",
         "will you ",
+        "would you mind ",
         "would you ",
+        "i want you to ",
+        "i need you to ",
+        "i would like you to ",
+        "help me ",
         "please ",
     ] {
         if s.get(..prefix.len())
@@ -115,6 +120,24 @@ fn starts(s: &str) -> bool {
             | "arrange"
             | "attach"
             | "convert"
+            | "bring"
+            | "dig"
+            | "grab"
+            | "display"
+            | "produce"
+            | "design"
+            | "compose"
+            | "develop"
+            | "edit"
+            | "amend"
+            | "revise"
+            | "correct"
+            | "refactor"
+            | "fix"
+            | "debug"
+            | "assemble"
+            | "compile"
+            | "turn"
     )
 }
 fn launch(s: &str) -> bool {
@@ -248,7 +271,8 @@ pub(super) fn parts(goal: &str) -> Result<Vec<Part<'_>>> {
                         })
                     })
                 && !prior.contains(" and "));
-        let app_list = (launch(prior) || launch_name)
+        let app_list = !ordered
+            && (launch(prior) || launch_name)
             && !prior.contains(" type ")
             && !prior.contains(" write ")
             && (loose[spans[i].0..spans[i].1].starts_with(char::is_uppercase)

@@ -45,7 +45,7 @@ fn payload(name: &str, rows: Vec<Value>) -> Vec<u8> {
         bytes(&json!({"meta":{"count":rows.len()},"results":rows})).unwrap()
     }
 }
-fn fixture_fetch(url: &reqwest::Url, _: &AtomicBool) -> Result<Vec<u8>> {
+pub(super) fn fixture_fetch(url: &reqwest::Url, _: &AtomicBool) -> Result<Vec<u8>> {
     Ok(if url.host_str() == Some("api.crossref.org") {
         payload(NAMES[0], (0..20).map(crossref).collect())
     } else {

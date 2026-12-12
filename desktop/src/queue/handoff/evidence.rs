@@ -11,6 +11,7 @@ pub(super) struct Observation {
     pub(super) summary: String,
     tool: &'static str,
     pub(super) ticket: Option<transfer::Ticket>,
+    pub(super) export: Option<export::Record>,
 }
 fn canonical(tool: &str, subject: &str, count: usize) -> String {
     let text = match tool {
@@ -86,6 +87,7 @@ impl Journal {
             a.run.clone(),
             Observation {
                 ticket,
+                export: None,
                 anchor: a.clone(),
                 seq,
                 scope,
@@ -97,6 +99,19 @@ impl Journal {
     pub(crate) fn linked_notepad(&mut self, ticket: transfer::Ticket, a: &Anchor) {
         self.insert_observation(a, "notepad", ticket.anchor.final_hash.clone(),
             format!("The separate verified copy matches the Calculator result from task {}. Notepad remains unsaved.", ticket.source + 1), Some(ticket));
+    }
+    pub(super) fn record_export(&mut self, record: export::Record) -> Result<()> {
+        let anchor = record.anchor().clone();
+        check(!self.results.contains_key(&anchor.run))?;
+        self.insert_observation(
+            &anchor,
+            "research_export",
+            record.scope(),
+            record.summary(),
+            None,
+        );
+        self.results.get_mut(&anchor.run).ok_or(BAD)?.export = Some(record);
+        Ok(())
     }
     pub(crate) fn launch(&mut self, name: &str, a: &Anchor) {
         self.observed(
@@ -199,6 +214,11 @@ impl Journal {
 
 impl Observation {
     pub(super) fn matches(&self, j: &Row) -> bool {
+        if let Some(export) = &self.export {
+            return self.tool == "research_export"
+                && export.matches(j)
+                && self.scope == export.scope();
+        }
         if let Some(ticket) = &self.ticket {
             return self.tool == "notepad"
                 && j.tool == "notepad"
@@ -212,6 +232,10 @@ impl Observation {
     }
     pub(super) fn verify(&self, base: &Path, t: &Task, stop: &AtomicBool) -> Result<()> {
         running(stop)?;
+        if let Some(export) = &self.export {
+            check(self.scope == export.scope() && bytes(export.anchor())? == bytes(&self.anchor)?)?;
+            return export.verify(base, t, stop);
+        }
         let (prefix, last, status) = match self.tool {
             "launch" => ("launch", "launch.request", "observed"),
             "control" => ("access", "access.readback", "verified"),

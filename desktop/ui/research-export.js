@@ -230,13 +230,17 @@
   addButton(actions,'Export receipt',()=>{dialog.close();openReceipt(receipt)})
   box.append(actions)
   if(slides)box.append(slidesOutput(slides,dialog))
-  else if(latestDeck===result.anchor.run)box.append(slidesOffer(item,dialog,render))
+  else if(render&&latestDeck===result.anchor.run)box.append(slidesOffer(item,dialog,render))
   return box
  }
- window.attachResearchActions=(area,r,getSavedIds)=>{
+ window.attachResearchActions=(area,r,getSavedIds,link=null)=>{
   const all=r.sources.map(s=>s.id),history=[]
   const open=addButton(area,'Export…',()=>{
-   const active=()=>current==='chat'&&open.isConnected&&!open.closest('[hidden]')
+   const active=()=>current==='chat'&&open.isConnected&&!open.closest('[hidden]')&&(!link||link.active())
+   if(link&&history.length){
+    if(!busy&&current==='chat'&&open.isConnected&&!document.querySelector('dialog[open]'))openReceipt(history[0].receipt)
+    return
+   }
    if(busy||scanning||!active()||document.querySelector('dialog[open]'))return
    const dialog=make('dialog','','researchExport')
    dialog.setAttribute('aria-label','Export research')
@@ -249,7 +253,7 @@
    let pending=false,writing=false,bookmarks=false,revision=0
    const focus=target=>{dialog.scrollTop=0;target.focus({preventScroll:true})}
    function ids(){
-    const selected=bookmarks?getSavedIds():all
+    const selected=!link&&bookmarks?getSavedIds():all
     return selected.filter((id,i)=>all.includes(id)&&(!i||id>selected[i-1]))
    }
    function choices(warning=''){
@@ -262,6 +266,7 @@
     select.add(new Option('All sources · '+all.length,'all'))
     select.add(new Option('Bookmarked · '+count,'saved'))
     select.options[1].disabled=!count
+    select.disabled=!!link
     select.value=bookmarks?'saved':'all'
     const scope=note('')
     function changed(){
@@ -279,7 +284,7 @@
      pending=true;select.disabled=preview.disabled=true
      message.textContent='Checking local sources…'
      try{
-      const plan=await invoke('research_preview',{run:r.run,ids:selected})
+      const plan=await invoke('research_preview',{run:r.run,ids:selected,...(link?{binding:link.binding}:{})})
       if(!dialog.open||seq!==revision)return
       if(!active())return dialog.close()
       if(!same(ids(),selected)||!validPlan(plan,r,selected))throw Error()
@@ -296,7 +301,7 @@
      for(const h of history)archive.append(output(h,dialog,renderSlides))
      body.append(archive)
     }
-    focus(select)
+    focus(link?preview:select)
    }
    function review(plan){
     message.textContent=''
@@ -322,12 +327,13 @@
     const outputs=make('ul','','rxFiles')
     for(const name of files)outputs.append(make('li',name))
     body.append(note('Save three new files in a separate local folder. No apps open, and no files are sent.'),outputs)
+    if(link)body.append(note('For independent checks, save locators.json next to the original search receipt. It includes the public topic, DOIs, indexes, retrieval time and hashes. No abstract text is stored in that list.'))
     const digest=make('details','','rxApproval')
     digest.append(make('summary','Export plan SHA-256'),make('code',plan.hash))
     body.append(digest)
     const controls=line('','rxBar')
     addButton(controls,'Save three files',()=>write(plan,controls),'primary')
-    addButton(controls,'Change sources',()=>choices())
+    if(!link)addButton(controls,'Change sources',()=>choices())
     body.append(controls)
     focus(title)
    }
@@ -378,10 +384,13 @@
     latestDeck=result.anchor.run
     open.textContent='Exports · '+history.length
     if(!active()||!dialog.open)return dialog.close()
-    const card=output(item,dialog,renderSlides)
+    const card=output(item,dialog,link?null:renderSlides)
     message.textContent=''
     body.replaceChildren(card)
-    addButton(card.querySelector('.rxBar'),'New export',()=>choices())
+    if(link){
+     open.textContent='Export receipt'
+     if(!link.observe(result,receipt))message.textContent='Files saved separately. The plan link could not be verified.'
+    }else addButton(card.querySelector('.rxBar'),'New export',()=>choices())
     focus(card.querySelector('button'))
    }
    async function renderSlides(item,box){

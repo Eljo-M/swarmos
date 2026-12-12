@@ -5,6 +5,7 @@ use super::*;
 use crate::{dispatch::read_output, Task};
 use std::collections::BTreeMap;
 mod evidence;
+pub(crate) mod export;
 pub(crate) mod transfer;
 use evidence::Observation;
 #[cfg(test)]
@@ -58,7 +59,7 @@ impl Row {
     fn commitment(&self, slot: usize) -> Result<String> {
         // Previous research rows used count=1 for every request. Never
         // reinterpret that placeholder as a verified one-abstract search.
-        let domain = if self.tool == "research" {
+        let domain = if matches!(self.tool.as_str(), "research" | "research_export") {
             "queue.job.v2"
         } else {
             "queue.job.v1"
@@ -71,7 +72,7 @@ impl Row {
             "calculator" => 25,
             "notepad" => 500,
             "office" => 5,
-            "files" | "approval" => 240,
+            "files" | "approval" | "research_export" => 240,
             "photos" => 88,
             "research" => 120,
             "local" => 160,
@@ -241,10 +242,11 @@ fn revise(
     running(stop)?;
     check(
         (2..=6).contains(&jobs.len())
-            && jobs
-                .iter()
-                .enumerate()
-                .all(|(i, r)| r.valid(i) && (r.input.is_none() || transfer::eligible(&jobs, i))),
+            && jobs.iter().enumerate().all(|(i, r)| {
+                r.valid(i)
+                    && (r.input.is_none() || transfer::eligible(&jobs, i))
+                    && (r.tool != "research_export" || export::eligible(&jobs, i))
+            }),
     )?;
     let initial = origin(j, base, &source)?;
     let mut accepted = BTreeMap::new();
@@ -355,6 +357,9 @@ fn accept(
         .transpose()?;
     if prior.is_some_and(|v| v.seq >= actual.seq) {
         return Err(SCOPE.into());
+    }
+    if let Some(saved) = &actual.export {
+        saved.check_target(&revision, slot, prior.ok_or(SCOPE)?)?;
     }
     let verify_all = || -> Result<()> {
         running(stop)?;

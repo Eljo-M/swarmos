@@ -131,7 +131,7 @@ fn mixed_scopes_keep_requested_unsupported_work_in_the_plan() {
         (
             "Find papers about seagrass, then create a cited slide deck",
             "research",
-            "unsupported",
+            "research_export",
         ),
         (
             "Find duplicates in my folder, then make a checklist",
@@ -159,6 +159,26 @@ fn mixed_scopes_keep_requested_unsupported_work_in_the_plan() {
             "launch",
         ),
         ("Open Paint and export a snapshot", "launch", "unsupported"),
+        (
+            "Dig up four photos of meadow flowers, then open Clock",
+            "photos",
+            "launch",
+        ),
+        (
+            "Bring up five images of sea turtles, then launch Calculator",
+            "photos",
+            "launch",
+        ),
+        (
+            "Find six papers about plants, then update the existing deck",
+            "research",
+            "unsupported",
+        ),
+        (
+            "Collect three studies on reefs then save only a PDF",
+            "research",
+            "unsupported",
+        ),
     ] {
         let jobs = suggestions(goal);
         assert_eq!(jobs.len(), 2, "{goal}");
@@ -175,6 +195,14 @@ fn mixed_scopes_keep_requested_unsupported_work_in_the_plan() {
     assert_eq!(j[1].subject, "Paint");
     assert_eq!(j[2].subject, "herons");
     assert_eq!(j[2].count, 3);
+    let jobs = suggestions("Design a device, draft a schedule, and amend the manual");
+    assert_eq!(jobs.len(), 3);
+    assert_eq!(jobs[0].tool, "unsupported");
+    assert_eq!(jobs[2].tool, "unsupported");
+    let jobs = suggestions("Find five papers about grasses then compile a cited presentation");
+    assert_eq!(jobs[1].tool, "research_export");
+    assert_eq!(jobs[1].subject, jobs[1].task);
+    assert_eq!(jobs[1].after, Some(0));
 }
 #[test]
 fn a_model_cannot_expand_or_invent_picture_scope() {

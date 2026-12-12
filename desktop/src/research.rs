@@ -185,6 +185,15 @@ struct Batch {
     provider: Provider,
     items: Vec<records::Record>,
 }
+#[cfg(test)]
+pub(crate) fn queue_fixture(
+    base: &Path,
+    query: &str,
+    count: usize,
+    stop: &AtomicBool,
+) -> Result<Entry> {
+    collect(base, query, count, stop, tests::fixture_fetch, |_| {})
+}
 fn collect(
     base: &Path,
     query: &str,

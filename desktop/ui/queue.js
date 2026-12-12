@@ -13,6 +13,7 @@
   approval:['Connected tool','Task in Work',240,'Configure a connection in Work. Choose a tool, supply arguments and check the exact destination.'],
   photos:['Pictures','Public topic',88,'Windows asks before sharing this subject with Wikimedia Commons and saving previews.'],
   research:['Research','Public topic',120,'Review a DOI abstract search in Crossref and OpenAlex. Full articles are excluded.'],
+  research_export:['Research files','Requested output',240,'Use all abstracts from one accepted Research task. Save a local PDF, slide deck and workbook together.'],
   local:['Local search','Name to find',160,'Choose a folder to search by filename. No model or upload.'],
   unsupported:['Choose a tool','',0,'No matching action yet. Choose an available tool or leave the step out.']
  }
@@ -21,13 +22,18 @@
   receiptFields(a)
  const amount=(n,max)=>Number.isInteger(n)&&n>0&&n<=max
  const capacity=tool=>tool==='research'?60:tool==='photos'?12:1
+ const validLink=(jobs,i)=>{
+  const row=jobs[i]
+  return row.tool!=='research_export'||row.subject===row.task&&Number.isInteger(row.after)&&
+   row.after>=0&&row.after<i&&jobs[row.after]?.tool==='research'
+ }
  function proposal(p,{goal,model,count}){
   if(!p||p.model!==model.label||p.goal!==goal||!validRecord(p.anchor)||p.anchor.count!==3||!Array.isArray(p.jobs)||
     p.jobs.length<2||p.jobs.length>6||!amount(p.workers,Math.min(count||4,p.jobs.length)))return false
   return p.jobs.every(({tool,subject,task,after,count},i)=>
    typeof tool==='string'&&Object.hasOwn(routes,tool)&&textOK(task,240)&&task.trim()&&goal.includes(task)&&
    textOK(subject,routes[tool][2])&&(!subject||task.includes(subject))&&amount(count,capacity(tool))&&
-   (after===null||Number.isInteger(after)&&after>=0&&after<i))
+   validLink(p.jobs,i)&&(after===null||Number.isInteger(after)&&after>=0&&after<i))
  }
  const canonical=s=>s.replace(/\s+/g,'').replace(/×/g,'*').replace(/−/g,'-')
  const normalizeApp=s=>s.trim().replace(/[A-Z]/g,c=>c.toLowerCase()).replace(/^microsoft /,'')
@@ -112,7 +118,7 @@
   const journalLink=addButton(head,'Order receipt',()=>{if(journal)openReceipt(journal.receipt)})
   journalLink.hidden=true
   changed.hidden=true
-  foot.append(make('p','Accept each result before reviewing dependent tasks. A step shares no content unless you link a Calculator result to Notepad.'))
+  foot.append(make('p','Accept each result before reviewing dependent tasks. Linked steps can use a Calculator number in Notepad or an accepted collection in Research files.'))
   const add=addButton(foot,'Add task',()=>{if(!busy&&entries.length<6){edit();row();sync()}})
   // A single, plan-local navigator follows the user into a long review.
   // It can only reveal the requested row, never dispatch or approve it.
@@ -169,6 +175,10 @@
    if(!activePlans.has(plan)||!card.isConnected||current!=='chat'||stop!==stopGeneration||
      JSON.stringify(snapshot())!==data||row.skip||row.record)return false
    if(linked)return true
+   if(row.snapshot().tool==='research_export'){
+    feedback.textContent='Cannot verify the accepted collection. Check the linked Research task and try again.'
+    return false
+   }
    if(row.snapshot().input){
     feedback.textContent='The Calculator result could not be linked. Review the previous task and try again.'
     return false
@@ -227,6 +237,7 @@
    subject.autocomplete='off';subject.spellcheck=false
    qty.type='number';qty.min=1;qty.max=12;qty.value=initial?.count||1
    const slot=()=>after.value===''?null:Number(after.value)
+   const researchParent=()=>slot()!==null&&entries[slot()]?.snapshot().tool==='research'
    const allows=()=>slot()===null||entries[slot()].verified
    // Only the operator can request a result link. A model plan never sets it.
    const transfer=make('label','','queueTransfer'),link=make('input'),sourceName=make('span')
@@ -263,7 +274,7 @@
    function refresh(lock){
     if(!r.record&&researchReview&&!researchReview()){
      discard()
-     feedback.textContent='The plan changed. Review this search again before collecting sources.'
+     feedback.textContent=type.value==='research_export'?'The plan changed. Review the accepted collection again.':'The plan changed. Review this search again before collecting sources.'
     }
     if(localReview&&!r.record&&reviewStamp!==stopGeneration){
      localReview=false
@@ -305,6 +316,10 @@
     for(const el of [type,after,subject,qty])el.disabled=lock||r.skip||!!r.record
     after.disabled||=!i
     review.disabled=lock||waiting||key==='unsupported'
+    if(key==='research_export'&&!researchParent()){
+     hint.textContent='Set Start to an earlier Research task. You must accept its complete collection before exporting.'
+     review.disabled=true
+    }
     review.hidden=!!r.record||r.skip
     review.textContent=linked()?'Review linked number':localReview&&module.childElementCount?'Continue review':
       key==='approval'?'Configure tool':key==='photos'?'Review in Windows…':'Review'
@@ -316,7 +331,7 @@
     else if(feedback.textContent.startsWith('Waiting for a confirmed result'))feedback.textContent=''
    }
    function discard(){
-    generation++;localReview=false;researchReview=null;module.replaceChildren();feedback.textContent=''
+    generation++;localReview=false;researchReview=null;r.collection=null;module.replaceChildren();feedback.textContent=''
     if(handoff?.owner===r)release()
    }
    for(const field of [subject,qty,after,type,link])field.oninput=()=>{
@@ -337,6 +352,7 @@
     if(busy||scanning||r.record||r.skip||!allows()||!activePlans.has(plan)||!card.isConnected)return
     if(localReview&&module.childElementCount){module.scrollIntoView({block:'start'});return}
     const key=type.value,transfer=linked(),v=transfer?'Calculator result from task '+(slot()+1):value()
+    if(key==='research_export'&&!researchParent())return
     const number=qty.valueAsNumber,warning=issue(key,v,number)
     if(warning){
      feedback.textContent=warning
@@ -481,9 +497,31 @@
       if(!currentTask()||subject!==v||actual?.requested!==number||anchor?.count!==5||
          !Number.isInteger(actual.abstracts)||actual.abstracts<0||actual.abstracts>number||
          complete!==(actual.abstracts===number))return false
-      return observe(anchor,record,label,complete,scope)
+      const observed=observe(anchor,record,label,complete,scope)
+      if(observed&&complete&&actual.collection?.run===anchor.run&&actual.collection.anchor===anchor)
+       r.collection=actual.collection
+      return observed
      }
      window.prepareResearch({query:v,count:number},child)
+    }
+    else if(key==='research_export'){
+     const source=slot(),parent=entries[source],collection=parent?.collection
+     const active=()=>sealed===true&&revision===journal?.run&&version===generation&&stop===stopGeneration&&
+      activePlans.has(plan)&&card.isConnected&&!r.record&&!r.skip&&source===slot()&&researchParent()&&
+      parent.verified&&parent.acceptedRun&&collection&&collection===parent.collection&&
+      collection.run===parent.observedRun&&collection.complete&&collection.abstracts===parent.snapshot().count&&
+      collection.sources.length===collection.abstracts&&JSON.stringify(snapshot())===journal.data
+     if(!active()||typeof window.attachResearchActions!=='function'){
+      discard();feedback.textContent='The complete accepted source collection is unavailable. Check the research task.';sync();return
+     }
+     researchReview=active
+     const label='Task '+(source+1)+' · '+collection.query+' · '+collection.abstracts+' accepted abstracts'
+     node.append(make('b',label),make('p','Review the full collection for Study.pdf, Briefing.pptx and Evidence.xlsx. No new search.'))
+     window.attachResearchActions(node,collection,()=>[],{binding:{revision,slot:i},active,
+      observe:(result,proof)=>{
+       if(!active()||result.source_run!==collection.run||result.anchor?.count!==11)return false
+       return observe(result.anchor,proof,'Research files saved',true,label+'\n'+result.files.map(f=>f.name).join(' · '))
+      }})
     }
     else if(key==='local')window.prepareLocalSearch({query:v},child)
     else if(key==='launch')await action('Looking up apps',()=>window.runLauncher({query:v},child))
@@ -514,7 +552,7 @@
       value.outline.length>=2&&value.outline.length<=6&&value.outline.every((item,i)=>
        item&&Object.hasOwn(routes,item.tool)&&textOK(item.task,240)&&item.task.trim()&&goal.includes(item.task)&&
        textOK(item.subject,routes[item.tool][2])&&item.task.includes(item.subject)&&amount(item.count,capacity(item.tool))&&
-       (item.after===null||i>0&&item.after===i-1))){
+       validLink(value.outline,i)&&(item.after===null||i>0&&item.after===i-1))){
       outline=value.outline
       reason=value.notice+' Check the steps taken from your message. No app has run.'
     }else reason='The proposed order could not be verified. Choose tools manually.'

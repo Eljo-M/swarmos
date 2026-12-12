@@ -137,6 +137,11 @@ assert.deepEqual(parse('Open Notepad and type “Do not open Paint and close Wor
 assert.deepEqual(parse('Type hello in Notepad'),{kind:'notepad',text:'hello'})
 // Multiple operations need an editable plan even without a named Windows app.
 for(const input of ['Search my files for invoices and create a checklist',
+ 'Design a device, draft a schedule, and amend the manual',
+ 'Bring up three photos of desert flowers, then launch Clock',
+ 'Dig up six images of sea turtles, then open Paint',
+ 'Create a scale mockup, prepare a cost estimate, and revise the agenda',
+ 'Find five papers about grasses then compile a cited presentation',
  'Collect studies on biodiversity, then prepare a short report',
  'Find five photos of kingfishers and compare the results',
  'Locate my files named notes and find 2 pictures of pelicans',
