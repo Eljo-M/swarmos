@@ -66,6 +66,9 @@
   // These shortcuts only focus existing review screens or prepare a draft.
   const app=(label,fn,aliases='')=>add(label,'Windows apps',fn,'use this pc '+aliases)
   app('Inspect an open window',()=>window.openAccess(),'controls UI automation')
+  app('Compare open windows',()=>window.openAccess({compare:true}),'read only inspect multiple parallel controls')
+  app('Start a manual task queue',()=>window.startManualQueue(),'plan multiple tasks connected tools multi app')
+  app('Draft “Open Calculator and Notepad”',()=>window.draftTask('Open Calculator and Notepad',true),'multi app launch together')
   app('Prepare a Notepad draft',()=>window.openNotepad(),'write text editor')
   app('Create files in Excel or Word',()=>window.openOffice(),'office spreadsheet document')
   app('Set up Calculator',()=>{tab('pc');visit($('expr'))},'calculate arithmetic')

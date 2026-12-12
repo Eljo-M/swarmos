@@ -158,6 +158,7 @@ function syncRoute(route){
   if(!pictureSizing)regularCount=Number(slider.value)
   pictureSizing=true
   slider.max=String(route.count)
+  slider.style.setProperty('--size-steps',route.count)
   const n=window.taskIntent.workers(route,$('mode').value,rec,slider.value)
   if(rec)slider.value=String(n)
   text('sizeValue',String(n))
@@ -167,6 +168,7 @@ function syncRoute(route){
   slider.title=$('recommend').title=many?'Limit the total number of active workers across all searches.':'Each available worker handles one picture at a time. One Index search is shared.'
  }else if(!busy&&pictureSizing){
   pictureSizing=false;slider.max='4';slider.value=String(regularCount)
+  slider.style.removeProperty('--size-steps')
   if($('members').childElementCount===1&&['statusCoordinator','statusAssistant'].some(id=>$(id)?.textContent==='Idle'))
    text('howMany',solo?'Solo':rec?'Recommended':regularCount+(regularCount===1?' agent':' agents'))
   const range=$('mode').value==='auto'?'0–4':'2–4'
@@ -174,6 +176,7 @@ function syncRoute(route){
   slider.setAttribute('aria-valuetext',rec?'Recommended, '+range+' agents':slider.value)
   slider.title=$('recommend').title='Choose a fixed number of specialists or let your model decide.'
  }
+ if(!pictureSizing&&!busy&&rec)text('sizeValue',$('mode').value==='auto'?'0–4':'2–4')
  if(!$('welcome').hidden){
   const description=solo?'Chat directly with your selected model.':
       $('mode').value==='auto'?'Type your own task or choose a tool. Plan work for multiple deliverables.':'Your model assigns roles and divides the work.'
@@ -256,7 +259,7 @@ function stageTask(route){
 function syncChat(){
  const frozen=!!busy||scanning
  $('actionsMenu').disabled=!!busy
- for(const b of document.querySelectorAll('#chat button,#chat select,#library,#swap,#newchat,#picker [data-source],#choices button'))b.disabled=frozen
+ for(const b of document.querySelectorAll('#chat button:not(.assignmentPick),#chat select,#library,#swap,#newchat,#picker [data-source],#choices button'))b.disabled=frozen
  for(const b of document.querySelectorAll('#pc button,#pc input,#panels button,#panels input,#sizing input'))b.disabled=frozen
  const blocked=frozen||!displayReady()
  $('display').disabled=frozen||readingDisplays||!displays.length||(displays.length===1&&!mustSelect)
@@ -334,12 +337,14 @@ window.syncChat=syncChat
 }
 $('cancel').onclick=()=>$('stop').click()
 let assignments=[]
-function member(id,name,task,color,stateText){
- const row=line('','member '+color)
- const card=line('');card.append(make('b',name),make('small',task));card.title=task
+function member(id,name,task,color,stateText,pick){
+ const row=make(pick?'button':'div','','member '+color)
+ if(pick){row.type='button';row.classList.add('assignmentPick');row.onclick=pick}
+ const card=make('span');card.append(make('b',name),make('small',task));card.title=task
  const state=make('small',stateText);state.id='status'+id
- row.append(line('','pointer'),card,state)
+ row.append(make('span','','pointer'),card,state)
  $('members').append(row)
+ return row
 }
 function team(){
  assignments=[]
@@ -347,7 +352,7 @@ function team(){
  const range=auto?'0–4':'2–4'
  text('sizeValue',$('recommend').checked?range:$('size').value)
  text('howMany',solo?'Solo':$('recommend').checked?'Recommended':$('size').value+($('size').value==='1'?' agent':' agents'))
- const description=$('recommend').checked?'Model chooses '+range+' agents. Move the slider to choose a fixed count.':'Fixed count. Check Recommended to let the model choose.'
+ const description=$('recommend').checked?'Automatic · '+range+' agents. Adjust the scale for a fixed count.':'Fixed count. Check Recommended to let the model choose.'
  $('size').setAttribute('aria-valuetext',$('recommend').checked?'Recommended, '+range+' agents':$('size').value)
  $('size').title=$('recommend').title=description+' Coordinator is additional.'
  text('explain',solo?'Chat directly with the model you choose.':auto?'Your model can answer directly or assemble a team for the task.':'Your model assigns each agent a role and divides the work.')
@@ -362,6 +367,7 @@ function sizing(){
  team()
 }
 $('size').oninput=()=>{$('recommend').checked=false;sizing()}
+$('size').onclick=()=>{if($('recommend').checked){$('recommend').checked=false;sizing()}}
 $('recommend').onchange=sizing
 $('mode').onchange=sizing
 $('prompt').oninput=syncChat
@@ -378,6 +384,21 @@ window.draftTask=(prefix,fixed=false)=>{
 }
 for(const b of document.querySelectorAll('[data-prompt]'))b.onclick=()=>window.draftTask(b.dataset.prompt,b.hasAttribute('data-fixed'))
 $('homeConnections').onclick=()=>window.openMcpConnections($('prompt').value)
+// An empty local queue never submits the composer draft or contacts a model.
+window.startManualQueue=()=>{
+ if(busy||scanning||!window.prepareQueue)return
+ const count=$('mode').value==='single'?1:$('recommend').checked?0:Number($('size').value)
+ tab('chat')
+ const node=line('','turn'),work=line('','contributions'),status=line('','status')
+ node.append(status,work)
+ $('welcome').hidden=$('starters').hidden=true
+ $('messages').append(node)
+ turns++
+ window.prepareQueue({goal:'',model:null,count},{node,work,status})
+ syncChat()
+ node.querySelector('.taskQueue summary')?.focus({preventScroll:true})
+ node.scrollIntoView({block:'start'})
+}
 function scrollEnd(){$('stream').scrollTop=$('stream').scrollHeight}
 function evidence(name,anchor){
  const d=make('details')
@@ -415,8 +436,89 @@ function retireTeam(stopped){
  for(const state of $('members').querySelectorAll('.member>small')){
   if(['Working','Loading','Waiting','Queued','Review','Idle','Searching','Selecting','Fetching','Retrying'].includes(state.textContent)){
    state.textContent=state.textContent==='Queued'?'Not started':stopped?'Stopped':'Interrupted'
+   const item=activeTurn?.participants?.get(state.id.slice(6))
+   if(item)item.state.textContent=state.textContent
   }
  }
+}
+// Keep a single slot identity across the assigned task, sidebar and draft.
+// Multiple agents can share a role and finish out of order.
+function assignmentRow(panel,plan,i,a){
+ const key='agent'+(i+1),name=(i+1)+' · '+a.role,color=['mint','lilac','sky','peach'][i]
+ const task=a.task.startsWith('Independent check')?'App-assisted check · '+a.task:a.task
+ const button=make('button','','assignmentPick '+color),state=make('small','Queued')
+ const title=make('span');title.append(make('b',name),make('span',task))
+ button.type='button'
+ button.append(make('span','','pointer'),title,state)
+ const pick=()=>{
+  if(!button.isConnected)return
+  const chosen=panel.follow===key?'':key
+  panel.follow=chosen
+  for(const [id,item] of panel.participants){
+   for(const b of [item.button,item.side])b.setAttribute('aria-pressed',String(id===chosen))
+  }
+  const detail=panel.work.querySelector('details[data-agent="'+key+'"]')
+  if(detail)detail.open=!!chosen
+  else if(chosen)plan.open=true
+  if(chosen)(detail||button).scrollIntoView({block:'nearest'})
+ }
+ button.onclick=pick
+ const side=member(key,name,task,color,'Queued',pick)
+ for(const b of [button,side]){
+  b.setAttribute('aria-pressed','false')
+  b.title='Follow this assignment and open its draft when available'
+ }
+ panel.participants.set(key,{name,button,side,state})
+ plan.append(button)
+}
+function updateAssignment(panel,key,value){
+ const item=panel.participants?.get(key)
+ if(!item)return
+ item.state.textContent=value
+ item.side.lastElementChild.textContent=value
+ if(value==='Done'||value==='Limited'){
+  const detail=panel.work.querySelector('details[data-agent="'+key+'"]')
+  if(!detail)return
+  if(panel.follow===key)detail.open=true
+  for(const b of [item.button,item.side])b.title='Show or hide this draft'
+  detail.ontoggle=()=>{
+   if(!detail.open&&panel.follow===key){
+    panel.follow=''
+    for(const b of [item.button,item.side])b.setAttribute('aria-pressed','false')
+   }
+  }
+ }
+}
+// Only report observed setup. A server route has no measured local slots,
+// CPU budget or model load, and does not establish the provider was contacted.
+function runtimeReady(panel,body,r){
+ const remote=body==='Server'||body==='Online'
+ if(!remote&&!/^(?:CPU|Vulkan(?:0|[1-9]\d?))$/.test(body))return
+ const route=body==='Server'?'Server route':body==='Online'?'Online route':body
+ const stages=panel.routes?['Planner','Worker','Reviewer']:[panel.solo?'Solo':'Team']
+ const phase=r===undefined&&!panel.routes?stages[0]:r?.phase
+ const index=stages.indexOf(phase)
+ if(index<0||index<=(panel.lastRuntime??-1))return
+ if(r!==undefined&&(!r||r.backend!==body||!Number.isSafeInteger(r.elapsed_ms)||r.elapsed_ms<0||
+    !Number.isSafeInteger(r.ready_utc_ms)||r.ready_utc_ms<=0||typeof r.reused!=='boolean'||
+    (remote?r.slots!==null||r.cpu_percent!==null||r.reused:
+     ![1,2].includes(r.slots)||!Number.isInteger(r.cpu_percent)||r.cpu_percent<10||r.cpu_percent>90||r.cpu_percent%5)))return
+ if(!panel.runtimeInfo){
+  const d=make('details','','runtimeInfo')
+  d.append(make('summary'),make('p','Observed setup time includes prompts. Slots indicate capacity. Server and online routes report no provider hardware or inference time.'))
+  panel.work.prepend(d)
+  panel.runtimeInfo=d
+ }
+ panel.lastRuntime=index
+ panel.runtime=body
+ const duration=r?(r.elapsed_ms<1000?r.elapsed_ms+' ms':(r.elapsed_ms/1000).toFixed(1)+' s')+' setup':''
+ const slots=r&&!remote?r.slots+(r.slots===1?' slot':' slots'):''
+ const row=[phase,route,slots,duration].filter(Boolean).join(' · ')
+ const facts=remote?'Route setup only':r?r.cpu_percent+'% CPU cap'+(r.reused?' · Runner reused':''):''
+ panel.runtimeInfo.firstChild.textContent=row
+ const item=line('','runtimeStage')
+ item.append(make('b',phase+' · '+route),make('span',[slots,duration,facts].filter(Boolean).join(' · ')))
+ panel.runtimeInfo.lastChild.before(item)
 }
 $('stop').addEventListener('click',()=>{
  if(busy!=='Thinking'||!activeTurn)return
@@ -428,11 +530,13 @@ const agentEvents=window.__TAURI__.event.listen('agent-progress',({payload})=>{
  if(!activeTurn||busy!=='Thinking'||activeTurn.generation!==stopGeneration||
     !activeTurn.requestId||payload?.request_id!==activeTurn.requestId||!activeTurn.node.isConnected)return
  const {role,stage:state,text:body}=payload
+ if(typeof role!=='string'||typeof body!=='string'||typeof state!=='string')return
  if(state==='output_limit'){
   activeTurn.limits?.add(role)
   return
  }
  if(state==='connecting'&&['Worker','Reviewer'].includes(role)&&activeTurn.routes){
+  if(activeTurn.runtimeInfo)activeTurn.runtimeInfo.firstChild.textContent=role+' · Preparing route…'
   const next=role==='Worker'?'workers':'reviewer'
   activeTurn.status.textContent='Connecting '+next+' to '+modelTitle({label:body})+'…'
   text('hint',activeTurn.status.textContent)
@@ -440,8 +544,7 @@ const agentEvents=window.__TAURI__.event.listen('agent-progress',({payload})=>{
   return
  }
  if(role==='Runtime'&&state==='ready'){
-  activeTurn.runtime=body
-  text('modelInfo',info(selected)+' · '+body)
+  runtimeReady(activeTurn,body,payload.runtime)
   return
  }
  if(state==='routing'){
@@ -451,19 +554,21 @@ const agentEvents=window.__TAURI__.event.listen('agent-progress',({payload})=>{
  }
  if(state==='proposal'){if($('statusCoordinator'))text('statusCoordinator','Review');return}
  if(state==='assigned'){
- assignments=JSON.parse(body)
+ if(activeTurn.planned||role!=='Coordinator')return
+ let jobs
+ try{jobs=JSON.parse(body)}catch{return}
+ if(!Array.isArray(jobs)||jobs.length>4||jobs.some(a=>typeof a?.role!=='string'||typeof a?.task!=='string'))return
+ assignments=jobs
+ activeTurn.participants=new Map()
+ activeTurn.follow=''
  const n=assignments.length
- if($('recommend').checked){text('sizeValue',n||'Solo');if(n)$('size').value=n}
+ if($('recommend').checked)text('sizeValue',n||'Solo')
  text('howMany',n?n+(n===1?' agent':' agents'):'Direct answer')
  text('hint',n?'Starting '+n+(n===1?' agent':' agents')+'…':'Writing a reply…')
  if($('statusCoordinator'))text('statusCoordinator',activeTurn.routes?'Done':'Waiting')
  const planDetails=make('details','','assignments')
  planDetails.append(make('summary',n?'Team plan · '+n+(n===1?' assignment':' assignments'):'Plan · Direct answer'))
- for(const [i,a] of assignments.entries()){
- const task=a.task.startsWith('Independent check')?'App-assisted check · '+a.task:a.task
- member('agent'+(i+1),a.role,task,['mint','lilac','sky','peach'][i],'Queued')
- planDetails.append(line(a.role+' · '+task,'assignment'))
- }
+ for(const [i,a] of assignments.entries())assignmentRow(activeTurn,planDetails,i,a)
  if(activeTurn.routes){
   const m=catalog.get(activeTurn.routes.reviewer)
   if(m)member('Reviewer','Final review',modelTitle(m),'sky','Queued')
@@ -472,16 +577,19 @@ const agentEvents=window.__TAURI__.event.listen('agent-progress',({payload})=>{
  activeTurn.planned=true
  return
  }
+ const item=activeTurn.participants?.get(role)
+ if(role.startsWith('agent')&&(!item||['Done','Limited'].includes(item.state.textContent)))return
  const status=$('status'+role)
  if(status&&['working','done'].includes(state))status.textContent=state==='working'?'Working':
   activeTurn.limits?.has(role)?'Limited':'Done'
- if(body&&state==='done'){
+ if(item&&body&&state==='done'){
  const detail=make('details');detail.dataset.agent=role
- detail.append(make('summary',assignments[Number(role.slice(5))-1]?.role||role),line(body,'body'))
+ detail.append(make('summary',item.name),line(body,'body'))
  activeTurn.work.append(detail)
  }
+ if(item&&status)updateAssignment(activeTurn,role,status.textContent)
  activeTurn.status.textContent=role==='Model'?'Connecting to '+body+'…':role==='Coordinator'&&!activeTurn.planned?'Choosing a team…':role.startsWith('agent')?'Working on assignments…':assignments.length?'Combining contributions…':'Writing a reply…'
- const complete=assignments.filter((_,i)=>$('statusagent'+(i+1))?.textContent==='Done').length
+ const complete=assignments.filter((_,i)=>['Done','Limited'].includes($('statusagent'+(i+1))?.textContent)).length
  text('hint',role==='Model'?'Connecting to model…':role.startsWith('agent')?complete+' of '+assignments.length+' assignments complete':activeTurn.status.textContent)
 })
 async function desktops(turn,generation=stopGeneration){
@@ -579,6 +687,7 @@ function showTurn(turn,panel){
    window.renderReply?.(output,agent.output,'agent')
   }
   originalDraft(section,agent.draft,agent.output)
+  updateAssignment(panel,key,limited?'Limited':'Done')
  }
  panel.work.classList.add('completedTeam')
  const submittedPlan=panel.work.querySelector('.assignments')
@@ -617,7 +726,7 @@ function showTurn(turn,panel){
  originalDraft(panel.node,turn.draft,turn.answer)
  if(turn.agents.length)panel.node.append(line('Save to Windows keeps the answer and agent contributions. Office opens a separate review.','exportScope'))
  panel.node.append(controls)
- scrollEnd()
+ if(!panel.follow||!panel.node.contains(document.activeElement)&&!$('members').contains(document.activeElement))scrollEnd()
 }
 function confirmSelected(m){
  if(!m)return false
@@ -640,7 +749,8 @@ async function modelTurn(panel,prompt,mode,discussOnly=false){
    panel.work.replaceChildren();panel.planned=false
    panel.status.textContent='Connecting…'
   }
-  panel.generation=generation;panel.requestId=requestId
+  panel.generation=generation;panel.requestId=requestId;panel.participants=null;panel.follow=''
+  panel.runtimeInfo?.remove();panel.runtimeInfo=null;panel.lastRuntime=-1;panel.solo=mode==='single'
   panel.routes=routes;panel.limits=new Set()
   if(routes){
    assignments=[]
@@ -661,7 +771,13 @@ async function modelTurn(panel,prompt,mode,discussOnly=false){
    failed=true
    retireTeam(generation!==stopGeneration)
    offerRecovery(panel,prompt,generation!==stopGeneration,err)
-  }finally{activeTurn=null}
+  }finally{
+   if(panel.runtimeInfo){
+    const count=panel.runtimeInfo.querySelectorAll('.runtimeStage').length
+    panel.runtimeInfo.firstChild.textContent=count>1?'Runtime · '+count+' stages':panel.runtimeInfo.querySelector('b').textContent+' · Setup'
+   }
+   activeTurn=null
+  }
  })
  if(failed){focusTurn(panel);return false}
  if(!live())return false

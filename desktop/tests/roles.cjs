@@ -25,7 +25,8 @@ async function check(browser,width,light){
     {id:'C',label:'Reviewer',provider:'OpenAI',bytes:0,parts:1}]
   let job
   const anchor=(n=1)=>({v:1,run:String(n).padStart(32,'a'),count:8,public_key:'f'.repeat(64),final_hash:'d'.repeat(64),nonce:'1'.repeat(64)})
-  window.__TAURI__={event:{listen:async()=>()=>{}},core:{invoke:async(cmd,args)=>{
+  const listeners={}
+  window.__TAURI__={event:{listen:async(name,fn)=>{listeners[name]=fn;return ()=>{}}},core:{invoke:async(cmd,args)=>{
    if(cmd==='inventory')return models
    if(cmd==='office_status')return {excel:'missing',word:'missing'}
    if(cmd==='displays'||cmd==='online_saved')return []
@@ -33,6 +34,20 @@ async function check(browser,width,light){
    calls.push([cmd,structuredClone(args)])
    if(cmd==='converse'){
     const split=!!args.routes
+    const emit=(phase,backend,slots,cpu_percent,reused=false,request_id=args.requestId)=>{
+     listeners['agent-progress']({payload:{request_id,role:'Runtime',stage:'ready',text:backend,
+      runtime:{phase,backend,slots,cpu_percent,reused,elapsed_ms:2222,ready_utc_ms:4222}}})
+    }
+    if(split){
+     emit('Planner','CPU',2,60,false,'a'.repeat(32))
+     emit('Planner','<img src=x>',1,70)
+     emit('Planner','CPU',9,65)
+     emit('Planner','CPU',1,60)
+     emit('Worker','Vulkan0',2,45,true)
+     emit('Planner','CPU',2,65)
+     emit('Reviewer','Online',1,65)
+     emit('Reviewer','Online',null,null)
+    }else emit('Solo','Server',null,null)
     return {id:'turn',model:split?'Reviewer':'Local',prompt:args.prompt,answer:'**Final** <img src=x>',agents:split?[{role:'Writer',task:'Create a schedule',output:'Brief'}]:[],anchor:anchor(),
      role_usage:split?models.map((m,i)=>({role:['Planner','Worker','Reviewer'][i],model:m.label,provider:m.provider,calls:1})):undefined}
    }
@@ -83,7 +98,13 @@ async function check(browser,width,light){
   assert.match(data.requestId,/^[a-f0-9]{32}$/)
   assert.equal(await el('.roleUsage .roleCredit').count(),3)
   assert.match(await el('.roleUsage summary').innerText(),/3 model requests/)
+  assert.deepEqual(await el('.runtimeStage b').allTextContents(),['Planner · CPU','Worker · Vulkan0','Reviewer · Online route'])
+  assert.match(await el('.runtimeStage').nth(1).textContent(),/2 slots · 2.2 s setup · 45% CPU cap · Runner reused/)
+  assert.doesNotMatch(await el('.runtimeStage').last().textContent(),/CPU|slot|Runner/)
+  assert.doesNotMatch(await id('modelInfo').textContent(),/Vulkan|Online route/)
   await send('single')
+  assert.equal(await id('sizing').isVisible(),false)
+  assert.match(await el('.runtimeStage').last().textContent(),/Solo · Server route.*Route setup only/)
   assert(!Object.hasOwn((await last())[1],'routes'))
   assert.equal(await el('#messages img').count(),0)
   await id('prompt').fill('Prepare material for the community seed swap.')

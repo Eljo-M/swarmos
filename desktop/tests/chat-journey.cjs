@@ -32,6 +32,9 @@ async function check(browser,width,height,light){
    if(n==='converse'){
     const team=[{role:'Designer',task:'Plan the planting table and display labels.'},{role:'Editor',task:'Prepare the event setup schedule.'},{role:'Designer',task:'Organize the seed packet exchange.'}]
     const evt=(role,stage,text)=>listeners['agent-progress']({payload:{request_id:arg.requestId,role,stage,text}})
+    window.progress=evt
+    listeners['agent-progress']({payload:{request_id:arg.requestId,role:'Runtime',stage:'ready',text:'CPU',
+     runtime:{phase:'Team',backend:'CPU',slots:2,cpu_percent:65,reused:false,elapsed_ms:377,ready_utc_ms:1040}}})
     window.staleProgress=request_id=>listeners['agent-progress']({payload:{request_id,role:'agent3',stage:'done',text:'Wrong request'}})
     if(runMode==='proposal')evt('Coordinator','proposal','')
     else{
@@ -72,12 +75,32 @@ async function check(browser,width,height,light){
  }
  try{
   await p.goto(base+'index.html');await p.waitForFunction(()=>!scanning&&selected)
+  assert(await p.locator('#recommend').isChecked())
+  assert.equal(await p.locator('#sizeValue').innerText(),'0–4')
+  assert.equal(await p.locator('#size').evaluate(n=>getComputedStyle(n).appearance),'none')
   await start('late','desks')
   assert.deepEqual(await roster(),['Waiting','Working','Done','Queued'])
+  const people=last.locator('.assignments .assignmentPick')
+  assert.deepEqual(await people.locator('small').allTextContents(),['Working','Done','Queued'])
+  assert.deepEqual(await people.locator('b').allTextContents(),['1 · Designer','2 · Editor','3 · Designer'])
+  await people.nth(1).press('Enter')
+  assert.equal(await last.locator('[data-agent=agent2][open]').count(),1)
+  assert.equal(await p.locator('#members .assignmentPick').nth(1).getAttribute('aria-pressed'),'true')
+  assert.equal(await last.locator('.runtimeInfo summary').textContent(),'Team · CPU · 2 slots · 377 ms setup')
+  await p.evaluate(()=>{
+   progress('agent2','working','')
+   progress('agent2','done','Duplicate draft')
+   progress('agent5','done','Unknown worker')
+   progress('Coordinator','assigned','[]')
+  })
+  assert.equal(await people.count(),3)
+  assert.equal(await last.locator('[data-agent]').count(),1)
+  assert.doesNotMatch(await last.innerText(),/Duplicate draft|Unknown worker/)
   await p.keyboard.press('Escape')
   assert.match(await last.locator('.status').innerText(),/Stopping/)
   await finish()
   assert.deepEqual(await roster(),['Stopped','Stopped','Done','Not started'])
+  assert.deepEqual(await people.locator('small').allTextContents(),['Stopped','Done','Not started'])
   assert.deepEqual(await sent(),['converse','halt'])
   assert.deepEqual(await p.evaluate(()=>[turns,current,!!hostTurn]),[0,'chat',false])
   assert.equal(await p.locator('#chatProof details,.turn>.body').count(),0)
@@ -109,7 +132,14 @@ async function check(browser,width,height,light){
   await p.evaluate(id=>{for(const candidate of [id,null,undefined,'invalid','f'.repeat(32)])staleProgress(candidate)},ids[0])
   assert.deepEqual(await roster(),['Waiting','Working','Done','Queued'])
   assert.equal(await last.locator('[data-agent=agent3]').count(),0)
+  const picks=width>1010?p.locator('#members .assignmentPick'):people
+  await picks.nth(2).click()
+  assert.equal(await people.nth(2).getAttribute('aria-pressed'),'true')
+  await p.locator('#cancel').focus()
   await finish()
+  assert.equal(await last.locator('[data-agent=agent3][open]').count(),1)
+  assert.equal(await last.locator('[data-agent=agent1][open]').count(),0)
+  assert.deepEqual(await people.locator('small').allTextContents(),['Done','Done','Done'])
   assert.equal(await p.locator('#dock').getAttribute('data-shape'),'folded')
   assert.equal(await last.locator('.assignments[open]').count(),0)
   assert.deepEqual(await last.locator('[data-agent]>summary').allTextContents(),['1 · Designer','2 · Editor','3 · Designer'])

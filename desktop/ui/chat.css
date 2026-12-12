@@ -90,11 +90,21 @@ body:is([data-view=seats],[data-view=log],:is([data-view=pc],[data-view=panels])
 #csvPreview pre{margin-block:17px;line-height:1.7}
 #tools #attach{gap:4px;padding-inline:8px}
 @media(max-width:1150px){#tools{gap:5px}#chooseModel{max-width:44%}.build{padding-right:0}}
-.member>div:nth-child(2){min-width:0;flex:1}
+.member>:nth-child(2){min-width:0;flex:1}
 .member small{overflow-wrap:anywhere}
 .member .pointer{flex-shrink:0}
 .assignment{color:var(--dim);padding:7px 0}
 .assignments[open]{border-bottom:1px solid var(--edge);margin-bottom:10px}
+#members .assignmentPick,.turn .assignments .assignmentPick{width:100%;color:var(--fg);background:transparent;border:0;text-align:left;line-height:1.45;font-weight:400}
+#members .assignmentPick{display:flex;justify-content:flex-start;padding:7px 5px;margin:-7px -5px;width:calc(100% + 10px)}
+.turn .assignments .assignmentPick{display:grid;grid-template-columns:15px minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:7px;font-size:13px}
+.assignments .assignmentPick>span:nth-child(2){color:var(--dim);overflow-wrap:anywhere}
+.assignments .assignmentPick b{color:var(--fg);font-weight:550;margin-right:9px}
+.assignments .assignmentPick small{color:var(--dim);font-size:12px}
+.assignments .assignmentPick .pointer{width:13px;height:13px;align-self:start;margin-top:3px}
+#members .assignmentPick:hover,.turn .assignments .assignmentPick:hover{background:var(--soft)}
+#members .assignmentPick[aria-pressed=true],.turn .assignments .assignmentPick[aria-pressed=true]{background:color-mix(in srgb,var(--agent) 11%,transparent);box-shadow:inset 2px 0 var(--agent)}
+@media(max-width:600px){.assignments .assignmentPick b{display:block}.turn .assignments .assignmentPick{padding-inline:4px}}
 #sizing{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:12px;color:var(--dim);padding:0 6px 12px}
 #sizing label:first-child{gap:7px;padding-right:13px;border-right:1px solid var(--edge)}
 #sizing #recommend{margin:0;width:14px;height:14px}
@@ -103,7 +113,19 @@ body:is([data-view=seats],[data-view=log],:is([data-view=pc],[data-view=panels])
 #sizing label{display:flex;gap:5px;align-items:center;cursor:pointer}
 #sizing #size{width:clamp(78px,9vw,116px);padding:0;border:none;height:18px;margin:0}
 #sizeHelp{color:var(--muted);white-space:nowrap}
-#size:not(.manual){opacity:.63}
+/* In Recommended there is no fixed value. Keep the scale reachable with
+   Tab, arrows and pointer input, without implying a chosen manual count. */
+#sizing #size:not(.manual){
+ appearance:none;border-radius:5px;
+ background:radial-gradient(circle,var(--dim) 2px,transparent 2.5px) left/ calc(100% / var(--size-steps,4)) 100% repeat-x,
+  linear-gradient(var(--edge),var(--edge)) center/100% 2px no-repeat
+}
+#sizing #size:not(.manual)::-webkit-slider-thumb{appearance:none;background:transparent;width:14px;height:18px}
+#sizing #size:not(.manual):hover{background-color:var(--soft)}
+.runtimeInfo{font-size:12px;line-height:1.5;color:var(--dim);font-variant-numeric:tabular-nums}
+.runtimeInfo .runtimeStage{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:6px}
+.runtimeInfo b{font-weight:550;color:var(--fg)}
+.runtimeInfo p{font-size:12px;color:var(--dim);margin:8px 0 10px}
 #sizeValue{color:var(--accent);min-width:1.5em;text-align:center}
 body:is(:is([data-view=pc],[data-view=panels]),[data-view=seats]) main{overflow:hidden}
 body:is(:is([data-view=pc],[data-view=panels]),[data-view=seats]) .bar{flex:none}

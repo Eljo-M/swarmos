@@ -29,7 +29,7 @@ async function check(browser,width,light){
   window.__TAURI__={event:{listen:async()=>()=>{}},core:{invoke:async(cmd,args)=>{
    if(cmd==='inventory')return []
    if(cmd==='compute_info'&&JSON.stringify(args)==='{}')return {mode:'auto',threads:4,ram_mib:8192,free_mib:4096,vulkan:false,can_gpu:false,adapters:[],recommend_4b:false}
-   if(cmd==='displays')return []
+   if(cmd==='displays')return [0,1].map(i=>({id:'screen'+i,x:i*1280,y:0,width:1280,height:800,dpi:96,primary:!i}))
    if(cmd==='office_status')return {excel:'missing',word:'missing'}
    calls.push([cmd,structuredClone(args)])
    if(cmd==='launch_list')return structuredClone(entries)
@@ -57,6 +57,19 @@ async function check(browser,width,light){
   await p.goto(root+'index.html')
   await p.waitForFunction(()=>!scanning)
   const el=s=>p.locator(s)
+  await el('#windowsActions').click()
+  await p.getByRole('option',{name:/Compare open windows/}).click()
+  assert.equal(await p.evaluate(()=>current),'pc')
+  assert.match(await el('#accessStatus').innerText(),/Choose a display to compare two to four windows/)
+  await el('#display').selectOption('screen1')
+  assert.match(await el('#accessStatus').innerText(),/two to four windows for a read-only comparison/)
+  await p.evaluate(()=>tab('chat'))
+  await el('#windowsActions').click()
+  await p.getByRole('option',{name:/Open Calculator and Notepad/}).click()
+  assert.equal(await el('#prompt').inputValue(),'Open Calculator and Notepad')
+  assert.deepEqual(await p.evaluate(()=>taskIntent.parse($('prompt').value).apps),['Calculator','Notepad'])
+  assert.deepEqual(await p.evaluate(()=>calls),[])
+  await el('#prompt').fill('')
   await el('#windowsActions').press('Enter')
   await el('#actionSearch').fill('Visual Studio Code')
   assert.equal(await el('#actionList [role=option]').count(),1)
@@ -71,6 +84,11 @@ async function check(browser,width,light){
   await el('#windowsActions').click()
   await el('#actionSearch').fill('Paint')
   await p.keyboard.press('Enter')
+  assert.equal(await el('#prompt').inputValue(),'Open Paint')
+  assert.deepEqual(await p.evaluate(()=>calls),[])
+  await el('#windowsActions').click()
+  await p.getByRole('option',{name:/manual task queue/}).click()
+  assert.equal(await el('.taskQueue').count(),1)
   assert.equal(await el('#prompt').inputValue(),'Open Paint')
   assert.deepEqual(await p.evaluate(()=>calls),[])
   await p.evaluate(()=>{

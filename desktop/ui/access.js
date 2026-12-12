@@ -86,6 +86,8 @@
  }
  const readers=window.bindParallelAccess?.({windowsTask,resetList,proof,name,sameWindow})
  let compareRequested=false
+ const compareHint='Choose Find windows, then select two to four windows for a read-only comparison.'
+ const displayFirst='Choose a display to find open windows.',compareFirst='Choose a display to compare two to four windows.'
  const readAnchor=a=>a?.v===1&&a.count===2&&/^[a-f0-9]{32}$/.test(a.run||'')&&
   receiptFields(a)
  const position=c=>[c.x,c.y].every(Number.isSafeInteger)?'('+c.x+', '+c.y+')':''
@@ -186,8 +188,8 @@
   exactButton.disabled=exact.hidden||waiting||readingDisplays||!d||Date.now()>=listUntil||!!approval
   frameButton.disabled=diagnostic.hidden||waiting||readingDisplays||!d||Date.now()>=listUntil||!!approval
   $('findWindows').disabled=waiting||!d
-  if(!d&&!readingDisplays&&!windows.length)status('Choose a display to find open windows.')
-  else if(d&&$('accessStatus').textContent==='Choose a display to find open windows.')status('Window names and controls stay on this PC.')
+  if(!d&&!readingDisplays&&!windows.length)status(compareRequested?compareFirst:displayFirst)
+  else if(d&&[displayFirst,compareFirst].includes($('accessStatus').textContent))status(compareRequested?compareHint:'Window names and controls stay on this PC.')
   $('accessPreview').disabled=waiting||!d||!choice||choice.action==='write'&&!safeWrite()
   $('notepadRefresh').disabled=waiting||npChecking
   $('notepadPreview').disabled=waiting||npChecking||npStatus!=='ready'||!d||!safeDraft()
@@ -205,7 +207,7 @@
   if(busy)return
   tab('pc');resetList()
   compareRequested=compare===true
-  if(compareRequested)status('Choose Find windows, then select two to four windows for a read-only comparison.')
+  if(compareRequested)status(compareHint)
   $('accessQuery').value=plain(query).slice(0,140)
   $('accessIntent').value=plain(action).slice(0,140)
   sync();goto($('findWindows').disabled?'display':'findWindows')
