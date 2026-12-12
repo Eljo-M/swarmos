@@ -28,7 +28,7 @@ async function scenario(mode){
  const ctx={$,make,console,tab:()=>{},setTimeout:()=>1,clearTimeout(){},Date:{now:()=>now},text:(id,v)=>$(id).textContent=v,
   addButton:(parent,t,fn)=>{const b=make('button',t);b.onclick=fn;parent.append(b);return b},
   document:{querySelectorAll:()=>[]},current:'pc',busy:'',scanning:false,readingDisplays:false,
-  targetDisplay:null,displays:[{id:'display1'}],layoutKey:JSON.stringify,displayReady:()=>true,
+  targetDisplay:null,displays:[{id:'display1',x:-1280,y:-168,width:1280,height:800,dpi:96,primary:true}],layoutKey:JSON.stringify,displayReady:()=>true,
   refreshDisplays:async()=>true,stopGeneration:1,seatInk:{agent1:'green',agent2:'purple'},
   __TAURI__:{event:{listen:async(name,fn)=>{events[name]=fn;return ()=>{}}}},
   evidence:(name,a)=>records.push([name,a]),openReceipt(){},resetActivity(){},
@@ -64,6 +64,10 @@ async function scenario(mode){
      if(mode==='wrong-grant')report.approval='3'.repeat(64)
      if(mode==='swapped-lanes')lanes.reverse()
      if(mode==='wrong-marker')lanes[0].scan.markers[0].index=1
+     if(mode==='outside-x')lanes[0].scan.markers[0].x=0
+     if(mode==='outside-y')lanes[0].scan.markers[0].y=-169
+     if(mode==='too-early')lanes[0].scan.markers[0].elapsed_ms=198
+     if(mode==='long-scan')lanes[0].scan.end_us=14500001
      if(mode==='wrong-overlap')timeline.max_pair_overlap_us++
      if(mode==='partial'){lanes[0].scan=null;timeline.max_pair_overlap_us=0}
      if(mode==='empty'){lanes[0].scan.controls=[];lanes[0].scan.markers=[]}
@@ -119,7 +123,7 @@ async function scenario(mode){
  }
 }
 ;(async()=>{
- const modes=['ok','partial','empty','off','swapped','stale','expanded','edit','expiry','leave','declined','stop','review-stop','wrong-anchor','wrong-grant','swapped-lanes','wrong-marker','unexpected-markers','wrong-overlap']
+ const modes=['ok','partial','empty','off','swapped','stale','expanded','edit','expiry','leave','declined','stop','review-stop','wrong-anchor','wrong-grant','swapped-lanes','wrong-marker','unexpected-markers','wrong-overlap','outside-x','outside-y','too-early','long-scan']
  for(const mode of modes){try{await scenario(mode)}catch(e){console.error(mode);throw e}}
  console.log('Parallel Windows readers passed '+modes.length+' offline scenarios')
 })().catch(e=>{console.error(e);process.exitCode=1})
