@@ -43,7 +43,7 @@ struct Progress<'a> {
 pub struct Conversation {
     pub library: Vec<Model>,
     pub turns: Vec<Turn>,
-    pub export: Option<PathBuf>,
+    pub exports: std::collections::HashMap<String, PathBuf>,
 }
 impl Conversation {
     pub fn pin(&mut self, items: Vec<Model>) {
@@ -457,6 +457,6 @@ pub fn save(base: &Path, c: &mut Conversation, id: &str) -> Result<Anchor> {
         &chain.anchor,
     )?;
     create(&dir.join("anchor.json"), &bytes(&chain.anchor)?)?;
-    c.export = Some(dir);
+    c.exports.insert(format!("notes-{run}"), dir);
     Ok(chain.anchor)
 }

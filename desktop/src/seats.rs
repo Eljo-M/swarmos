@@ -71,6 +71,7 @@ impl Guest {
         Ok(())
     }
 }
+const COLUMNS: &str = include_str!("../guest/columns.py");
 const WRITER: &str = include_str!("../guest/writer.py");
 fn editor(role: &str) -> bool {
     matches!(role, "writer" | "reviewer")
@@ -100,7 +101,10 @@ fn spawn(guest: &Guest, role: &str, rows: &str) -> Result<std::process::Child> {
     ])
     .args(boundary(role).split_ascii_whitespace())
     .args(["/usr/bin/python3", "-I", "-B"]);
-    let input = if editor(role) {
+    let input = if role == "columns" {
+        cmd.args(["-c", COLUMNS]);
+        rows
+    } else if editor(role) {
         cmd.args(["-c", WRITER, role]);
         rows
     } else {
@@ -490,4 +494,161 @@ fn editor_text_is_data() {
     )
     .unwrap();
     assert_eq!(res.text, format!("{input}\n"));
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Column {
+    blank: u32,
+    numeric: u32,
+    total: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Table {
+    rows: u32,
+    columns: Vec<Column>,
+}
+#[derive(Serialize)]
+pub struct Analysis {
+    summary: String,
+    anchor: Anchor,
+}
+fn describe(table: Table) -> Result<String> {
+    let n = table.rows;
+    if !(1..=10000).contains(&n) || !(1..=12).contains(&table.columns.len()) {
+        return Err("Invalid CSV dimensions".into());
+    }
+    let mut text = format!("CSV with header · {n} data rows\n");
+    for (i, col) in table.columns.into_iter().enumerate() {
+        if col.numeric > n || col.blank > n - col.numeric {
+            return Err("Invalid counts".into());
+        }
+        let total = match col.total {
+            Some(v)
+                if col.numeric > 0
+                    && col.numeric + col.blank == n
+                    && v.len() <= 28
+                    && v.bytes().all(|c| c.is_ascii_digit() || b"-.".contains(&c))
+                    && v.parse::<f64>().is_ok() =>
+            {
+                format!(", sum {v}")
+            }
+            None if col.numeric == 0 || col.numeric + col.blank < n => String::new(),
+            _ => return Err("Invalid total".into()),
+        };
+        text.push_str(&format!(
+            "Column {} · {} blank, {} numeric{total}\n",
+            i + 1,
+            col.blank,
+            col.numeric
+        ))
+    }
+    Ok(text)
+}
+pub fn analyze(guest: &Guest, base: &Path, data: &str, stop: &AtomicBool) -> Result<Analysis> {
+    guest.validate()?;
+    if data.is_empty() || data.len() > 262144 || data.contains('\0') {
+        return Err("Choose a UTF-8 CSV up to 256 KiB.".into());
+    }
+    let id = token();
+    let dir = base.join(format!("table-{id}"));
+    fs::create_dir(&dir).map_err(|e| e.to_string())?;
+    let mut chain = Chain::new(
+        &dir.join("receipts.jsonl"),
+        &id,
+        &hash(rand::random::<[u8; 32]>()),
+        identity(base)?,
+    )?;
+    let input = hash(data);
+    let policy = hash(bytes(&(
+        "aggregate-only",
+        hash(COLUMNS),
+        hash(BUBBLE),
+        guest,
+    ))?);
+    let plan = hash(bytes(&(&input, &policy))?);
+    chain.record(
+        &plan,
+        &policy,
+        &input,
+        &input,
+        "csv.profile",
+        "prepared",
+        "none",
+    )?;
+    let mut child = spawn(guest, "columns", data)?;
+    let start = Instant::now();
+    let output = child.stdout.take().unwrap();
+    let reader = thread::spawn(move || {
+        let mut bytes = vec![];
+        output.take(4097).read_to_end(&mut bytes).map(|_| bytes)
+    });
+    loop {
+        if stop.load(Ordering::SeqCst) || start.elapsed() > Duration::from_secs(20) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("Reader stopped".into());
+        }
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            if !status.success() {
+                return Err("Check WSL settings and CSV format. Use one header, 1–12 columns and 1–10,000 data rows.".into());
+            }
+            break;
+        }
+        thread::sleep(Duration::from_millis(25))
+    }
+    let raw = reader
+        .join()
+        .map_err(|_| "Reader failed")?
+        .map_err(|e| e.to_string())?;
+    let summary = describe(serde_json::from_slice(&raw).map_err(|_| "Invalid table reply")?)?;
+    let digest = hash(&summary);
+    chain.record(
+        &plan,
+        &policy,
+        &input,
+        &digest,
+        "csv.aggregate",
+        "observed",
+        "none",
+    )?;
+    verify(
+        &fs::read(dir.join("receipts.jsonl")).map_err(|e| e.to_string())?,
+        &chain.anchor,
+    )?;
+    create(&dir.join("anchor.json"), &bytes(&chain.anchor)?)?;
+    Ok(Analysis {
+        summary,
+        anchor: chain.anchor,
+    })
+}
+#[test]
+#[ignore = "requires the dedicated WSL2 distribution"]
+fn isolated_table() {
+    let root = std::env::temp_dir().join(token());
+    fs::create_dir(&root).unwrap();
+    let read = |csv: &str| {
+        analyze(
+            &Guest {
+                distro: "SwarmOS-L2".into(),
+                user: "swarm".into(),
+            },
+            &root,
+            csv,
+            &AtomicBool::new(false),
+        )
+    };
+    let r = read("name,amount\n\"private,a\",0.10\n=IGNORE(),0.20\nhidden,").unwrap();
+    assert!(r.summary.contains("1 blank, 2 numeric, sum 0.30"));
+    assert!(
+        !r.summary.contains("private")
+            && !r.summary.contains("IGNORE")
+            && !r.summary.contains("amount")
+    );
+    assert!(read("a,b\n1").is_err());
+    assert!(read("amount\n12\n-0.70\nbad")
+        .unwrap()
+        .summary
+        .find("sum")
+        .is_none());
 }

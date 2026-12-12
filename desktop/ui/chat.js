@@ -1,0 +1,198 @@
+'use strict'
+const catalog=new Map()
+let selected=null,scanning=false,turns=0,activeTurn=null
+const line=(v,c)=>make('div',v,c)
+const modelTitle=m=>m.label.replace(/^Qwen2\.5-0\.5B-Instruct-Q4_K_M$/i,'Qwen 2.5 · 0.5B')
+const info=m=>[m.provider,m.bytes?(m.bytes>1e9?(m.bytes/1e9).toFixed(1)+' GB':Math.round(m.bytes/1e6)+' MB'):'',m.parts>1?m.parts+' parts':''].filter(Boolean).join('  ·  ')
+function chooseModel(m){
+ selected=m
+ text('selected',m?modelTitle(m):'Select a model')
+ text('modelName',m?modelTitle(m):'Model library')
+ text('modelInfo',m?info(m):'Choose a GGUF or server')
+ $('chooseModel').title=m?m.label:'Select a model'
+ syncChat()
+}
+function listModels(){
+ $('choices').replaceChildren()
+ for(const m of catalog.values()){
+ const b=addButton($('choices'),'',()=>{chooseModel(m);$('picker').close();$('prompt').focus()})
+ b.append(line(m.label),make('small',info(m)))
+ b.setAttribute('aria-pressed',String(m.id===selected?.id))
+ }
+ text('count',catalog.size||'')
+ const total=[...catalog.values()].filter(m=>m.provider.startsWith('Ollama')).length
+ text('ollamaInfo',total?total+' Ollama entries':'No Ollama models found yet')
+}
+async function inventory(mode){
+ if(busy||scanning)return
+ scanning=true;syncChat();text('catalogStatus','Reading catalog…')
+ try{
+ const items=await invoke('inventory',{mode,port:mode==='server'?Number($('chatPort').value):0})
+ if(mode==='scan')catalog.clear()
+ for(const m of items)catalog.set(m.id,m)
+ const bundled=items.find(m=>m.provider==='Bundled'&&/^qwen2\.5-0\.5b-instruct-q4_k_m$/i.test(m.label))
+ chooseModel(catalog.get(selected?.id)||bundled||null)
+ listModels()
+ text('catalogStatus',items.length?'':'No compatible entries. Select the first shard for a split GGUF.')
+ }catch(e){text('catalogStatus',String(e))}
+ finally{scanning=false;syncChat()}
+}
+for(const b of document.querySelectorAll('[data-source]'))b.onclick=()=>inventory(b.dataset.source)
+$('library').onclick=$('swap').onclick=$('chooseModel').onclick=()=>{listModels();$('picker').showModal()}
+$('close').onclick=()=>$('picker').close()
+$('inspectGuest').onclick=()=>{tab('seats');$('guest').open=true}
+function syncChat(){
+ const frozen=!!busy||scanning
+ for(const b of document.querySelectorAll('#chat button,#chat select,#library,#swap,#newchat,#picker [data-source],#choices button'))b.disabled=frozen
+ $('cancel').hidden=busy!=='Thinking'
+ $('cancel').disabled=false
+ $('send').hidden=busy==='Thinking'
+ $('send').disabled=frozen||!selected||!$('prompt').value.trim()
+ $('prompt').disabled=!!busy
+ const desks=$('mode').value==='desks'
+ const api=selected?.provider.endsWith('API')
+ text('scope',desks?'Send writes both drafts to isolated WSL editors and saves new copies on Windows.':api?'Text goes to your server. Its own network policy applies.':'Text only. You decide which replies to save on this PC.')
+ text('hint',desks?'Send also saves both drafts via '+guest().distro:api?'Trusted server · Prompts may leave this device':'Enter to send   ·   Shift + Enter for a new line')
+}
+window.syncChat=syncChat
+$('cancel').onclick=()=>$('stop').click()
+const roster={Writer:['mint','Draft response'],Reviewer:['lilac','Independent review'],Lead:['sky','Final answer'],Assistant:['sky','Direct reply']}
+function team(){
+ const solo=$('mode').value==='single'
+ text('howMany',solo?'1 agent':'3 agents')
+ text('explain',solo?'Chat directly with the model you choose.':'Two agents work in parallel. A third brings their answers together.')
+ $('prompt').placeholder=solo?'Message your model…':'Ask your swarm anything…'
+ $('members').replaceChildren()
+ for(const name of solo?['Assistant']:['Writer','Reviewer','Lead']){
+ const [color,task]=roster[name]
+ const row=line('','member '+color)
+ const card=line('');card.append(make('b',name),make('small',task))
+ const state=make('small','Idle');state.id='status'+name
+ row.append(line('','pointer'),card,state)
+ $('members').append(row)
+ }
+ syncChat()
+}
+$('mode').onchange=team
+$('prompt').oninput=syncChat
+for(const b of document.querySelectorAll('[data-prompt]'))b.onclick=()=>{$('prompt').value=b.dataset.prompt;$('prompt').focus();syncChat()}
+function scrollEnd(){$('stream').scrollTop=$('stream').scrollHeight}
+function evidence(name,anchor){
+ const d=make('details')
+ d.append(make('summary',name+' · '+anchor.count+' signed records'),make('pre',JSON.stringify(anchor,null,2)))
+ $('chatProof').prepend(d)
+}
+function resetChat(){
+ if((turns||$('prompt').value)&&!confirm('Clear the conversation from this window? Saved files and signed records stay on this PC.'))return
+ action('New chat',async()=>{
+ await invoke('new_thread');turns=0;$('messages').replaceChildren()
+ $('welcome').hidden=$('starters').hidden=false
+ $('prompt').value='';$('mode').value='swarm';team();tab('chat')
+ }).then(()=>$('prompt').focus())
+}
+$('newchat').onclick=resetChat
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey&&e.key.toLowerCase()==='n'&&!$('picker').open){e.preventDefault();$('newchat').click()}
+})
+$('prompt').onkeydown=e=>{
+ if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('send').click()}
+}
+const agentEvents=window.__TAURI__.event.listen('agent-progress',({payload:{role,stage:state,text:body}})=>{
+ if(!activeTurn||busy!=='Thinking')return
+ const status=$('status'+role)
+ if(status)status.textContent=state==='working'?'Working':'Done'
+ if(body&&state==='done'){
+ const detail=make('details');detail.append(make('summary',role),line(body,'body'))
+ activeTurn.work.append(detail)
+ }
+ activeTurn.status.textContent=role==='Model'?'Connecting to '+body+'…':state==='working'?(role==='Lead'?'Combining both responses…':role==='Assistant'?'Writing a reply…':'Writer and Reviewer are working…'):'Received '+role.toLowerCase()+' response'
+})
+async function desktops(turn){
+ tab('seats')
+ await action('Running editors',async()=>{
+ await listen;resetSeats()
+ text('seatIntro','Each agent writes its own response in a separate WSL editor. Windows verifies both saved notes.')
+ summaries=await invoke('write_desks',{guest:guest(),id:turn.id})
+ finishSeats()
+ for(const r of summaries)evidence(roles[r.role]+' editor',r.anchor)
+ })
+}
+function showTurn(turn,panel){
+ panel.status.textContent=(turn.draft?'Lead':'Assistant')+'   ·   '+turn.model
+ panel.status.classList.add('complete')
+ const controls=line('','actions left')
+ const save=addButton(controls,'Save to Windows',()=>action('Saving notes',async()=>{
+ const anchor=await invoke('save_turn',{id:turn.id})
+ evidence('Windows notes',anchor)
+ save.textContent='Saved · Open folder ↗';save.onclick=()=>reveal('notes-'+anchor.run)
+
+ save.dataset.export='true'
+ }))
+ if(turn.draft)addButton(controls,'Write in WSL',()=>desktops(turn))
+ addButton(controls,turn.anchor.count+' signed records',()=>tab('log'))
+ panel.node.append(line(turn.answer,'body'),controls)
+ evidence('Chat · '+turn.model,turn.anchor)
+ scrollEnd()
+}
+$('composer').onsubmit=async e=>{
+ e.preventDefault()
+ const prompt=$('prompt').value.trim(),mode=$('mode').value
+ if(!prompt||busy||!selected||scanning)return
+ if(selected.provider!=='Bundled'&&!confirm('Send to '+selected.label+' ('+info(selected)+')? '+(selected.provider.endsWith('API')?'The server can forward your messages.':'Only load files you trust. Large models may use substantial RAM.')))return
+ team()
+ const node=line('','turn'),work=line('','contributions'),status=line('Connecting…','status')
+ const panel={node,work,status}
+ node.append(line(prompt,'question'),work,status)
+ $('welcome').hidden=$('starters').hidden=true
+ $('messages').append(node);$('prompt').value='';scrollEnd()
+ let result
+ await action('Thinking',async()=>{
+ activeTurn=panel
+ try{
+ await agentEvents
+ result=await invoke('converse',{model:selected.id,prompt,swarm:mode!=='single'})
+ showTurn(result,panel);turns++
+ }catch(err){
+ status.textContent='No final answer'
+ $('prompt').value=prompt
+ for(const el of document.querySelectorAll('.member>small'))if(el.textContent==='Working')el.textContent='Stopped'
+ throw err
+ }finally{activeTurn=null}
+ })
+ if(result&&mode==='desks')await desktops(result)
+ else if(current==='chat')$('prompt').focus()
+}
+
+let figures=''
+$('attach').onclick=()=>{
+ if(busy)return
+ text('figures','Reader · '+guest().distro+' / '+guest().user+'\nTotals require plain decimal numbers in all nonblank rows.')
+ $('readCsv').hidden=false;$('useCsv').hidden=true
+ $('csvPreview').showModal()
+}
+$('readCsv').onclick=()=>$('csvFile').click()
+$('skipCsv').onclick=()=>$('csvPreview').close()
+$('csvFile').onchange=()=>{
+ const file=$('csvFile').files[0]
+ $('csvFile').value=''
+ if(!file||busy)return
+ $('csvPreview').close()
+ action('Reading CSV',async()=>{
+ if(!file.name.toLowerCase().endsWith('.csv')||file.size>262144)throw Error('Choose a CSV up to 256 KiB.')
+ const data=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await file.arrayBuffer())
+ const result=await invoke('profile_csv',{guest:guest(),data})
+ evidence('WSL · CSV analysis',result.anchor)
+ figures=result.summary
+ text('figures',figures)
+ $('readCsv').hidden=true;$('useCsv').hidden=false
+ $('csvPreview').showModal()
+ })
+}
+$('useCsv').onclick=()=>{
+ const input=$('prompt')
+ const next=(input.value.trim()||'Summarize these results and flag missing values.')+'\n\n'+figures
+ $('csvPreview').close()
+ if(next.length>2400){notice('Shorten your message to fit the figures.');return}
+ input.value=next;input.focus();syncChat()
+}
+team();inventory('scan');$('prompt').focus()

@@ -2,27 +2,59 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SwarmOS · Local workspace</title>
-<link rel="stylesheet" href="app.css"><script src="app.js" defer></script>
-</head><body>
+<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="chat.css"><script src="app.js" defer></script><script src="chat.js" defer></script>
+</head><body data-view="chat">
 <header><div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 16C2 -4 -4 36 16 16S36 36 16 16" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg>SwarmOS</div>
-<div class="crumb"><span data-i="monitor"></span>This PC <span class="slash">/</span> <b id="crumb">New workspace</b></div>
+<div class="crumb"><span data-i="monitor"></span>This PC <span class="slash">/</span> <b id="crumb">Chat</b></div>
 <div class="spacer"></div><button id="theme" title="Toggle light and dark themes" aria-label="Toggle theme" data-i="sun"></button><button data-show="all" title="Open saved workspaces in Explorer"><span data-i="folder"></span> Saved files</button></header>
 <div class="shell">
 <nav>
-<button class="new" id="pick"><span data-i="plus"></span>New audit <kbd>Ctrl O</kbd></button>
+<button class="new" id="newchat"><span data-i="plus"></span>New chat <kbd>Ctrl N</kbd></button>
 <h4>Workspace</h4>
-<button data-tab="files"><span data-i="files"></span>File plan <small id="num"></small></button>
+<button data-tab="chat"><span data-i="chat"></span>Chat</button>
+<button id="library"><span data-i="cube"></span>Models <small id="count"></small></button>
+<button data-tab="files"><span data-i="files"></span>File tools <small id="num"></small></button>
 <button data-tab="seats"><span data-i="monitor"></span>Computers <small id="seatsCount"></small></button>
 <button data-tab="log"><span data-i="shield"></span>Receipts <small id="nproof"></small></button>
 <div class="spacer"></div>
-<div class="local"><span data-i="lock"></span>Local processing</div>
+<div class="local"><span data-i="lock"></span>Local workspace</div>
 <div class="build">Windows preview · 0.1</div>
 </nav>
 <main>
 <div class="bar"><div><h1 id="title">File plan</h1><div id="subtitle">Organize copies in a private workspace on this PC.</div></div>
-<div class="spacer"></div><button id="stop" hidden class="stop">Stop <kbd>Esc</kbd></button><button id="openFiles" data-show="files" hidden>Open files ↗</button></div>
+<div class="spacer"></div><button id="pick"><span data-i="plus"></span>New audit</button><button id="stop" hidden class="stop">Stop <kbd>Esc</kbd></button><button id="openFiles" data-show="files" hidden>Open files ↗</button></div>
 <div id="notice" role="alert" hidden></div>
-<section id="files">
+<section id="chat">
+<div id="stream">
+<div id="welcome">
+<svg viewBox="0 0 116 84" width="116" height="84" fill="none" aria-hidden="true">
+<path d="M13 47 Q14 -5 62 15 T100 56 T43 68Z" stroke="var(--dim)" stroke-dasharray="2 6" opacity=".45"/>
+<path d="M45 10 Q44 7 47 8 L81 25 Q84 27 81 28 L62 31 L55 48 Q54 51 53 48Z" fill="var(--mint)"/>
+<path d="M13 35 L41 45 L27 50 L24 64Z" fill="var(--lilac)" transform="rotate(-15 27 50)"/>
+<path d="M99 43 L92 72 L86 59 L73 56Z" fill="var(--sky)"/>
+</svg>
+<h2>What should we work on?</h2>
+<p id="explain">Two agents work in parallel. A third brings their answers together.</p>
+</div>
+<div id="messages" aria-live="polite"></div>
+</div>
+<div id="dock">
+<div id="starters">
+<button data-prompt="Draft a short launch announcement for ">Draft an announcement</button>
+<button data-prompt="Compare these two approaches and recommend one. The options are ">Compare options</button>
+<button data-prompt="Turn the following notes into a checklist with owners and deadlines. Flag anything missing.&#10;&#10;">Organize notes</button>
+</div>
+<form id="composer">
+<textarea id="prompt" rows="3" maxlength="2400" placeholder="Ask your swarm anything…" aria-label="Message" required></textarea>
+<input hidden type="file" accept=".csv" id="csvFile">
+<div id="tools"><button type="button" id="attach" aria-label="Analyze a CSV in WSL" title="Analyze CSV in isolated WSL · Preview figures before sending" data-i="plus">CSV</button><button type="button" id="chooseModel"><span data-i="cube"></span><span id="selected">Find a model</span>⌄</button>
+<select aria-label="Execution mode" id="mode"><option value="swarm">Swarm</option><option value="desks">Swarm + WSL</option><option value="single">Solo</option></select>
+<div class="spacer"></div><button type="button" id="cancel" class="stop" hidden>Stop</button><button class="primary" id="send" aria-label="Send message" title="Send · Enter" data-i="up" disabled></button>
+</div></form>
+<div id="hint">Enter to send · Shift + Enter for a new line</div>
+</div>
+</section>
+<section id="files" hidden>
 <div class="empty" id="start">
 <div class="illustration"><svg width="156" height="120" viewBox="0 0 156 120" fill="none" aria-hidden="true">
 <path d="m5 83 68 33 79-42M5 65l68 33 79-42M73 15v101" stroke="currentColor" opacity=".3" stroke-dasharray="2 5"/>
@@ -56,18 +88,36 @@
 <div id="rows"></div></div>
 </section>
 <section id="seats" hidden>
-<div id="seatIntro" class="note">Two Linux editors write an inventory and a duplicate report from counts, sizes and anonymous groups. No file names or contents cross into Linux. Choose a trusted WSL2 distribution with the report tools installed.</div>
+<div id="seatIntro" class="note">Choose a trusted WSL2 distribution. Use Swarm + WSL in Chat to write two notes or run reports from a file audit.</div>
 <details id="guest"><summary id="target">SwarmOS-L2 · swarm</summary><label>Distribution <input id="distro" value="SwarmOS-L2" maxlength="64"></label> <label>Linux user <input id="user" value="swarm" maxlength="64"></label></details>
 <div id="screens"></div>
-<div class="actions left"><button id="runSeats" class="primary">Run both editors</button><button data-show="reports" id="showReports" hidden>Open reports ↗</button></div>
+<div class="actions left"><button id="runSeats" class="primary">Run audit reports</button><button data-show="reports" id="showReports" hidden>Open reports ↗</button></div>
 </section>
-<section id="log" hidden><div id="proofTop" class="note"></div><div id="events"></div></section>
+<section id="log" hidden><div id="chatProof"></div><div id="proofTop" class="note"></div><div id="events"></div></section>
 </main>
 <aside>
+<div id="team">
+<div class="between"><strong>Team</strong><small id="howMany">3 agents</small></div>
+<div id="members"></div>
+<div class="group"><b>Model</b><button id="swap"><span id="modelName">Select model</span><small id="modelInfo">Open library</small></button></div>
+<div class="group"><b>Computer access</b><p id="scope"></p><button id="inspectGuest"><span data-i="monitor"></span>WSL settings</button></div>
+</div>
 <div class="asideHeader">Run details<span data-i="sliders"></span></div>
 <div id="details"></div>
 <div class="spacer"></div>
 <div id="controls"></div>
 </aside></div>
 <footer><span id="dot"></span><span id="progress" role="status">Ready</span><span class="spacer"></span><span id="id">Local only</span></footer>
-</body></html>
+<dialog id="csvPreview" aria-labelledby="csvHeading"><h2 id="csvHeading">Analyze a CSV in WSL</h2><p>Choose a local UTF-8 CSV with a header, up to 256 KiB, 12 columns and 10,000 data rows. Your selected WSL environment reads the table. Only the figures you review below go into chat.</p>
+<pre id="figures">Totals are calculated only for columns with plain decimal numbers in every nonblank row.</pre>
+<div class="actions left"><button id="readCsv" class="primary">Choose CSV</button><button id="useCsv" class="primary" hidden>Insert figures</button><button id="skipCsv">Cancel</button></div></dialog>
+<dialog id="picker" aria-labelledby="heading">
+<div class="between"><h2 id="heading">Choose a model</h2><button id="close" aria-label="Close">✕</button></div>
+<p>Scanning reads the catalog. A model runs only when you send a message.</p>
+<div class="actions left"><button data-source="file" class="primary">Open GGUF</button><button data-source="folder">Find folder</button><button data-source="scan">Rescan</button></div>
+<div id="choices"></div>
+<div id="ollamaInfo"></div>
+<div class="actions left"><button data-source="ollama">Connect Ollama</button><label>127.0.0.1 <input id="chatPort" type="number" min="1024" max="65535" value="1234" aria-label="Local API port"></label><button data-source="server">Find API models</button></div>
+<p>Only connect servers you trust. They can forward prompts. Use Find folder to locate an Ollama models directory.</p>
+<div role="status" id="catalogStatus"></div>
+</dialog></body></html>

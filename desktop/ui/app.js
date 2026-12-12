@@ -2,6 +2,9 @@
 const $=id=>document.getElementById(id)
 const {invoke}=window.__TAURI__.core
 const icons={
+ chat:'M4 4h16v13H9l-5 4z M8 9h8 M8 12h5',
+ cube:'M12 2 3 7v10l9 5 9-5V7z M3 7l9 5 9-5 M12 12v10 M7 5l9 5',
+ up:'M12 20V4m-7 7 7-7 7 7',
  monitor:'M3 3h18v14H3z M8 21h8 M12 17v4',
  lock:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',
  arrow:'M4 12h16m-6-6 6 6-6 6',plus:'M5 12h14M12 5v14',
@@ -23,16 +26,17 @@ const bytes=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KiB':(n/1048576).to
 const light=()=>document.documentElement.classList.toggle('light',localStorage.theme==='light')
 light()
 $('theme').onclick=()=>{localStorage.theme=localStorage.theme==='light'?'dark':'light';light()}
-let plan=null,out=null,busy='',current='files',summaries=[],focused='',epoch=0
-const roles={inventory:'Inventory',duplicates:'Duplicates'}
+let plan=null,out=null,busy='',current='chat',summaries=[],focused='',epoch=0
+const roles={writer:'Writer',reviewer:'Reviewer',inventory:'Inventory',duplicates:'Duplicates'}
 const cards=new Map()
-const title={files:'File plan',seats:'Computers',log:'Receipts'}
+const title={chat:'Chat',files:'File tools',seats:'Computers',log:'Receipts'}
 function tab(next){
- current=next
+ current=next;document.body.dataset.view=next
+ text("crumb",title[next])
  for(const id of Object.keys(title))$(id).hidden=id!==next
  for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-current',String(b.dataset.tab===next))
  text('title',title[next])
- text('subtitle',next==='files'?'Group copies by type and identify duplicate content.':next==='log'?'Review the signed observations from this local run.':'Two independent Linux desktops · X11 and GNU nano')
+ text('subtitle',next==='files'?'Group copies by type and identify duplicate content.':next==='log'?'Review the signed observations from this local run.':'Two independent X11 desktops in WSL2')
 }
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>tab(b.dataset.tab)
 function notice(s){text('notice',String(s||''));$('notice').hidden=!s}
@@ -46,16 +50,18 @@ function group(label,rows,extra){
 }
 function resetSeats(){
  $('suggestion').hidden=true
+ $('seatIntro').textContent='Use Swarm + WSL in Chat to write two notes, or run reports from a file audit.'
  epoch++;cards.clear();$('screens').replaceChildren();summaries=[];focused=''
  text('seatsCount','');$('showReports').hidden=true
 }
 function lock(){
- $('stop').hidden=!['Reading files','Organizing','Running editors','Asking local model'].includes(busy)
+ window.syncChat?.()
+ $('stop').hidden=!['Thinking','Reading CSV','Reading files','Organizing','Running editors','Asking local model'].includes(busy)
  for(const el of document.querySelectorAll('#guest input,#planner input,#planner select,#planner button'))el.disabled=!!busy
  for(const id of ['pick','sample','select','runSeats'])$(id).disabled=!!busy
  $('runSeats').disabled=!!busy||!plan
  for(const item of document.querySelectorAll('#controls button,#rows input'))item.disabled=!!busy||item.dataset.frozen==='yes'
- text('progress',busy||({organized:'Organized · file hashes verified',restored:'Restored · original tree matches',partial:'Partial run · review required',preparing:'Incomplete import'}[out?.state]||(plan?'Ready for review':'Ready')))
+ text('progress',busy||(current!=='files'?'Ready':{organized:'Organized · file hashes verified',restored:'Restored · original tree matches',partial:'Partial run · review required',preparing:'Incomplete import'}[out?.state]||(plan?'Ready for review':'Ready')))
 }
 function receipt(event){
  const row=make('details')
@@ -72,8 +78,8 @@ function render(){
  const active=plan?.items.filter(f=>f.included)||[]
  const duplicates=active.filter(f=>f.duplicate)
  text('num',active.length||'');text('nproof',out?.events.length||'')
- text('id',plan?'RUN  '+plan.run.slice(0,12):'Local only')
- text('crumb',plan?'Audit '+plan.run.slice(0,6):'New workspace')
+ text('id',plan&&current==='files'?'RUN  '+plan.run.slice(0,12):'This PC')
+ text('crumb',title[current])
  text('proofTop',out?out.events.length+' Ed25519 signatures verified with the local device key. Verify this key independently before sharing the evidence.':'The file receipt chain appears after an approved import. Report receipts are stored beside each report.')
  if(!plan){
  group('Access',[['Inputs','None selected'],['Network','None'],['Source files','Read only']])
@@ -146,9 +152,9 @@ document.addEventListener('keydown',e=>{
 })
 function makeCard(role){
  const card=make('div','','screen')
- card.style.setProperty('--seat',role==='inventory'?'#409e82':'#ad70c4')
+ card.style.setProperty('--seat',['writer','inventory'].includes(role)?'#409e82':'#ad70c4')
  const header=make('div','','seatHead')
- header.append(make('b',roles[role]+'  /  nano'))
+ header.append(make('b',roles[role]+(['writer','reviewer'].includes(role)?'  /  Notes':'  /  nano')))
  addButton(header,'Focus',()=>{
  focused=focused===role?'':role
  for(const [id,c] of cards){c.card.hidden=!!focused&&id!==focused;c.card.querySelector('button').textContent=focused===id?'Show both':'Focus'}
@@ -172,13 +178,16 @@ function paint(t){
  if(Math.abs(c[axis]-f[axis])>.1)more=true;else{c[axis]=f[axis];c[vel]=0}
  }
  g.drawImage(c.image,0,0)
- const color=c.role==='inventory'?'#96e7cb':'#e8b2fc'
+ const color=['inventory','writer'].includes(c.role)?'#96e7cb':'#c8baff'
  g.save();g.translate(c.x,c.y)
  g.fillStyle=color;g.strokeStyle='#091219';g.lineWidth=2
  g.beginPath();g.moveTo(0,0);g.lineTo(6,22);g.lineTo(11,13);g.lineTo(21,10);g.closePath();g.stroke();g.fill()
+ const dx=c.x>470?-153:16,dy=c.y<46?-14:c.y>280?-34:20
+ g.beginPath();g.roundRect(dx,dy,89,25,6);g.fill()
+ g.fillStyle='#101318';g.font='600 14px Segoe UI';g.fillText(roles[c.role],dx+9,dy+17)
  g.restore()
  const age=t-c.clickAt
- if(age>=0&&age<380){g.strokeStyle=color;g.beginPath();g.arc(f.x,f.y,4+age/16,0,2*Math.PI);g.stroke();more=true}
+ if(age>=0&&age<380){g.strokeStyle=color;g.beginPath();g.arc(c.clickX,c.clickY,4+age/16,0,2*Math.PI);g.stroke();more=true}
  if(more===false&&c.complete)c.image=null
  }
  if(more)raf=requestAnimationFrame(paint)
@@ -192,7 +201,7 @@ const listen=window.__TAURI__.event.listen('seat-frame',({payload:{role,frame,se
  if(epoch!==ticket||seq<=c.last)return
  if(!c.frame||motion.matches){c.x=frame.x;c.y=frame.y;c.vx=c.vy=0}
  c.t=performance.now();c.last=seq;c.image=img;c.frame=frame
- if(frame.op==='click'&&!motion.matches)c.clickAt=c.t
+ if((frame.op==='click'||(frame.op==='write'&&['writer','reviewer'].includes(role)))&&!motion.matches){c.clickAt=c.t;c.clickX=frame.x;c.clickY=frame.y}
  if(!c.complete)c.foot.textContent='Frame '+(seq+1)+' · '+frame.op+' · X11'
  if(!raf)raf=requestAnimationFrame(paint)
  }
@@ -203,6 +212,9 @@ $('guest').oninput=()=>{text('target',guest().distro+' · '+guest().user);resetS
 $('runSeats').onclick=()=>action('Running editors',async()=>{
  await listen;resetSeats()
  summaries=await invoke('reports',{approval:plan.plan_hash,guest:guest()})
+ finishSeats()
+})
+function finishSeats(){
  for(const r of summaries){
  const card=cards.get(r.role)
  if(!card)throw Error('Report written but the live screen was unavailable.')
@@ -211,7 +223,7 @@ $('runSeats').onclick=()=>action('Running editors',async()=>{
  const details=make('details');details.append(make('summary','Read saved text'),make('pre',r.text));card.card.append(details)
  }
  text('seatsCount',summaries.length);$('showReports').hidden=false
-})
+}
 $('source').onclick=()=>{$('sources').hidden=!$('sources').hidden}
 $('modelType').onchange=()=>{
  const type=$('modelType').value
@@ -240,4 +252,4 @@ $('ask').onsubmit=e=>{
  })
 }
 $('request').oninput=()=>{$('suggestion').hidden=true}
-tab('files');render()
+tab('chat');render()

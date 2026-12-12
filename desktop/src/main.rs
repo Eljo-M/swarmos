@@ -200,7 +200,12 @@ async fn reveal(app: tauri::AppHandle, state: State<'_, Session>, kind: String) 
                 .join("Files"),
             "proof" => t.active.as_ref().ok_or("No open workspace")?.base.clone(),
             "reports" => t.reports.clone().ok_or("No reports yet")?,
-            "notes" => t.chat.export.clone().ok_or("Save a response first.")?,
+            key if key.starts_with("notes-") => t
+                .chat
+                .exports
+                .get(key)
+                .cloned()
+                .ok_or("Save a response first.")?,
             "all" => base.clone(),
             _ => return Err("Unknown view".into()),
         };
@@ -277,6 +282,18 @@ async fn inventory(
     .await
 }
 #[tauri::command]
+async fn profile_csv(
+    app: tauri::AppHandle,
+    state: State<'_, Session>,
+    guest: seats::Guest,
+    data: String,
+) -> Result<seats::Analysis> {
+    work(state, move |_, stop| {
+        seats::analyze(&guest, &root(&app)?, &data, stop)
+    })
+    .await
+}
+#[tauri::command]
 async fn converse(
     app: tauri::AppHandle,
     state: State<'_, Session>,
@@ -345,6 +362,7 @@ fn main() {
     tauri::Builder::default()
         .manage(Session::default())
         .invoke_handler(tauri::generate_handler![
+            profile_csv,
             inventory,
             converse,
             new_thread,
