@@ -196,8 +196,6 @@ body:has(#evidence[open]){overflow:hidden}
 #evidence dl{grid-template-columns:minmax(0,1fr);gap:8px}
 #evidence dt{margin-top:10px}
 }
-/* One static layer frames the independent cursor orbit. Its two fingertips
-   sit at 35% and 64% of the image width, including in the mobile crop. */
 .mast,.hero{background:#080c11;color:#f7faff}
 .mast{position:relative;z-index:3}
 .mast header{height:76px;border-color:#26303c}
@@ -207,7 +205,7 @@ body:has(#evidence[open]){overflow:hidden}
 .mast .repo:hover,.mast #sections:hover{color:white;background:#15365a}
 .mast nav a:hover{color:#97ecff}
 .hero{position:relative;isolation:isolate;overflow:hidden;padding-bottom:clamp(38px,4vw,70px);
- background:#080c11 radial-gradient(ellipse 52% 66% at 50% 32%,#143349 0%,#0c1924 40%,#080c11 88%)}
+ background:#080c11 radial-gradient(ellipse 52% 66% at 50% 32%,#0e243a 0%,#091521 48%,#080c11 80%)}
 .scrollCue{display:none}
 @media(prefers-reduced-motion:no-preference){
  .stageWrap{background:#2155eb}
@@ -220,11 +218,7 @@ body:has(#evidence[open]){overflow:hidden}
 .hero::after{content:"";position:absolute;inset:auto 0 0;height:29%;pointer-events:none;z-index:-1;
  background:linear-gradient(to top,#2155eb 0%,#0d358ca6 23%,#10235736 64%,transparent)}
 .field{position:relative;margin:0;width:100%;max-width:none}
-.visual{position:relative;display:grid;place-items:center;height:clamp(335px,33vw,580px)}
-.visual::before,.visual::after{content:"";position:absolute;inset:-16vw 0;pointer-events:none;background:url(assets/hands.webp) center / 100% auto no-repeat;
- mask-image:linear-gradient(black 75%,transparent 97%)}
-.visual::before{clip-path:inset(0 50% 0 0);transform:translate(-5%,6%)}
-.visual::after{clip-path:inset(0 0 0 50%);transform:translate(5%,-6%)}
+.visual{position:relative;display:grid;place-items:center;height:clamp(335px,51svh,710px)}
 .visual canvas{position:absolute;display:block;width:100%;height:100%;z-index:1;outline-offset:-4px}
 .hero .field figcaption{position:relative;justify-content:center;margin:0;color:#dbe8f4;gap:8px}
 .hero .spinHint{margin-right:6px;letter-spacing:.05em}
@@ -232,8 +226,8 @@ body:has(#evidence[open]){overflow:hidden}
 .hero .field button:hover{background:#1b3d5a;color:white}
 .hero #motion,.hero #resetSpin{width:40px;border-radius:100%}
 .hero #shape{font-weight:500;font-size:13px;color:#dbf7ff;border-color:#55798e}
-.hero .intro{text-align:center;margin-top:30px}
-.hero h1{font-size:clamp(32px,3.4vw,58px);line-height:1.08;font-weight:500;letter-spacing:-.048em;text-wrap:balance}
+.hero .intro{text-align:center;margin-top:clamp(16px,2.8svh,38px)}
+.hero h1{font-size:clamp(32px,3.65vw,62px);line-height:1.08;font-weight:500;letter-spacing:-.052em;text-wrap:balance}
 .hero .desc{color:#c4d1df;margin:15px auto 0;font-size:clamp(16px,1.3vw,20px);line-height:1.5;text-wrap:balance}
 .hero .actions{justify-content:center;margin-top:24px}
 .hero .actions a{border-radius:30px;height:48px;font-weight:500}
@@ -248,22 +242,19 @@ body:has(#evidence[open]){overflow:hidden}
  .mast header{height:66px}
  .mast #navigation{color:var(--ink)}
  .mast #navigation a:hover{color:var(--blue)}
- .visual{height:43vw}
- .visual::before,.visual::after{inset:-6vw 0;background-size:124% auto;mask-image:none}
+ .visual{height:clamp(325px,52vw,520px)}
 }
 @media(max-width:600px){
  .mast .brand{font-size:21px}
  .visual{height:clamp(222px,65vw,370px)}
- .visual::before,.visual::after{background-size:149% auto}
  .hero .field figcaption{margin-top:8px}
  .hero h1{font-size:clamp(30px,8vw,40px);max-width:13em;margin:auto}
  .hero .desc{max-width:24em}
  .hero .actions a{padding:0 14px;font-size:14px}
  .hero .actions{gap:9px}
- .hero .intro{margin-top:25px}
- .hero{padding-bottom:40px}
+  .hero{padding-bottom:40px}
  .hero .intro{margin-top:clamp(24px,5svh,60px)}
- .hero .scrollCue{margin-top:clamp(20px,5svh,50px)}
+ .hero .scrollCue{margin-top:clamp(18px,3svh,32px)}
 }
 @media(max-width:370px){
  .hero .actions a{width:100%;height:44px}
