@@ -413,7 +413,7 @@ $('prompt').onkeydown=e=>{
 }
 function retireTeam(stopped){
  for(const state of $('members').querySelectorAll('.member>small')){
-  if(['Working','Waiting','Queued','Review','Idle','Searching','Selecting','Fetching','Retrying'].includes(state.textContent)){
+  if(['Working','Loading','Waiting','Queued','Review','Idle','Searching','Selecting','Fetching','Retrying'].includes(state.textContent)){
    state.textContent=state.textContent==='Queued'?'Not started':stopped?'Stopped':'Interrupted'
   }
  }
@@ -428,6 +428,17 @@ const agentEvents=window.__TAURI__.event.listen('agent-progress',({payload})=>{
  if(!activeTurn||busy!=='Thinking'||activeTurn.generation!==stopGeneration||
     !activeTurn.requestId||payload?.request_id!==activeTurn.requestId||!activeTurn.node.isConnected)return
  const {role,stage:state,text:body}=payload
+ if(state==='output_limit'){
+  activeTurn.limits?.add(role)
+  return
+ }
+ if(state==='connecting'&&['Worker','Reviewer'].includes(role)&&activeTurn.routes){
+  const next=role==='Worker'?'workers':'reviewer'
+  activeTurn.status.textContent='Connecting '+next+' to '+modelTitle({label:body})+'…'
+  text('hint',activeTurn.status.textContent)
+  if(role==='Reviewer'&&$('statusReviewer'))text('statusReviewer','Loading')
+  return
+ }
  if(role==='Runtime'&&state==='ready'){
   activeTurn.runtime=body
   text('modelInfo',info(selected)+' · '+body)
@@ -445,7 +456,7 @@ const agentEvents=window.__TAURI__.event.listen('agent-progress',({payload})=>{
  if($('recommend').checked){text('sizeValue',n||'Solo');if(n)$('size').value=n}
  text('howMany',n?n+(n===1?' agent':' agents'):'Direct answer')
  text('hint',n?'Starting '+n+(n===1?' agent':' agents')+'…':'Writing a reply…')
- if($('statusCoordinator'))text('statusCoordinator','Waiting')
+ if($('statusCoordinator'))text('statusCoordinator',activeTurn.routes?'Done':'Waiting')
  const planDetails=make('details','','assignments')
  planDetails.append(make('summary',n?'Team plan · '+n+(n===1?' assignment':' assignments'):'Plan · Direct answer'))
  for(const [i,a] of assignments.entries()){
@@ -453,12 +464,17 @@ const agentEvents=window.__TAURI__.event.listen('agent-progress',({payload})=>{
  member('agent'+(i+1),a.role,task,['mint','lilac','sky','peach'][i],'Queued')
  planDetails.append(line(a.role+' · '+task,'assignment'))
  }
+ if(activeTurn.routes){
+  const m=catalog.get(activeTurn.routes.reviewer)
+  if(m)member('Reviewer','Final review',modelTitle(m),'sky','Queued')
+ }
  if(assignments.length){planDetails.open=true;activeTurn.work.append(planDetails)}
  activeTurn.planned=true
  return
  }
  const status=$('status'+role)
- if(status)status.textContent=state==='working'?'Working':'Done'
+ if(status&&['working','done'].includes(state))status.textContent=state==='working'?'Working':
+  activeTurn.limits?.has(role)?'Limited':'Done'
  if(body&&state==='done'){
  const detail=make('details');detail.dataset.agent=role
  detail.append(make('summary',assignments[Number(role.slice(5))-1]?.role||role),line(body,'body'))
@@ -555,7 +571,8 @@ function showTurn(turn,panel){
    section.append(make('summary'),line(agent.output,'body'))
   }
   if(reorder||!section.parentNode)panel.work.append(section)
-  section.querySelector('summary').textContent=(i+1)+' · '+agent.role
+  const limited=panel.limits?.has(key)
+  section.querySelector('summary').textContent=(i+1)+' · '+agent.role+(limited?' · Draft reached its model limit':'')
   const output=section.querySelector('.body')
   if(output){
    output.textContent=agent.output
@@ -566,7 +583,7 @@ function showTurn(turn,panel){
  panel.work.classList.add('completedTeam')
  const submittedPlan=panel.work.querySelector('.assignments')
  if(submittedPlan&&!submittedPlan.contains(document.activeElement))submittedPlan.open=false
- panel.status.textContent=(turn.agents.length?'Coordinator':'Assistant')+'   ·   '+turn.model
+ panel.status.textContent=(panel.routes?'Reviewer':turn.agents.length?'Coordinator':'Assistant')+'   ·   '+modelTitle({label:turn.model})
  panel.status.classList.add('complete')
  if(turn.analysis){
  const stats=make('details','','calculated');stats.open=true
@@ -592,6 +609,9 @@ function showTurn(turn,panel){
  const answerBody=line(turn.answer,'body')
  panel.node.append(answerBody)
  window.renderReply?.(answerBody,turn.answer,'answer')
+ if(['Reviewer','Coordinator','Assistant'].some(role=>panel.limits?.has(role))){
+  panel.node.append(line('The model reached its output limit. This reply may be incomplete.','answerCheck'))
+ }
  window.roleUI?.credits(panel,turn)
  if(typeof turn.check==='string'&&turn.check.trim())panel.node.append(line(turn.check.trim(),'answerCheck'))
  originalDraft(panel.node,turn.draft,turn.answer)
@@ -621,6 +641,12 @@ async function modelTurn(panel,prompt,mode,discussOnly=false){
    panel.status.textContent='Connecting…'
   }
   panel.generation=generation;panel.requestId=requestId
+  panel.routes=routes;panel.limits=new Set()
+  if(routes){
+   assignments=[]
+   $('members').replaceChildren()
+   member('Coordinator','Coordinator','Plan · '+modelTitle(choice),'coordinator','Loading')
+  }
   activeTurn=panel
   try{
    await agentEvents

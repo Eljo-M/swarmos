@@ -89,12 +89,12 @@
   const detail='Planner · '+label(p)+'\nWorker · '+label(w)+'\nReviewer · '+label(r)
   $('chooseModel').title=detail
   text('provider',single?p.provider:'Roles')
-  if(active&&!busy){
+  if(active){
    const remote=anyExternal(a)
    const scope='Split roles · '+(remote?'Windows asks before external requests. Charges may apply.':'Local models · No prior chat.')
    const extra=$('mode').value==='desks'?' Saves copies in WSL and on Windows.':''
    text('scope',scope+extra)
-   text('hint',scope+extra)
+   if(!busy)text('hint',scope+extra)
    $('send').title=detail+'\n'+scope+extra
   }
  }
@@ -108,7 +108,7 @@
   d.append(make('summary',calls+' model request'+(calls===1?'':'s')+' · '+models+' model'+(models===1?'':'s')))
   for(const c of list){
    const row=line('','roleCredit')
-   row.append(make('b',c.role),make('span',c.model+' · '+c.provider),make('small',c.calls+' call'+(c.calls===1?'':'s')))
+   row.append(make('b',c.role),make('span',modelTitle({label:c.model})+' · '+c.provider),make('small',c.calls+' call'+(c.calls===1?'':'s')))
    d.append(row)
   }
   panel.node.append(d)

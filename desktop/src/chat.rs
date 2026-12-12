@@ -166,6 +166,15 @@ pub(crate) fn connect(
     ))
 }
 pub(crate) fn call(conn: &Connection, request: Value, stop: &AtomicBool) -> Result<String> {
+    completion(conn, request, stop).map(|(text, _)| text)
+}
+fn reached_limit(reply: &Value) -> bool {
+    reply["choices"][0]["finish_reason"] == "length" || reply["done_reason"] == "length"
+}
+fn completion(conn: &Connection, request: Value, stop: &AtomicBool) -> Result<(String, bool)> {
+    if stop.load(Ordering::SeqCst) {
+        return Err("Canceled.".into());
+    }
     if request["messages"].as_array().is_some_and(|rows| {
         rows.iter().any(|row| {
             row["content"]
@@ -179,54 +188,60 @@ pub(crate) fn call(conn: &Connection, request: Value, stop: &AtomicBool) -> Resu
         gate.before(&request, stop)?;
     }
     if let Some(route) = &conn.online {
-        return crate::online::call(route, request, stop);
+        return crate::online::call(route, request, stop).map(|text| (text, false));
     }
     if let Some(route) = &conn.server {
-        return crate::endpoints::call(route, request, stop);
+        return crate::endpoints::call(route, request, stop).map(|text| (text, false));
     }
-    let mut builder = planner::client()?
-        .post(&conn.url)
+    const FAILED: &str = "The local model did not respond.";
+    let client = reqwest::Client::builder()
+        .http1_only()
+        .pool_max_idle_per_host(0)
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
+        .referer(false)
+        .connect_timeout(Duration::from_millis(750))
         .timeout(Duration::from_secs(150))
-        .json(&request);
+        .build()
+        .map_err(|_| FAILED)?;
+    let mut builder = client.post(&conn.url).json(&request);
     if !conn.key.is_empty() {
         builder = builder.bearer_auth(&conn.key)
     }
-    let (send, recv) = mpsc::channel();
-    thread::spawn(move || {
-        let _ = send.send(
-            builder
-                .send()
-                .map_err(|_| "The local model did not respond.".to_string())
-                .and_then(planner::response),
-        );
-    });
-    loop {
-        if stop.load(Ordering::SeqCst) {
-            return Err("Canceled. An independent server may still finish.".into());
-        }
-        match recv.recv_timeout(Duration::from_millis(90)) {
-            Ok(data) => {
-                let v = data?;
-                let s = if conn.ollama {
-                    &v["message"]["content"]
-                } else {
-                    &v["choices"][0]["message"]["content"]
-                };
-                let result = s.as_str().unwrap_or_default().trim();
-                if result.is_empty()
-                    || result.len() > 16000
-                    || result.contains('\0')
-                    || crate::online::sensitive(result)
-                    || (!conn.key.is_empty() && result.contains(&conn.key))
-                {
-                    return Err("Model returned no usable text.".into());
-                }
-                return Ok(result.to_owned());
-            }
-            Err(mpsc::RecvTimeoutError::Timeout) => continue,
-            Err(_) => return Err("Model session ended".into()),
-        }
+    let req = builder.build().map_err(|_| FAILED)?;
+    let reply = crate::model_http::transfer(
+        client,
+        req,
+        crate::model_http::Limits {
+            bytes: 524288,
+            failed: FAILED,
+            oversize: "Model reply too large.",
+            stopped: "Canceled.",
+        },
+        stop,
+    )?;
+    if reply.status != 200 {
+        return Err(format!("Local model returned HTTP {}.", reply.status));
     }
+    let v: Value = serde_json::from_slice(&reply.data).map_err(|_| "Invalid local model reply.")?;
+    let msg = &v["choices"][0]["message"];
+    let result = msg["content"].as_str().unwrap_or_default().trim();
+    if result.is_empty()
+        || result.len() > 16000
+        || result.contains('\0')
+        || !v["error"].is_null()
+        || !msg["function_call"].is_null()
+        || (!msg["tool_calls"].is_null() && msg["tool_calls"] != json!([]))
+        || crate::online::sensitive(result)
+        || (!conn.key.is_empty() && result.contains(&conn.key))
+    {
+        return Err("Model returned no usable text.".into());
+    }
+    if stop.load(Ordering::SeqCst) {
+        return Err("Canceled.".into());
+    }
+    Ok((result.to_owned(), reached_limit(&v)))
 }
 fn clip(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
@@ -647,6 +662,18 @@ fn constrained_roles() {
 }
 #[cfg(test)]
 mod context_tests {
+    #[test]
+    fn output_limit_follows_the_runtime_and_never_the_reply_text() {
+        assert!(super::reached_limit(
+            &serde_json::json!({"choices":[{"finish_reason":"length"}]})
+        ));
+        assert!(!super::reached_limit(
+            &serde_json::json!({"choices":[{"finish_reason":"stop","message":{"content":"6. **Check"}}]})
+        ));
+        assert!(!super::reached_limit(
+            &serde_json::json!({"message":{"content":"finish_reason length"}})
+        ));
+    }
     use super::*;
     fn previous() -> Turn {
         Turn {
@@ -1083,12 +1110,12 @@ pub fn ask(
                 let sink = tx.clone();
                 let endpoint = conn;
                 scope.spawn(move || {
-                    let _ = sink.send((i, role, call(endpoint, request, stop)));
+                    let _ = sink.send((i, role, completion(endpoint, request, stop)));
                 });
             }
             drop(tx);
             for (i, role, response) in rx {
-                let mut text = response?;
+                let (mut text, limited) = response?;
                 log(&format!("{role}.answer"), "observed", hash(&text))?;
                 if let Some(value) = checked_parts.get(batch * 2 + i) {
                     chunk[i].draft = Some(std::mem::replace(&mut text, value.clone()));
@@ -1096,6 +1123,9 @@ pub fn ask(
                 } else if !translate && translation_directive(&text) {
                     log(&format!("{role}.unrelated"), "blocked", hash(&text))?;
                     return Err("A worker returned an unrelated language instruction. No response was saved to the conversation.".into());
+                }
+                if limited && chunk[i].draft.is_none() {
+                    emit(&role, "output_limit", "");
                 }
                 emit(&role, "done", &text);
                 chunk[i].output = text;
@@ -1154,7 +1184,7 @@ pub fn ask(
     }
     log("answer.request", "prepared", hash(bytes(&request)?))?;
     emit(role, "working", "");
-    let mut answer = call(&conn, request.clone(), stop)?;
+    let (mut answer, mut limited) = completion(&conn, request.clone(), stop)?;
     log("answer.complete", "observed", hash(&answer))?;
     if checked.is_none()
         && analysis.is_some()
@@ -1170,7 +1200,7 @@ pub fn ask(
             request["temperature"] = json!(0.05)
         }
         log("answer.retry", "prepared", hash(bytes(&request)?))?;
-        answer = call(&conn, request, stop)?;
+        (answer, limited) = completion(&conn, request, stop)?;
         log("answer.retry.result", "observed", hash(&answer))?;
     }
     let mut draft = None;
@@ -1210,6 +1240,9 @@ pub fn ask(
         &chain.anchor,
     )?;
     create(&dir.join("anchor.json"), &bytes(&chain.anchor)?)?;
+    if limited && draft.is_none() {
+        emit(role, "output_limit", "");
+    }
     emit(role, "done", "");
     let turn = Turn {
         id,
