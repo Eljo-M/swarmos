@@ -17,8 +17,10 @@ from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 if __package__:
     from .audit import Audit
+    from .conversation import Conversation, FIELDS as ROLE_FIELDS
 else:
     from audit import Audit
+    from conversation import Conversation, FIELDS as ROLE_FIELDS
 
 
 DOMAIN = b"SwarmOS/receipt/v1\x00"
@@ -128,7 +130,7 @@ def signature_checker(algorithm, public_key):
 
 
 def verify(stream, *, public_key, nonce, final_hash, run, count, v, audit_plan=None,
-           algorithm="Ed25519-SW"):
+           algorithm="Ed25519-SW", conversation=None):
     require(type(v) is int and v == 1, "invalid anchor version")
     require(type(count) is int and 0 < count <= MAX_RECORDS, "invalid anchor count")
     require(text(run) and re.fullmatch("[A-Za-z0-9_-]{1,96}", run), "invalid run identifier")
@@ -137,11 +139,15 @@ def verify(stream, *, public_key, nonce, final_hash, run, count, v, audit_plan=N
     binary(nonce, 32)
     binary(final_hash, 32)
     previous = "0" * 64
-    audit = None
+    scope = None
+    require(audit_plan is None or conversation is None, "conflicting receipt profiles")
+    if conversation is not None:
+        require(len(conversation) <= 4096, "conversation profile too large")
+        scope = Conversation(parse(conversation, ROLE_FIELDS), require, binary)
     if audit_plan is not None:
         require(len(audit_plan) <= MAX_LINE, "audit plan too large")
         fields = {"goal_hash", "grant", "nodes", "revision", "run", "v"}
-        audit = Audit(audit_plan, parse(audit_plan, fields), run, require)
+        scope = Audit(audit_plan, parse(audit_plan, fields), run, require)
     roots = Frontier()
     count = total = 0
     while True:
@@ -181,10 +187,10 @@ def verify(stream, *, public_key, nonce, final_hash, run, count, v, audit_plan=N
             plan, first = body["plan_hash"], body["pre_state_hash"]
         else:
             require(body["plan_hash"] == plan, "plan changed")
-            if not audit:
+            if not scope:
                 require(body["pre_state_hash"] == last, "state discontinuity")
-        if audit:
-            audit.observe(body)
+        if scope:
+            scope.observe(body)
         last = body["post_state_hash"]
         root = roots.add(bytes.fromhex(last)).hex()
         require(body["merkle_root"] == root, "incorrect Merkle root")
@@ -196,7 +202,7 @@ def verify(stream, *, public_key, nonce, final_hash, run, count, v, audit_plan=N
     return dict(verified=True, algorithm=algorithm, hardware_attested=False,
                 run=run, records=count, plan_hash=plan, final_hash=previous,
                 merkle_root=root, initial_state=first, final_state=last, last_status=body["status"],
-                **(audit.result() if audit else {}))
+                **(scope.result() if scope else {}))
 
 
 def consume(path, nonce, digest):
@@ -220,7 +226,9 @@ def main():
     parser.add_argument("--anchor", type=Path, required=True, help="separately trusted anchor file")
     parser.add_argument("--nonce", required=True, help="challenge issued before the run")
     parser.add_argument("--consume-in", type=Path, help="trusted local SQLite file for one-time acceptance")
-    parser.add_argument("--audit-plan", type=Path, help="exact workspace audit plan for file-scoped readbacks")
+    profile = parser.add_mutually_exclusive_group()
+    profile.add_argument("--audit-plan", type=Path, help="exact workspace audit plan for file-scoped readbacks")
+    profile.add_argument("--conversation", type=Path, help="trusted desktop turn or notes commitments")
     parser.add_argument("--algorithm", choices=["Ed25519-SW", "ES256-TPM-PCP"], default="Ed25519-SW",
                         help="pin the expected algorithm independently of the envelope")
     args = parser.parse_args()
@@ -234,8 +242,13 @@ def main():
         if args.audit_plan:
             with args.audit_plan.open("rb") as source:
                 plan = source.read(MAX_LINE + 1)
+        conversation = None
+        if args.conversation:
+            with args.conversation.open("rb") as source:
+                conversation = source.read(4097)
         with args.file.open("rb") as stream:
-            report = verify(stream, audit_plan=plan, algorithm=args.algorithm, **pin)
+            report = verify(stream, audit_plan=plan, algorithm=args.algorithm,
+                            conversation=conversation, **pin)
         if args.consume_in:
             consume(args.consume_in.resolve(), args.nonce, report["final_hash"])
         report["consumed"] = bool(args.consume_in)
