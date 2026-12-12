@@ -237,3 +237,25 @@ body[data-view=chat]:has(#welcome:not([hidden])) aside,#chat:has(#welcome[hidden
  #chat #starters{gap:5px;margin-bottom:12px}
  #chat #starters button{padding:6px 8px}
 }
+
+/* The execution bar keeps the real Stop button and existing live region. */
+#chat #dock:is([data-shape=running],[data-shape=folded]){
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+ gap:6px 12px;padding:8px 10px 8px 15px;margin-top:8px;
+ background:var(--panel);border:1px solid var(--edge);border-radius:16px
+}
+#dock:is([data-shape=running],[data-shape=folded]) #composer{display:contents}
+#chat #dock:is([data-shape=running],[data-shape=folded]) :is(#starters,#sizing){display:none}
+#chat #dock[data-shape=running] #tools{display:contents}
+#chat #dock[data-shape=running] :is(#prompt,#tools>:not(#cancel)){display:none}
+#chat #dock[data-shape=running] #hint{grid-area:1/1;min-width:0;margin:0;text-align:left;color:var(--fg);font-size:14px}
+#chat #dock[data-shape=running] #cancel{grid-area:1/2}
+#chat #dock[data-shape=running] #cancel::after{content:'Esc';padding:0 4px;border:1px solid var(--edge);border-radius:4px;font-size:11px}
+#chat #dock[data-shape=folded] #tools{display:none}
+#chat #dock[data-shape=folded] #prompt{grid-area:1/1;min-width:0;height:34px;padding:5px 0}
+#chat #composerControls{grid-area:1/2;font-size:13px;padding:7px 10px;background:var(--soft)}
+#chat #dock[data-shape=folded] #hint{grid-column:1/-1;margin:0 0 2px;text-align:left}
+#chat:has(#welcome[hidden]) #dock[data-shape=full] #prompt:placeholder-shown{height:34px}
+#chat:has(#welcome[hidden]) #dock[data-shape=full] #composer{padding-block:11px}
+#chat:has(#welcome[hidden]) #dock[data-shape=full] #hint{margin-top:8px}
+#chat:has(#welcome[hidden]) #dock[data-shape=full] #tools{margin-top:5px}

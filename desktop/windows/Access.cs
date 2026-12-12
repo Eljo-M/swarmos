@@ -10,6 +10,7 @@ using System.IO;
 using System.Linq;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -93,6 +94,24 @@ static partial class Host {
                 }finally{Marshal.DestroyStructure(ptr,typeof(TrustFile));}
             }finally{Marshal.FreeHGlobal(ptr);}
         }
+        static bool ValidImage(string image){
+            // No general allowance for punctuation in process names.
+            return (Same(image,"notepad++.exe")||
+                Regex.IsMatch(image,@"\A[A-Za-z0-9_.() -]{1,68}\.[Ee][Xx][Ee]\z"))&&!InvalidImage.IsMatch(image);
+        }
+        // Additional identity check after WinVerifyTrust. A renamed signed
+        // interpreter or a similarly named program cannot claim this spelling.
+        static bool EditorIdentity(string file){
+            if(!Same(Path.GetFileName(file),"notepad++.exe"))return false;
+            var version=FileVersionInfo.GetVersionInfo(file);
+            if(!Same(version.InternalName,"notepad++.exe")||!Same(version.OriginalFilename,"notepad++.exe")||
+                !Same(version.ProductName,"Notepad++"))return false;
+            try{
+                using(var signed=X509Certificate.CreateFromSignedFile(file))
+                using(var cert=new X509Certificate2(signed))
+                    return Same(cert.GetNameInfo(X509NameType.SimpleName,false),"NOTEPAD++");
+            }catch(Exception){return false;}
+        }
         // Executable provenance does not establish the identity of scripts,
         // assemblies or other content hosted by a signed interpreter.
         static bool HostedName(string name){
@@ -163,7 +182,7 @@ static partial class Host {
                 using(var p=Process.GetProcessById(Pid(h))){
                     string path=LocalImage(p);
                     string image=Path.GetFileName(path);
-                    Check(Regex.IsMatch(image,@"\A[A-Za-z0-9_.() -]{1,68}\.[Ee][Xx][Ee]\z")&&!InvalidImage.IsMatch(image));
+                    Check(ValidImage(image));
                     string app=Path.GetFileNameWithoutExtension(image);
                     Check(!String.IsNullOrWhiteSpace(app)&&app.Trim()==app);
                     string title=Caption(h);
@@ -778,6 +797,7 @@ static partial class Host {
             var target=windows.SingleOrDefault(w=>w.Id==id);
             Check(target!=null,12);
             Check(Family(target.Image)!=null?CaptureIdentity(target):Trusted(target.PathName));
+            if(Same(target.Image,"notepad++.exe"))Check(EditorIdentity(target.PathName));
             if(observe)return Observe(target,lane[0]-'0',show=="1");
             if(propose)return new Scan(target).Propose(label);
             if(run){CheckNotHosted(target);Handoff(target);}

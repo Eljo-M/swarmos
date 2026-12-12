@@ -38,8 +38,13 @@ static class AccessTests {
         Check(Call(access,"BackgroundClient")!=null,"cannot turn off automatic focus");
         foreach(var host in new[]{"dotnet.exe","DOTNET","PYTHON3.14.EXE","pythonw.exe","javaw.exe","node.exe","pwsh.exe","AutoHotkeyU64.exe","Perl.exe","mshta.exe","Ruby.exe","rundll32.exe","msbuild.exe","tclsh86.exe"})
             Check((bool)Call(access,"HostedName",host),"missing hosted runtime veto");
-        foreach(var direct in new[]{"CalculatorApp.exe","notepad.exe","mspaint.exe","Clock.exe"})
+        foreach(var direct in new[]{"CalculatorApp.exe","notepad.exe","mspaint.exe","Clock.exe","notepad++.exe"})
             Check(!(bool)Call(access,"HostedName",direct),"direct executable misclassified");
+        foreach(var direct in new[]{"notepad++.exe","Notepad++.EXE","Charts.exe"})
+            Check((bool)Call(access,"ValidImage",direct),"narrow app grammar");
+        foreach(var bad in new[]{"notepad+.exe","notepad+++.exe","Notepad++.exe.exe","notepad++.exe ","notepad++.exe\n","other++.exe","notepad＋＋.exe","node++.exe","powershell.exe","cmd.exe"})
+            Check(!(bool)Call(access,"ValidImage",bad),"unsafe image alias");
+        Check(!(bool)Call(access,"EditorIdentity",Assembly.GetExecutingAssembly().Location),"unsigned fixture accepted as editor");
         foreach(var invalid in new[]{""," Show grid","Show  grid","Show grid ","Show grid\n","Show\tgrid","Show\u00a0grid","Show\u200b grid","Ｓhow grid",new String('a',49)})
             Check(!(bool)Call(access,"ExactCaption",invalid),"unsafe exact caption");
         foreach(var alias in new[]{"Show  grid","Show\u00a0grid","Sho\u200bw grid","Ｓhow grid","Show\tgrid"})
@@ -291,6 +296,13 @@ static class AccessTests {
         try{
             access=Assembly.Load(File.ReadAllBytes(args[0])).GetType("Host+Access",true);
             Headless();
+            // Read metadata only. Do not start the editor or inspect windows.
+            if(args.Length==3&&args[1]=="--editor-metadata"){
+                string path=Path.GetFullPath(args[2]);
+                Check(path[1]==':'&&String.Equals(Path.GetFileName(path),"notepad++.exe",StringComparison.OrdinalIgnoreCase),"unexpected editor test image");
+                Check((bool)Call(access,"Trusted",path)&&(bool)Call(access,"EditorIdentity",path),"editor provenance");
+                Console.WriteLine("PASS offline editor signature, publisher, product and executable metadata.");
+            }
             if(args.Length==2&&(args[1]=="--fixture"||args[1]=="--inactive"||args[1]=="--packages"||args[1]=="--propose"||args[1]=="--observe"||args[1]=="--readers")){
                 Exception error=null;
                 bool pair=args[1]=="--readers",observe=pair||args[1]=="--observe";

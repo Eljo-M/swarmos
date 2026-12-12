@@ -276,12 +276,47 @@ function syncChat(){
   const tip=intentLabel(route)
   text('scope',tip);text('hint',tip);$('send').title=tip
  }
+ window.syncDock?.()
  window.syncStudioReview?.()
  window.syncWork?.()
  window.syncConnections?.()
  window.taskQueue?.sync()
 }
 window.syncChat=syncChat
+// Keep stop available while the disabled composer is idle. The same entry
+// receives focus and drafts in compact and expanded modes. No draft is copied.
+{
+ const dock=$('dock'),prompt=$('prompt')
+ const controls=addButton(dock,'Controls',()=>{
+  sync(true)
+  const target=$('sizing').hidden?$('attach'):$('recommend')
+  ;(target.disabled?prompt:target).focus({preventScroll:true})
+ })
+ controls.type='button';controls.id='composerControls'
+ controls.setAttribute('aria-controls','sizing tools')
+ controls.setAttribute('aria-label','Show model and agent controls')
+ controls.title='Show model and agent controls'
+ let expanded=false,lastTurn
+ function sync(open=false){
+  const running=!$('cancel').hidden,turn=$('messages').lastElementChild
+  if(!turn||turn!==lastTurn||running)expanded=false
+  lastTurn=turn
+  if((open||prompt.value)&&!running)expanded=true
+  const folded=turn&&!expanded&&$('welcome').hidden&&!prompt.value&&!busy&&!scanning
+  dock.dataset.shape=running?'running':folded?'folded':'full'
+  controls.hidden=!folded
+  controls.setAttribute('aria-expanded',String(!folded&&!running))
+ }
+ window.syncDock=sync
+ prompt.addEventListener('focus',()=>sync(true))
+ dock.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||e.isComposing||busy||scanning||prompt.value||!lastTurn||
+     document.querySelector('dialog[open]'))return
+  if(e.target!==prompt)return
+  expanded=false;sync(false)
+  if(!controls.hidden){e.preventDefault();controls.focus({preventScroll:true})}
+ })
+}
 $('cancel').onclick=()=>$('stop').click()
 let assignments=[]
 function member(id,name,task,color,stateText){

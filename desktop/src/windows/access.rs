@@ -358,10 +358,8 @@ impl Target {
             && !self.app.is_empty()
             && self.image.len() <= 72
             && self.app.trim() == self.app
-            && self
-                .app
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b" ._()-".contains(&b))
+            && (self.app.eq_ignore_ascii_case("notepad++")
+                || self.app.bytes().all(|b| b.is_ascii_alphanumeric() || b" ._()-".contains(&b)))
             && self
                 .image
                 .eq_ignore_ascii_case(&format!("{}.exe", self.app))
@@ -1171,6 +1169,20 @@ mod tests {
             hwnd: "315".into(),
             started: "123456".into(),
             title: "Samples".into(),
+        }
+    }
+    #[test]
+    fn plus_signs_are_limited_to_the_exact_editor_image() {
+        let mut t = target();
+        t.app = "Notepad++".into();
+        t.image = "notepad++.EXE".into();
+        assert!(t.valid());
+        t.image = "other.exe".into();
+        assert!(!t.valid());
+        for name in ["notepad+", "notepad+++", "notepad++.exe", "notePAD ++", "notepad＋＋", "node++", "other++"] {
+            t.app = name.into();
+            t.image = format!("{name}.exe");
+            assert!(!t.valid());
         }
     }
     fn item(action: &str, role: &str, state: &str, label: &str) -> Item {
