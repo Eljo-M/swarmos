@@ -1,0 +1,1 @@
+{"schema":"public-reads.v1","id":"c51a11fc1883af7b8542e87b0e5fe34f","requested":0,"workers":9,"jobs":[{"index":0,"tool":"photos","query":"bunnies","count":7,"workers":7},{"index":1,"tool":"research","query":"rabbit welfare","count":6,"workers":2}]}
