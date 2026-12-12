@@ -14,7 +14,7 @@
   shell.classList.toggle('contact',!!event);
  }
  function mode(full){
-  const label=full?'Switch to minimal view':'Show interactive hands';
+  const label=full?'Switch to minimal view':usable&&hands&&animate?'Show interactive hands':'Show dark stage';
   document.body.classList.toggle('cinematic',full);
   toggle.title=label;toggle.setAttribute('aria-label',label);
   cinema=full;

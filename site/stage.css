@@ -71,6 +71,16 @@
  .cinematic .hero .actions a{height:41px}
  .cinematic .hero .field figcaption{bottom:4%;left:42%}
 }
+@media(min-width:761px) and (max-height:465px){
+ .cinematic .mast header{height:50px}
+ .cinematic .hero{height:max(308px,100svh - 50px);--art-size:min(27vw,max(142px,40svh))}
+ .cinematic .hero h1{top:6%;font-size:min(4.8vw,8svh)}
+ .cinematic .hero .pitch{bottom:4%;max-width:35%}
+ .cinematic .hero .desc{font-size:14px;line-height:1.32}
+ .cinematic .hero .actions{margin-top:9px;gap:7px}
+ .cinematic .hero .actions a{font-size:13px;height:39px;padding-inline:10px}
+ .cinematic .hero .field figcaption{bottom:5%;left:39%}
+}
 @media(max-width:760px){
  .cinematic .mast header{height:64px}
  .cinematic .hero{
