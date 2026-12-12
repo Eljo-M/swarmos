@@ -71,21 +71,43 @@ impl Guest {
         Ok(())
     }
 }
+const WRITER: &str = include_str!("../guest/writer.py");
+fn editor(role: &str) -> bool {
+    matches!(role, "writer" | "reviewer")
+}
+fn boundary(role: &str) -> String {
+    if editor(role) {
+        BUBBLE.replace(
+            "--remount-ro /",
+            "--ro-bind /usr/lib/libBLT.2.5.so.8.6 /usr/lib/libBLT.2.5.so.8.6 --ro-bind /usr/share/tcltk /usr/share/tcltk --remount-ro /",
+        )
+    } else {
+        BUBBLE.to_string()
+    }
+}
 fn spawn(guest: &Guest, role: &str, rows: &str) -> Result<std::process::Child> {
     let wsl = std::path::PathBuf::from(std::env::var_os("SystemRoot").ok_or("Windows required")?)
         .join("System32/wsl.exe");
-    let mut proc = Command::new(wsl)
-        .args([
-            "-d",
-            &guest.distro,
-            "-u",
-            &guest.user,
-            "--cd",
-            "/tmp",
-            "--exec",
-        ])
-        .args(BUBBLE.split_ascii_whitespace())
-        .args(["/usr/bin/python3", "-I", "-B", "-", role, rows])
+    let mut cmd = Command::new(wsl);
+    cmd.args([
+        "-d",
+        &guest.distro,
+        "-u",
+        &guest.user,
+        "--cd",
+        "/tmp",
+        "--exec",
+    ])
+    .args(boundary(role).split_ascii_whitespace())
+    .args(["/usr/bin/python3", "-I", "-B"]);
+    let input = if editor(role) {
+        cmd.args(["-c", WRITER, role]);
+        rows
+    } else {
+        cmd.args(["-", role, rows]);
+        GUEST
+    };
+    let mut proc = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -96,7 +118,7 @@ fn spawn(guest: &Guest, role: &str, rows: &str) -> Result<std::process::Child> {
         .stdin
         .take()
         .unwrap()
-        .write_all(GUEST.as_bytes())
+        .write_all(input.as_bytes())
         .is_err()
     {
         let _ = proc.kill();
@@ -125,9 +147,9 @@ fn run(
     )?;
     let policy = hash(bytes(&(
         role,
-        hash(GUEST),
+        hash(if editor(role) { WRITER } else { GUEST }),
         hash(rows),
-        hash(BUBBLE),
+        hash(boundary(role)),
         "no-network",
     ))?);
     let mut child = spawn(guest, role, rows)?;
@@ -156,7 +178,7 @@ fn run(
                 Ok(v) => v.map_err(|e| e.to_string())?,
                 Err(mpsc::RecvTimeoutError::Timeout) => continue,
                 Err(_) => return Err(
-                    "Seat unavailable. Check the trusted Ubuntu 24.04 distribution, Linux user, Xvfb, Bubblewrap, Xlib, xterm and nano."
+                    "Seat unavailable. Check the trusted Ubuntu 24.04 distribution, Linux user, Xvfb, Bubblewrap, Xlib, Tk, xterm and nano."
                         .into(),
                 ),
             };
@@ -181,7 +203,9 @@ fn run(
                 (2.., "type") if !wrote => typed.push_str(&frame.keys),
                 (3.., "write") if !wrote => wrote = true,
                 (4.., "verified")
-                    if wrote && frame.result.as_deref() == Some(&(typed.clone() + "\n")) => {}
+                    if wrote
+                        && (!editor(role) || typed == rows)
+                        && frame.result.as_deref() == Some(&(typed.clone() + "\n")) => {}
                 _ => return Err("Seat sequence rejected.".into()),
             }
             let next = hash(bytes(&frame)?);
@@ -247,6 +271,61 @@ fn run(
     }
     let _ = child.wait();
     result
+}
+pub fn drafts(
+    guest: &Guest,
+    turn: &crate::chat::Turn,
+    base: &Path,
+    stop: &AtomicBool,
+    emit: impl Fn(Event) + Sync,
+) -> Result<Vec<Report>> {
+    guest.validate()?;
+    if turn.draft.is_empty() || turn.review.is_empty() {
+        return Err("Select a completed swarm response.".into());
+    }
+    directory(base)?;
+    let key = identity(base)?;
+    let root = base.join(format!("desks-{}", token()));
+    fs::create_dir(&root).map_err(|e| e.to_string())?;
+    let plan = bytes(&(
+        "edit-drafts",
+        guest,
+        &turn.anchor.final_hash,
+        hash(&turn.draft),
+        hash(&turn.review),
+        hash(WRITER),
+    ))?;
+    create(&root.join("request.json"), &plan)?;
+    let digest = hash(plan);
+    thread::scope(|s| {
+        let a = s.spawn(|| {
+            run(
+                guest,
+                "writer",
+                &turn.draft,
+                &root,
+                &digest,
+                key.clone(),
+                stop,
+                &emit,
+            )
+        });
+        let b = s.spawn(|| {
+            run(
+                guest,
+                "reviewer",
+                &turn.review,
+                &root,
+                &digest,
+                key.clone(),
+                stop,
+                &emit,
+            )
+        });
+        let left = a.join().map_err(|_| "Writer stopped")?;
+        let right = b.join().map_err(|_| "Reviewer stopped")?;
+        Ok(vec![left?, right?])
+    })
 }
 pub fn pair(
     guest: &Guest,
@@ -389,4 +468,26 @@ fn real_seats() {
     );
     assert!(a.max(c) < b.min(d));
     assert!(result[0].text.contains("files  3") && result[1].text.contains("repeat copies  1"));
+}
+#[test]
+#[ignore = "requires the dedicated WSL2 distribution and python3-tk"]
+fn editor_text_is_data() {
+    let base = std::env::temp_dir().join(token());
+    fs::create_dir(&base).unwrap();
+    let input = "Local note — café\n$HOME [exit] {abc} $(date)\nhello 世界";
+    let res = run(
+        &Guest {
+            distro: "SwarmOS-L2".into(),
+            user: "swarm".into(),
+        },
+        "writer",
+        input,
+        &base,
+        &hash(input),
+        identity(&base).unwrap(),
+        &AtomicBool::new(false),
+        &|_| {},
+    )
+    .unwrap();
+    assert_eq!(res.text, format!("{input}\n"));
 }

@@ -230,10 +230,21 @@ impl Plan {
 
         p.total = 0;
         let mut steps = vec![];
-        for (i, f) in p.items.iter().enumerate().filter(|(_, v)| v.included) {
+        for (i, (source, f)) in p
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| v.included)
+            .enumerate()
+        {
             let target = format!("item_{i}");
             p.total += f.size;
-            let args = hash(bytes(&(&self.sources[i], &f.name, &f.category, &f.digest))?);
+            let args = hash(bytes(&(
+                &self.sources[source],
+                &f.name,
+                &f.category,
+                &f.digest,
+            ))?);
             let action = |tool: &str| json!({"target":target,"tool":tool,"arguments_hash":args,"assertion":f.digest,"critical":false});
             let id = format!("import_{i}");
             imports.push(id.clone());
@@ -304,6 +315,7 @@ pub struct Job {
     pub current: String,
     pub state: String,
     pub moved: Vec<usize>,
+    conflicted: bool,
     dirs: Vec<String>,
 }
 impl Job {
@@ -338,6 +350,7 @@ impl Job {
             current: String::new(),
             state: "preparing".into(),
             moved: vec![],
+            conflicted: false,
             dirs: vec![],
         })
     }
@@ -381,9 +394,14 @@ impl Job {
         let initial = self.current.clone();
         self.record("workspace.open", "observed", &initial, &initial)?;
         let items = self.plan.preview.items.clone();
-        for (i, f) in items.iter().enumerate().filter(|(_, v)| v.included) {
+        for (i, (source, f)) in items
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| v.included)
+            .enumerate()
+        {
             check(stop)?;
-            let data = read(&self.plan.sources[i])?;
+            let data = read(&self.plan.sources[source])?;
             if hash(&data) != f.digest {
                 self.record("input.recheck", "blocked", &f.digest, &hash(data))?;
                 return Err("A source changed. Review again.".into());
@@ -401,7 +419,7 @@ impl Job {
             &self.baseline.clone(),
             &self.baseline.clone(),
         )?;
-        for (i, f) in items.iter().enumerate().filter(|(_, v)| v.included) {
+        for (i, f) in items.iter().filter(|v| v.included).enumerate() {
             check(stop)?;
             let data = read(&dir.join(&f.name))?;
             if hash(&data) != f.digest {
@@ -434,7 +452,7 @@ impl Job {
             &bytes(&self.plan.preview.items)?,
         )?;
         self.state = "partial".into();
-        for (i, f) in items.iter().enumerate().filter(|(_, v)| v.included) {
+        for (i, f) in items.iter().filter(|v| v.included).enumerate() {
             check(stop)?;
             let group = dir.join(&f.category);
             let target = group.join(&f.name);
@@ -468,17 +486,33 @@ impl Job {
             return Err("No reversible workspace in this session.".into());
         }
         let dir = self.files();
-        if tree(&dir)? != self.current || tree(&self.base.join("Snapshot"))? != self.baseline {
-            self.record(
-                "rollback.check",
-                "blocked",
-                &self.current.clone(),
-                &tree(&dir)?,
-            )?;
+        let observed = tree(&dir)?;
+        let saved = tree(&self.base.join("Snapshot"))?;
+        if observed != self.current || saved != self.baseline {
+            self.conflicted = true;
+            if observed != self.current {
+                self.record("rollback.check", "blocked", &observed, &observed)?;
+            }
+            if saved != self.baseline {
+                self.record("rollback.snapshot.check", "blocked", &saved, &saved)?;
+            }
             return Err("Files changed. Restore refused to preserve your edits.".into());
         }
+        if self.conflicted {
+            self.record("rollback.snapshot.recheck", "verified", &saved, &saved)?;
+            self.record("rollback.recheck", "verified", &observed, &observed)?;
+            self.conflicted = false;
+        }
         while let Some(&i) = self.moved.last() {
-            let f = self.plan.preview.items[i].clone();
+            let f = self
+                .plan
+                .preview
+                .items
+                .iter()
+                .filter(|f| f.included)
+                .nth(i)
+                .ok_or("Invalid recorded file index")?
+                .clone();
             let target = dir.join(&f.name);
             let src = dir.join(&f.category).join(&f.name);
             self.effect(&format!("restore.{i}"), || move_new(&src, &target))?;

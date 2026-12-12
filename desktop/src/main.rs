@@ -1,5 +1,7 @@
 #![windows_subsystem = "windows"]
 mod audit;
+mod chat;
+mod library;
 mod planner;
 mod proof;
 mod seats;
@@ -19,6 +21,7 @@ use tauri::{Emitter, Manager, State};
 
 #[derive(Default)]
 struct Task {
+    chat: chat::Conversation,
     pending: Option<Plan>,
     active: Option<Job>,
     reports: Option<PathBuf>,
@@ -197,6 +200,7 @@ async fn reveal(app: tauri::AppHandle, state: State<'_, Session>, kind: String) 
                 .join("Files"),
             "proof" => t.active.as_ref().ok_or("No open workspace")?.base.clone(),
             "reports" => t.reports.clone().ok_or("No reports yet")?,
+            "notes" => t.chat.export.clone().ok_or("Save a response first.")?,
             "all" => base.clone(),
             _ => return Err("Unknown view".into()),
         };
@@ -250,10 +254,102 @@ async fn propose(
     })
     .await
 }
+#[tauri::command]
+async fn inventory(
+    state: State<'_, Session>,
+    mode: String,
+    port: u16,
+) -> Result<Vec<library::Model>> {
+    work(state, move |t, _| {
+        let items = match mode.as_str() {
+            "scan" => library::discover(),
+            "file" | "folder" => library::browse(mode == "folder")?,
+            "ollama" => chat::server_models(11434, true)?,
+            "server" => chat::server_models(port, false)?,
+            _ => return Err("Unknown library".into()),
+        };
+        if mode == "scan" {
+            t.chat.library.clear()
+        }
+        t.chat.pin(items.clone());
+        Ok(items)
+    })
+    .await
+}
+#[tauri::command]
+async fn converse(
+    app: tauri::AppHandle,
+    state: State<'_, Session>,
+    model: String,
+    prompt: String,
+    swarm: bool,
+) -> Result<chat::Turn> {
+    work(state, move |t, stop| {
+        chat::ask(
+            &app,
+            &root(&app)?,
+            &mut t.chat,
+            &model,
+            &prompt,
+            swarm,
+            stop,
+        )
+    })
+    .await
+}
+#[tauri::command]
+async fn new_thread(state: State<'_, Session>) -> Result<()> {
+    work(state, move |t, _| {
+        t.chat.turns.clear();
+        Ok(())
+    })
+    .await
+}
+#[tauri::command]
+async fn save_turn(
+    app: tauri::AppHandle,
+    state: State<'_, Session>,
+    id: String,
+) -> Result<proof::Anchor> {
+    work(state, move |t, _| {
+        chat::save(&root(&app)?, &mut t.chat, &id)
+    })
+    .await
+}
+#[tauri::command]
+async fn write_desks(
+    app: tauri::AppHandle,
+    state: State<'_, Session>,
+    guest: seats::Guest,
+    id: String,
+) -> Result<Vec<seats::Report>> {
+    work(state, move |t, stop| {
+        let turn = t
+            .chat
+            .turns
+            .iter()
+            .find(|turn| turn.id == id)
+            .ok_or("Choose a recent response.")?;
+        let result = seats::drafts(&guest, turn, &root(&app)?, stop, |e| {
+            let _ = app.emit("seat-frame", e);
+        })?;
+        t.reports = PathBuf::from(&result[0].file)
+            .ancestors()
+            .nth(2)
+            .map(PathBuf::from);
+        Ok(result)
+    })
+    .await
+}
 fn main() {
     tauri::Builder::default()
         .manage(Session::default())
         .invoke_handler(tauri::generate_handler![
+            inventory,
+            converse,
+            new_thread,
+            save_turn,
+            write_desks,
             propose,
             models,
             choose,

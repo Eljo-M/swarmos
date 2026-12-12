@@ -59,6 +59,45 @@ fn edits_invalidate_and_copies_restore() {
     assert!(verify(&repeated, &result.anchor).is_err());
 }
 #[test]
+fn sparse_selection_preserves_input_identity() {
+    let dir = base();
+    let stop = AtomicBool::new(false);
+    let mut p = inspect(sources(&dir), &stop).unwrap();
+    p.revise(vec![false, true, false, true]).unwrap();
+    assert_eq!(p.preview.plan["nodes"][0]["actions"][0]["target"], "item_0");
+    let mut j = Job::start(&dir, p, &"04".repeat(32)).unwrap();
+    let organized = j.apply(&stop).unwrap();
+    assert!(organized
+        .events
+        .iter()
+        .any(|e| e.tool_invocations == ["snapshot.copy.1"]));
+    let card = Path::new(&organized.path).join("Documents/alpha.txt");
+    fs::write(&card, b"two").unwrap();
+    assert!(j.undo().is_err());
+    assert_eq!(fs::read(&card).unwrap(), b"two");
+    fs::write(&card, b"one").unwrap();
+    let restored = j.undo().unwrap();
+    assert!(restored
+        .events
+        .iter()
+        .any(|v| v.status == "blocked" && v.pre_state_hash == v.post_state_hash));
+    if let Some(dest) = std::env::var_os("SWARM_CONFLICT_FIXTURE") {
+        let path = PathBuf::from(dest);
+        fs::create_dir_all(&path).unwrap();
+        for file in ["receipts.jsonl", "plan.json"] {
+            fs::copy(j.base.join(file), path.join(file)).unwrap();
+        }
+        fs::write(path.join("anchor.json"), bytes(&restored.anchor).unwrap()).unwrap();
+    }
+    let files = Path::new(&restored.path);
+    assert_eq!(fs::read_dir(files).unwrap().count(), 2);
+    assert_eq!(fs::read(files.join("alpha.txt")).unwrap(), b"one");
+    assert_eq!(
+        fs::read(files.join("test.csv")).unwrap(),
+        b"id,amount\n1,42\n"
+    );
+}
+#[test]
 fn stale_and_stopped() {
     let d = base();
     let input = sources(&d);

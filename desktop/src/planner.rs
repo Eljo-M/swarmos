@@ -22,8 +22,8 @@ use windows_sys::Win32::{
     System::JobObjects::*,
 };
 
-struct Host {
-    process: Child,
+pub(crate) struct Host {
+    pub(crate) process: Child,
     handle: HANDLE,
 }
 impl Drop for Host {
@@ -35,7 +35,7 @@ impl Drop for Host {
         }
     }
 }
-fn start(path: &Path, model: &Path, port: u16, key: &str) -> Result<Host> {
+pub(crate) fn start(path: &Path, model: &Path, port: u16, key: &str, dual: bool) -> Result<Host> {
     let runtime = path.join("runtime");
     directory(&runtime)?;
     let exe = runtime.join("llama-server.exe");
@@ -80,9 +80,9 @@ fn start(path: &Path, model: &Path, port: u16, key: &str) -> Result<Host> {
             "-a",
             "local",
             "-np",
-            "1",
+            if dual { "2" } else { "1" },
             "-c",
-            "2048",
+            if dual { "8192" } else { "2048" },
             "-ngl",
             "0",
             "--threads",
@@ -112,7 +112,7 @@ fn start(path: &Path, model: &Path, port: u16, key: &str) -> Result<Host> {
     }
     Ok(host)
 }
-fn response(r: Response) -> Result<Value> {
+pub(crate) fn response(r: Response) -> Result<Value> {
     if !r.status().is_success() {
         return Err(format!(
             "Local model returned HTTP {}.",
@@ -128,7 +128,7 @@ fn response(r: Response) -> Result<Value> {
     }
     serde_json::from_slice(&data).map_err(|_| "Invalid local model reply.".into())
 }
-fn client() -> Result<Client> {
+pub(crate) fn client() -> Result<Client> {
     Client::builder()
         .timeout(Duration::from_secs(35))
         .connect_timeout(Duration::from_millis(750))
@@ -258,7 +258,7 @@ pub fn suggest(
             .and_then(|p| p.local_addr())
             .map_err(|e| e.to_string())?
             .port();
-        let mut server = start(&here, &file, port, &secret)?;
+        let mut server = start(&here, &file, port, &secret, false)?;
         let t = Instant::now();
         loop {
             if t.elapsed().as_secs() > 60
