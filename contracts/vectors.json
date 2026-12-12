@@ -1,0 +1,104 @@
+{
+  "ifc_policy": {
+    "request": {
+      "principal": "reporter",
+      "domain": "api.example.org",
+      "allow": ["api.example.org", "cdn.example.org"],
+      "delegated": ["api.example.org"],
+      "labels": [
+        {"principal":"reporter","integrity":"trusted","confidentiality":"public"},
+        {"principal":"reporter","integrity":"untrusted","confidentiality":"public"}
+      ]
+    },
+    "response": {"allowed":false, "reason":"untrusted"},
+    "reject": [
+      ["request", "/domain", "api.example.org:443"],
+      ["request", "/domain", "a..b"],
+      ["request", "/domain", "api.example.org\n"],
+      ["request", "/allow", ["*"]],
+      ["request", "/delegated", ["x","x"]],
+      ["request", "/labels", []],
+      ["request", "/labels/0/integrity", true],
+      ["request", "/labels/1/confidentiality", "private"],
+      ["response", "/allowed", 1]
+    ]
+  },
+  "claim_dag": {
+    "request": {
+      "evidence": [{
+        "id":"e1",
+        "source_url":"https://example.org/utf8",
+        "fetch_timestamp":"2026-02-23T22:01:30Z",
+        "source":"ab\u00e9cd",
+        "sha256":"6ca34a99658c4248ac47cf76daf18c9405dcf668934b412bb6dc9ad166973187",
+        "byte_start":2,
+        "byte_end":4,
+        "quote":"\u00e9"
+      }],
+      "claims": [
+        {"id":"c1","text":"The character occupies two bytes.","evidence":["e1"],"requires":[],"contradicts":[]},
+        {"id":"c2","text":"The source includes multibyte text.","evidence":[],"requires":["c1"],"contradicts":[]}
+      ],
+      "invalidated":["e1"]
+    },
+    "response": {"invalidated":["e1","c1","c2"],"mus":[]},
+    "reject": [
+      ["request","/claims/1/requires",[]],
+      ["request","/claims/0/contradicts",["c2","c2"]],
+      ["request","/evidence/0/sha256","F"],
+      ["request","/evidence/0/byte_start",-1],
+      ["request","/evidence/0/byte_end",0],
+      ["request","/evidence/0/fetch_timestamp","2026-13-23T22:01:30Z"],
+      ["request","/evidence/0/source_url","file:///tmp/private"],
+      ["response","/mus",["c1","c1"]]
+    ]
+  },
+  "ast_merge": {
+    "request": {
+      "language":"python",
+      "base":"x = 1\ny = 2\n",
+      "variants":[
+        {"id":"left","source":"x = 3\ny = 2\n"},
+        {"id":"right","source":"x = 1\ny = 4\n"}
+      ]
+    },
+    "response":{"merged":"x = 3\ny = 4\n","conflicts":[]},
+    "reject":[
+      ["request","/language","ruby"],
+      ["request","/variants",[{"id":"only","source":""}]],
+      ["request","/variants/1/id",""],
+      ["response","/merged",null],
+      ["response","/conflicts",[{"symbol":"x","reason":"overlap","variants":["a","b"]}]]
+    ]
+  },
+  "conformal_gate": {
+    "request": {"alpha":0.25,"calibration":[0.75,0.5,0.25],"score":0.75},
+    "response": {"rank":3,"threshold":0.75,"accepted":false},
+    "reject":[
+      ["request","/alpha",0],
+      ["request","/alpha",1],
+      ["request","/score",1.1],
+      ["request","/calibration",[]],
+      ["request","/calibration/1",-0.1],
+      ["response","/threshold","inf"],
+      ["response","/rank",0],
+      ["response","",{"rank":4,"threshold":null,"accepted":true}]
+    ]
+  },
+  "mcp_rpc": {
+    "request":{"jsonrpc":"2.0","id":0,"method":"tools/list","params":{}},
+    "notification":{"jsonrpc":"2.0","method":"notifications/initialized"},
+    "response":{"jsonrpc":"2.0","id":0,"result":{"tools":[]}},
+    "error":{"jsonrpc":"2.0","id":"abc","error":{"code":-32601,"message":"Method not found"}},
+    "reject":[
+      ["request","/id",null],
+      ["request","/id",0.5],
+      ["request","/params",[]],
+      ["request","/jsonrpc","1.0"],
+      ["notification","/method","rpc.test"],
+      ["error","/error/code","-32601"],
+      ["response","/error",{"code":-32601,"message":"Method not found"}],
+      ["response","/result",null]
+    ]
+  }
+}

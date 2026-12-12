@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Eljo-M/swarmos/contracts/v1/conformal_gate.schema.json",
+  "title": "Split-conformal upper-tail test for unsupported claims",
+  "oneOf": [{"$ref":"#/$defs/request"},{"$ref":"#/$defs/response"}],
+  "$defs": {
+    "score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Higher scores indicate stronger support. Freeze the scoring rule before calibration."
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["alpha","calibration","score"],
+      "properties": {
+        "alpha": {"type":"number","exclusiveMinimum":0,"exclusiveMaximum":1},
+        "calibration": {
+          "type": "array",
+          "items": {"$ref":"#/$defs/score"},
+          "minItems": 1,
+          "maxItems": 1048576,
+          "description": "Scores of held-out unsupported claims exchangeable with the unsupported test population."
+        },
+        "score": {"$ref":"#/$defs/score"}
+      }
+    },
+    "response": {
+      "if": {"properties":{"threshold":{"type":"null"}}},
+      "then": {"properties":{"accepted":{"const":false}}},
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rank","threshold","accepted"],
+      "properties": {
+        "rank": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048577,
+          "description": "One-based ceil((n+1)*(1-alpha))."
+        },
+        "threshold": {
+          "oneOf": [{"$ref":"#/$defs/score"},{"type":"null"}],
+          "description": "Ascending order statistic at rank. Null denotes +infinity when rank exceeds n."
+        },
+        "accepted": {
+          "type": "boolean",
+          "description": "Accept exactly when score strictly exceeds threshold. Abstain on ties or null."
+        }
+      }
+    }
+  }
+}

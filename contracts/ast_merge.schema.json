@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Eljo-M/swarmos/contracts/v1/ast_merge.schema.json",
+  "title": "N-way structural source merge",
+  "oneOf": [{"$ref":"#/$defs/request"},{"$ref":"#/$defs/response"}],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$",
+      "not": {"pattern":"[\\r\\n]"}
+    },
+    "source": {"type":"string","minLength":0,"maxLength":16777216},
+    "variant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id","source"],
+      "properties": {"id":{"$ref":"#/$defs/id"},"source":{"$ref":"#/$defs/source"}}
+    },
+    "conflict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["symbol","reason","variants"],
+      "properties": {
+        "symbol": {"type":"string","minLength":1,"maxLength":4096},
+        "reason": {"type":"string","minLength":1,"maxLength":4096},
+        "variants": {
+          "type": "array",
+          "items": {"$ref":"#/$defs/id"},
+          "minItems": 2,
+          "maxItems": 64,
+          "uniqueItems": true
+        }
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["language","base","variants"],
+      "properties": {
+        "language": {"enum":["cpp","go","python","js"]},
+        "base": {"$ref":"#/$defs/source"},
+        "variants": {
+          "type": "array",
+          "items": {"$ref":"#/$defs/variant"},
+          "minItems": 2,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "description": "Distinct branch IDs. Each variant is a complete revision against the same base."
+        }
+      }
+    },
+    "response": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["merged","conflicts"],
+          "properties": {
+            "merged": {"$ref":"#/$defs/source"},
+            "conflicts": {"type":"array","items":{"$ref":"#/$defs/conflict"},"minItems":0,"maxItems":0}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["merged","conflicts"],
+          "properties": {
+            "merged": {"type":"null"},
+            "conflicts": {
+              "type": "array",
+              "items": {"$ref":"#/$defs/conflict"},
+              "minItems": 1,
+              "maxItems": 4096
+            }
+          }
+        }
+      ]
+    }
+  }
+}

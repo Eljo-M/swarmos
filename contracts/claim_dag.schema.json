@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Eljo-M/swarmos/contracts/v1/claim_dag.schema.json",
+  "title": "Byte-referenced evidence and implication graph",
+  "oneOf": [{"$ref":"#/$defs/request"},{"$ref":"#/$defs/response"}],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$",
+      "not": {"pattern":"[\\r\\n]"}
+    },
+    "ids": {
+      "type": "array",
+      "items": {"$ref":"#/$defs/id"},
+      "minItems": 0,
+      "maxItems": 8192,
+      "uniqueItems": true
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "source_url",
+        "fetch_timestamp",
+        "source",
+        "sha256",
+        "byte_start",
+        "byte_end",
+        "quote"
+      ],
+      "properties": {
+        "id": {"$ref":"#/$defs/id"},
+        "source_url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "format": "uri",
+          "pattern": "^https?://[^\\s/?#]+([/?#][^\\s]*)?$",
+          "not": {"pattern":"[\\r\\n]"}
+        },
+        "fetch_timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$",
+          "minLength": 20,
+          "maxLength": 20
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16777216,
+          "description": "Complete source as UTF-8, without newline or Unicode normalization."
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Digest of the entire UTF-8 source."
+        },
+        "byte_start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16777216,
+          "description": "Inclusive byte offset."
+        },
+        "byte_end": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16777216,
+          "description": "Exclusive byte offset. Must exceed byte_start and fit within the source."
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16777216,
+          "description": "Exact decoded byte span, requiring code point boundaries."
+        }
+      }
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id","text","evidence","requires","contradicts"],
+      "anyOf": [
+        {"properties":{"evidence":{"minItems":1}}},
+        {"properties":{"requires":{"minItems":1}}}
+      ],
+      "properties": {
+        "id": {"$ref":"#/$defs/id"},
+        "text": {"type":"string","minLength":1,"maxLength":65536},
+        "evidence": {"$ref":"#/$defs/ids"},
+        "requires": {
+          "$ref": "#/$defs/ids",
+          "description": "Claim dependencies form a DAG. A claim requires evidence or at least one dependency."
+        },
+        "contradicts": {
+          "$ref": "#/$defs/ids",
+          "description": "Symmetric incompatibilities between claims. Cycles are legal here."
+        }
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["evidence","claims","invalidated"],
+      "properties": {
+        "evidence": {"type":"array","items":{"$ref":"#/$defs/evidence"},"minItems":1,"maxItems":4096},
+        "claims": {"type":"array","items":{"$ref":"#/$defs/claim"},"minItems":1,"maxItems":4096},
+        "invalidated": {
+          "$ref": "#/$defs/ids",
+          "description": "Evidence or claim IDs to invalidate before propagating to dependents. All node IDs are globally unique."
+        }
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["invalidated","mus"],
+      "properties": {
+        "invalidated": {"$ref":"#/$defs/ids","description":"Transitive closure of invalidated IDs."},
+        "mus": {
+          "$ref": "#/$defs/ids",
+          "description": "One inclusion-minimal conflicting set of surviving claims, or an empty array if consistent."
+        }
+      }
+    }
+  }
+}

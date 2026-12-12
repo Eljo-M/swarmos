@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Eljo-M/swarmos/contracts/v1/ifc_policy.schema.json",
+  "title": "Outbound capability and value label decision",
+  "oneOf": [{"$ref":"#/$defs/request"},{"$ref":"#/$defs/response"}],
+  "$defs": {
+    "principal": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$",
+      "not": {"pattern":"[\\r\\n]"}
+    },
+    "domain": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$",
+      "not": {"pattern":"[\\r\\n]"},
+      "description": "Exact normalized ASCII hostname. No wildcard, path, scheme or port."
+    },
+    "label": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["principal","integrity","confidentiality"],
+      "properties": {
+        "principal": {"$ref":"#/$defs/principal"},
+        "integrity": {"enum":["trusted","untrusted"]},
+        "confidentiality": {"enum":["public","internal","secret"]}
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["principal","domain","allow","delegated","labels"],
+      "properties": {
+        "principal": {"$ref":"#/$defs/principal"},
+        "domain": {"$ref":"#/$defs/domain"},
+        "allow": {
+          "type": "array",
+          "items": {"$ref":"#/$defs/domain"},
+          "minItems": 0,
+          "maxItems": 256,
+          "uniqueItems": true,
+          "description": "Host-provided authority. Never source from tool arguments."
+        },
+        "delegated": {
+          "type": "array",
+          "items": {"$ref":"#/$defs/domain"},
+          "minItems": 0,
+          "maxItems": 256,
+          "uniqueItems": true,
+          "description": "Effective destinations are the intersection of allow and delegated."
+        },
+        "labels": {
+          "type": "array",
+          "items": {"$ref":"#/$defs/label"},
+          "minItems": 1,
+          "maxItems": 4096,
+          "description": "Each outbound value including metadata must be covered. All must be public, trusted and owned by the calling principal."
+        }
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allowed","reason"],
+      "properties": {
+        "allowed": {"type":"boolean"},
+        "reason": {"type":"string","minLength":1,"maxLength":512}
+      }
+    }
+  }
+}
