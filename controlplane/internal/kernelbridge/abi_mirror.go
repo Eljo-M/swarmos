@@ -1,4 +1,4 @@
-//go:build nocgo || !cgo
+//go:build !linux || nocgo || !cgo
 
 package kernelbridge
 
@@ -16,7 +16,7 @@ import (
 type portable struct {
 	mu        sync.RWMutex
 	workspace string
-	data      Kernel
+	data      portableSnapshots
 	closed    bool
 }
 
@@ -41,12 +41,7 @@ func Open(workspace string) (Handle, error) {
 	if _, ok := workspaces.LoadOrStore(abs, true); ok {
 		return nil, ErrDenied
 	}
-	data, err := New(nil)
-	if err != nil {
-		workspaces.Delete(abs)
-		return nil, err
-	}
-	return &portable{workspace: abs, data: data}, nil
+	return &portable{workspace: abs, data: portableSnapshots{root: abs}}, nil
 }
 func (p *portable) Close() {
 	p.mu.Lock()

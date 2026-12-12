@@ -1,4 +1,4 @@
-//go:build nocgo || !cgo
+//go:build !linux || nocgo || !cgo
 
 package kernelbridge
 

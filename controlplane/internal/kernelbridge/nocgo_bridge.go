@@ -1,5 +1,3 @@
-//go:build nocgo || !cgo
-
 package kernelbridge
 
 import (
@@ -32,8 +30,9 @@ type mirror struct {
 	saved  map[string]map[string]object
 }
 
-// New copies the policy and rejects ambiguous capabilities. An empty policy
-// denies every operation that reads or writes a labeled value.
+// New creates a local capability store for the tool gateway in either build.
+// It cannot invoke the jail. Use Open for the versioned kernel interface.
+// An empty policy denies every operation that reads or writes a labeled value.
 func New(grants []Grant) (Kernel, error) {
 	m := &mirror{
 		policy: make(map[capability]Grant, len(grants)),
