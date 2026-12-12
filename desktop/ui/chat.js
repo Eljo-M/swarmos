@@ -498,6 +498,7 @@ function hostRun(id,expr,project=false){
  for(const file of hostOutputs)fileStatus(file,'Verified',true)
  if(id&&!project&&hostTurn?.id===id){for(const row of $('nativePreview').querySelectorAll('details'))row.open=true}
  const receipt=evidence('Windows · '+(project?'CSV report':id?'Notes':'Calculator'),done.anchor)
+ window.attachWindowsReplay?.(receipt,done.anchor)
  $('pcReceipt').hidden=false;$('pcReceipt').onclick=()=>openReceipt(receipt)
  text('pcOpen',id?'Open files ↗':'Open receipts ↗')
  $('pcOpen').hidden=false;$('pcOpen').onclick=()=>reveal(done.folder)

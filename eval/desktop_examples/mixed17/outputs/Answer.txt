@@ -1,0 +1,1 @@
+In column 2, 1 row has a blank value and the sum is 0.30.

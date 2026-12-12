@@ -212,7 +212,7 @@ async function check(page,width,height,light) {
   await page.evaluate(()=>evidence('Another run',{count:1,run:'other'}))
   await $('pcReceipt').click()
   verify(await $('log').isVisible() && await page.evaluate(()=>document.activeElement.closest('details')?.querySelector('pre').textContent.includes('fixture-pc')),'receipt button opened wrong run')
-  if(process.argv.includes('--replay'))await require('./replay.cjs')(page,verify,width===840)
+  await require('./replay.cjs')(page,verify,width===840)
   await page.locator('[data-tab="chat"]').click()
   await page.evaluate(()=>{window.failNextTurn=true})
   await $('prompt').fill('Rejected request')
@@ -280,7 +280,7 @@ async function run(){
     assert.deepEqual(errors,[])
     for(const [issue,keys] of faults)console.error(issue+' — '+keys.join(', '))
     assert.equal(faults.size,0,'layout and interaction regressions')
-    console.log(viewports.length*2+' offline viewport/theme cases passed')
+    console.log(viewports.length*2+' offline viewport/theme cases passed, including receipt replay')
   }finally{await browser.close()}
 }
 run().catch(err=>{console.error(err);process.exitCode=1}).finally(()=>{
