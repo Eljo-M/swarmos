@@ -1,5 +1,21 @@
 # Offline v1 receipt verifier
 
+## Desktop team-v1 exchange
+
+Run from this directory against a stationary local copy. The existing fixed-role v1 conversation profile is unchanged.
+
+```sh
+python -B bundle.py "$exchange" --manifest-sha256 "$pin" --roles Analyst Auditor --csv "$source"
+python -B facts.py "$source" "$summary"
+python -B facts.py "$source" "$profile" --profile-json
+```
+
+Obtain the checksum independently. Sort chain folders by name. For each anchor.json append its uppercase SHA-256 hex digest and CRLF. The SHA-256 of that byte sequence is the pin. Each folder must contain only anchor.json and receipts.jsonl. The profile requires chat and windows, with optional analysis, desktop and a complete set of agent1 through agent4 folders for the team size.
+
+The verifier checks one signer, distinct runs and challenges, zero to four specialists, pairwise dispatch, editor input commitments, note export and readback digests, and per-target action order. Supply --roles to pin ordered export labels, with no labels for solo. Repeated roles are valid. Omit the flag to inspect the signed labels without independently asserting them.
+
+With --csv the original bytes must match the reader input and the independently calculated summary must match its signed digest. The standalone checker compares a UTF-8 LF summary or reader JSON using integer millionths. Neither checker evaluates free-form answers. Without the original plan, assignment text, frame data and saved documents, the exchange cannot establish task quality, application behavior or native file contents. Offline inspection does not authorize actions or establish freshness.
+
 Use Python 3.10 or newer with cryptography installed. This verifier has no application or network dependency. It reads a JSONL stream, checks each original signed byte string and recomputes the prefix tree with logarithmic working storage. Its local input limits are 2 MiB per line, 64 MiB total and 65,536 records.
 
 Obtain the anchor through a separately trusted channel. Check its provenance before use. Supply the challenge you issued before execution. The trust decision depends on both inputs. A proof and an anchor from the same untrusted sender cannot establish identity. A repeated valid proof will still verify. Issue a new random challenge for each new operation and consume it once in the calling system.
