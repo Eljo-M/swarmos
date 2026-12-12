@@ -5,11 +5,29 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math/big"
+	"strconv"
 	"unicode/utf8"
 )
 
 const ABIVersion = 1
 const MaxRequest = 16777216
+
+// ConformalRank evaluates ceil((n+1)*(1-alpha)) on the decimal value
+// transmitted in JSON. The equivalent integer subtraction avoids rounding
+// an integral rank up by one after binary floating-point cancellation.
+func ConformalRank(n int, alpha float64) (int, error) {
+	if n < 1 || n > 1048576 || !(alpha > 0 && alpha < 1) {
+		return 0, ErrInvalid
+	}
+	a, ok := new(big.Rat).SetString(strconv.FormatFloat(alpha, 'g', -1, 64))
+	if !ok {
+		return 0, ErrInvalid
+	}
+	count := big.NewInt(int64(n + 1))
+	count.Mul(count, a.Num())
+	return n + 1 - int(count.Quo(count, a.Denom()).Int64()), nil
+}
 
 type Operation uint32
 

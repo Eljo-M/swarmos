@@ -87,6 +87,22 @@ func TestLockedWireVectors(t *testing.T) {
 		})
 	}
 }
+func TestDecimalRankBoundary(t *testing.T) {
+	h := testHandle(t)
+	var result struct {
+		Rank      int
+		Threshold float64
+		Accepted  bool
+	}
+	err := Invoke(h, Conformal, map[string]any{
+		"calibration": []float64{.1, .2, .3, .4, .5, .6, .7, .8, .9},
+		"alpha":       .7, "score": .35,
+	}, &result)
+	if err != nil || result.Rank != 3 || result.Threshold != .3 || !result.Accepted {
+		t.Fatal(result, err)
+	}
+}
+
 func TestHandleLifetime(t *testing.T) {
 	h := testHandle(t)
 	var snap struct {

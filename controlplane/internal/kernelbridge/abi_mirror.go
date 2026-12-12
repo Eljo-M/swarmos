@@ -5,7 +5,6 @@ package kernelbridge
 import (
 	"bytes"
 	"encoding/json"
-	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -148,7 +147,10 @@ func (p *portable) Call(op Operation, b []byte) ([]byte, error) {
 			scores[i] = *x
 		}
 		slices.Sort(scores)
-		rank := max(1, int(math.Ceil(float64(len(scores)+1)*(1-q.Alpha))))
+		rank, err := ConformalRank(len(scores), q.Alpha)
+		if err != nil {
+			return nil, err
+		}
 		var t *float64
 		if rank <= len(scores) {
 			t = &scores[rank-1]
