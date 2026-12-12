@@ -45,6 +45,7 @@
   <details id="studioPlan" hidden><summary><b id="studioFileCount"></b> <span id="studioFolder"></span></summary><pre id="studioManifest"></pre></details>
  </div>
  <button id="studioReceipt" hidden>Receipt</button>
+ <button id="testStudioPage" hidden>Test in Chrome</button>
  <button id="reviewStudio" hidden>Review in panels</button>
  <button id="studioOpen" class="primary" hidden>Open folder ↗</button>
  <button id="studioRun" class="primary" disabled>Approve &amp; create</button>
@@ -69,6 +70,8 @@
   $('studioRun').disabled=blocked||!ticket||key!==stamp()
   $('studioRun').hidden=!!confirmed
   $('studioOpen').hidden=$('studioReceipt').hidden=$('reviewStudio').hidden=!confirmed
+  $('testStudioPage').hidden=!confirmed
+  $('testStudioPage').disabled=blocked||!confirmed?.anchor
   $('studioOpen').disabled=$('studioReceipt').disabled=$('reviewStudio').disabled=blocked
   $('studioPreview').textContent=confirmed?'New plan':'Preview'
   for(const b of root.querySelectorAll('.geometryTools button'))b.disabled=!proposed
@@ -200,6 +203,9 @@
  $('studioFields').oninput=invalidate
  $('studioFields').onsubmit=e=>{e.preventDefault();preview()}
  $('studioRun').onclick=run
+ $('testStudioPage').onclick=()=>{
+  if(!busy&&confirmed?.anchor)window.browserReview?.({anchor:confirmed.anchor,slot:null,label:'Batch planner'})
+ }
  window.enterStudio=()=>{
   sync()
   if(!started&&!busy){started=true;preview()}

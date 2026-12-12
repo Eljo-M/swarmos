@@ -517,7 +517,8 @@ pub async fn capture_once(
         check(stop)?;
         let pick=Selection::from_target(t,&target)?;
         require(displays()?==t.displays,CHANGED)?;
-        permissions::approve(&app,"Check one window frame?",&pick.prompt(),stop)?;
+        let focus=super::focus::acquire(stop)?;
+        permissions::approve_leased(&focus,&app,"Check one window frame?",&pick.prompt(),stop)?;
         check(stop)?;
         require(Selection::from_target(t,&target)?==pick&&displays()?==t.displays,CHANGED)?;
         let base=root(&app)?;

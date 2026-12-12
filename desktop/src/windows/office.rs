@@ -675,6 +675,8 @@ pub fn run(
     if !authorized(&plan, approval, now()?) || t.displays != plan.inventory {
         return Err(CHANGED.into());
     }
+    // Even hidden Office writes can surface a first-run or provider dialog.
+    let _focus = super::focus::acquire(stop)?;
     ready(&plan.request)?;
     if displays()? != plan.inventory {
         return Err(CHANGED.into());

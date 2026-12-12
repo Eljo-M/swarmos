@@ -126,6 +126,7 @@ function intentLabel(route){
  if(!route)return ''
  switch(route.kind){
   case 'queue':return selected?'Plan several tasks · Review each action separately':'Arrange tasks manually · Review each action separately'
+  case 'parallel':return route.jobs.length+' public searches · Review topics and worker limits before sharing'
   case 'gallery':{
    const n=window.taskIntent.workers(route,$('mode').value,$('recommend').checked,$('size').value)
    return n+(n===1?' image worker':' image workers')+' · Wikimedia Commons · Review search before sharing the subject'
@@ -147,19 +148,22 @@ function intentLabel(route){
 let pictureSizing=false,regularCount=2
 function syncRoute(route){
  const slider=$('size'),rec=$('recommend').checked,solo=$('mode').value==='single'
- if(route?.kind==='gallery'&&!busy){
+ if((route?.kind==='gallery'||route?.kind==='parallel')&&!busy){
+  const many=route.kind==='parallel'
   if(!pictureSizing)regularCount=Number(slider.value)
   pictureSizing=true
   slider.max=String(route.count)
   const n=window.taskIntent.workers(route,$('mode').value,rec,slider.value)
   if(rec)slider.value=String(n)
   text('sizeValue',String(n))
-  text('sizeHelp',n===1?'image worker':'image workers')
+  text('sizeHelp',many?(n===1?'search worker':'search workers'):(n===1?'image worker':'image workers'))
   text('howMany',n+(n===1?' worker':' workers'))
-  slider.setAttribute('aria-valuetext',String(n)+' image workers, '+route.count+' pictures')
-  slider.title=$('recommend').title='Each available worker handles one picture at a time. One Index search is shared.'
+  slider.setAttribute('aria-valuetext',many?String(n)+' workers across '+route.jobs.length+' searches':String(n)+' image workers, '+route.count+' pictures')
+  slider.title=$('recommend').title=many?'Limit the total number of active workers across all searches.':'Each available worker handles one picture at a time. One Index search is shared.'
  }else if(!busy&&pictureSizing){
   pictureSizing=false;slider.max='4';slider.value=String(regularCount)
+  if($('members').childElementCount===1&&['statusCoordinator','statusAssistant'].some(id=>$(id)?.textContent==='Idle'))
+   text('howMany',solo?'Solo':rec?'Recommended':regularCount+(regularCount===1?' agent':' agents'))
   const range=$('mode').value==='auto'?'0–4':'2–4'
   text('sizeValue',rec?range:slider.value);text('sizeHelp','+ coordinator')
   slider.setAttribute('aria-valuetext',rec?'Recommended, '+range+' agents':slider.value)
@@ -188,6 +192,11 @@ function toolCard(panel,route,prompt){
  panel.node.append(body,actions);scrollEnd()
 }
 async function directTask(route,prompt,panel,workerCount){
+ if(route.kind==='parallel'){
+  if(window.prepareParallelRead)window.prepareParallelRead({jobs:route.jobs,workers:workerCount},panel)
+  else {panel.status.textContent='Search planning is unavailable. Nothing was sent.';$('prompt').value=prompt}
+  syncChat();return
+ }
  if(route.kind==='web'){window.prepareWebReader(route,panel);syncChat();return}
  if(route.kind==='research'){window.prepareResearch(route,panel);syncChat();return}
  if(route.kind==='local'){window.prepareLocalSearch(route,panel);syncChat();return}
@@ -544,7 +553,8 @@ $('composer').onsubmit=async e=>{
  const route=window.taskIntent.parse(prompt)
  if(stageTask(route))return
  if(!route&&!selected)return
- const workerCount=route?.kind==='gallery'?window.taskIntent.workers(route,mode,$('recommend').checked,$('size').value):0
+ const workerCount=route?.kind==='gallery'?window.taskIntent.workers(route,mode,$('recommend').checked,$('size').value):
+  route?.kind==='parallel'?mode==='single'?1:$('recommend').checked?0:Number($('size').value):0
  if(!route&&!confirmSelected(selected))return
  team()
  const node=line('','turn'),work=line('','contributions'),status=line('Connecting…','status')

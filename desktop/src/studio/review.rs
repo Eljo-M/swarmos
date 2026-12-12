@@ -60,6 +60,7 @@ pub fn inspect(
     stop: &AtomicBool,
     emit: impl Fn(&Sample),
 ) -> Result<(Completed, PathBuf)> {
+    let _focus = windows::focus::acquire(stop)?;
     let stored = &project.plan;
     let current = windows::displays()?;
     if current != preflight {

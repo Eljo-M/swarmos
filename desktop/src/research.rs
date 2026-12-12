@@ -89,14 +89,14 @@ impl Collection {
     }
 }
 #[derive(Clone, Serialize)]
-struct Step<'a> {
+pub(crate) struct Step<'a> {
     run: &'a str,
     provider: &'static str,
     stage: &'static str,
     count: usize,
 }
 
-struct Entry {
+pub(crate) struct Entry {
     data: Collection,
     receipts: Vec<u8>,
     pin: Anchor,
@@ -125,7 +125,7 @@ impl Cache {
         }
         Ok(result)
     }
-    fn store(&mut self, entry: Entry) -> Result<Collection> {
+    pub(crate) fn store(&mut self, entry: Entry) -> Result<Collection> {
         let run = entry.pin.run.clone();
         self.recent.push_front(entry);
         self.recent.truncate(8);
@@ -133,7 +133,7 @@ impl Cache {
     }
 }
 
-fn validate(query: &str, count: usize) -> Result<()> {
+pub(crate) fn validate(query: &str, count: usize) -> Result<()> {
     let invalid="Enter a short public research topic and request 1–60 indexed works. Leave out private details, links and search operators.";
     if !(1..=60).contains(&count)
         || !(2..=120).contains(&query.chars().count())
@@ -193,6 +193,32 @@ fn collect(
     fetch: impl Fn(&reqwest::Url, &AtomicBool) -> Result<Vec<u8>> + Sync,
     emit: impl Fn(Step<'_>) + Sync,
 ) -> Result<Entry> {
+    collect_with_limit(base, query, count, 2, stop, fetch, emit)
+}
+
+pub(crate) fn approved_read(
+    base: &Path,
+    query: &str,
+    count: usize,
+    workers: usize,
+    stop: &AtomicBool,
+    emit: impl Fn(Step<'_>) + Sync,
+) -> Result<Entry> {
+    collect_with_limit(base, query, count, workers, stop, broker::fetch, emit)
+}
+
+fn collect_with_limit(
+    base: &Path,
+    query: &str,
+    count: usize,
+    workers: usize,
+    stop: &AtomicBool,
+    fetch: impl Fn(&reqwest::Url, &AtomicBool) -> Result<Vec<u8>> + Sync,
+    emit: impl Fn(Step<'_>) + Sync,
+) -> Result<Entry> {
+    if !(1..=2).contains(&workers) {
+        return Err("Choose one or two index readers.".into());
+    }
     validate(query, count)?;
     check(stop)?;
     let urls = broker::addresses(query, count)?;
@@ -257,11 +283,17 @@ fn collect(
             items: result.unwrap_or_default(),
         }
     };
-    let batches = thread::scope(|s| {
-        let a = s.spawn(|| lookup(0));
-        let b = s.spawn(|| lookup(1));
-        [a.join(), b.join()]
-    });
+    let batches = if workers == 1 {
+        let first = lookup(0);
+        check(stop)?;
+        [Ok(first), Ok(lookup(1))]
+    } else {
+        thread::scope(|s| {
+            let a = s.spawn(|| lookup(0));
+            let b = s.spawn(|| lookup(1));
+            [a.join(), b.join()]
+        })
+    };
     let mut providers = Vec::new();
     let mut records = Vec::new();
     for (i, batch) in batches.into_iter().enumerate() {

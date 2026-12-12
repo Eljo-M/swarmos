@@ -60,6 +60,7 @@
   $('openWorkOffice').hidden=!delivery||!result?.complete
   $('openWorkOffice').disabled=frozen
   $('reviseDraft').disabled=frozen
+  $('testWorkPage').disabled=frozen
   $('cancelRevision').hidden=!revision
   $('cancelRevision').disabled=frozen
   for(const node of $('revisionEditor').querySelectorAll('input,textarea,button'))node.disabled=frozen
@@ -529,6 +530,13 @@
   for(const [n,l] of lanes.entries())l.button.setAttribute('aria-pressed',String(i===n))
   const product=result?.results.find(r=>r.slot===i)
   const draft=product&&!local(lane.job)
+  const browser=$('testWorkPage')
+  browser.hidden=!(product?.tool==='page'&&result?.complete&&result?.anchor)
+  browser.onclick=browser.hidden?null:()=>{
+   if(!busy&&chosen===i&&result?.results.includes(product))window.browserReview?.({
+    anchor:result.anchor,slot:i,label:product.file,hash:product.hash
+   })
+  }
   $('reviseDraft').hidden=!draft||!writing(product.tool)||revision!==null
   const state=$('artifactStatus')
   state.hidden=!product

@@ -84,6 +84,31 @@ pub struct Project {
     pub anchor: Anchor,
 }
 
+/// Only publish the exact app-generated planner and its two adjacent assets.
+/// Rebuild the JS prefix from typed request fields, never from edited files.
+pub(crate) fn browser_source(base:&Path, project:&Project) -> Result<(Vec<u8>,Vec<u8>,Vec<u8>,u16,u16)> {
+    let p=&project.plan;
+    let anchor=&project.anchor;
+    let invalid="The signed Studio project has changed.";
+    if p.id!=anchor.run || p.dir!=base.join(format!("studio-{}",p.id)) || hash(&p.manifest)!=p.preview.plan_hash {
+        return Err(invalid.into());
+    }
+    directory(&p.dir)?;
+    let rows=verify(&path_read(&p.dir.join("receipts.jsonl"),256*1024)?,anchor)?;
+    if path_read(&p.dir.join("anchor.json"),4096)?!=bytes(anchor)?
+        || path_read(&p.dir.join("plan.json"),8192)?!=p.manifest
+        || rows.iter().any(|row| row.plan_hash!=p.preview.plan_hash || row.policy_proof!=hash(POLICY))
+        || !rows.last().is_some_and(|row|row.tool_invocations==["studio.complete"] && row.status=="verified") {
+        return Err(invalid.into());
+    }
+    p.request.validate()?;
+    let app=p.request.code(build(&p.request.tray())?.radius_mm)?.text.into_bytes();
+    if p.read(2)?!=app || p.read(3)?!=INDEX.as_bytes() || p.read(4)?!=CSS.as_bytes() {
+        return Err(invalid.into());
+    }
+    Ok((INDEX.as_bytes().to_vec(),CSS.as_bytes().to_vec(),app,p.request.width,p.request.depth))
+}
+
 const PATHS: [&str; 6] = [
     "Organizer.3mf",
     "Handoff.eml",

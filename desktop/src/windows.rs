@@ -3,6 +3,7 @@
 pub(crate) mod access;
 pub(crate) mod capture;
 pub(crate) mod display;
+pub(crate) mod focus;
 pub(crate) mod job;
 pub(crate) mod notepad;
 pub(crate) mod office;
@@ -245,6 +246,7 @@ pub fn run(
     stop: &AtomicBool,
     emit: impl Fn(&replay::Sample),
 ) -> Result<(Completed, PathBuf)> {
+    let _focus = focus::acquire(stop)?;
     let exe = executable()?;
     let current = displays()?;
     if approved != current {

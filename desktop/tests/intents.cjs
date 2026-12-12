@@ -94,4 +94,22 @@ assert.deepEqual(parse('Use Calculator and calculate 43 + 12'),{kind:'calculator
 for(const input of ['Explain how to open Paint and Notepad','Open C:\\Private then open Paint',
  'Translate "Open Paint and Notepad"','Open Notepad and type hello, then open C:\\Users\\me',
  'Open Paint and then open https://example.test','What if I open Notepad then open Paint?'])assert.equal(parse(input),null,input)
-console.log('PASS explicit tool routes, count and safety boundaries')
+assert.deepEqual(parse('Find three pictures of otters and research otter habitats'),{kind:'parallel',count:5,
+ jobs:[{tool:'photos',query:'otters',count:3},{tool:'research',query:'otter habitats',count:30}]})
+assert.deepEqual(parse('In parallel, find 2 pictures of geese and four of swans.'),
+ {kind:'parallel',count:6,jobs:[{tool:'photos',query:'geese',count:2},{tool:'photos',query:'swans',count:4}]})
+assert.deepEqual(parse('Can you pull up seven pictures of bunnies, get three pictures of foxes, and find 5 papers about biodiversity?'),
+ {kind:'parallel',count:12,jobs:[{tool:'photos',query:'bunnies',count:7},{tool:'photos',query:'foxes',count:3},
+    {tool:'research',query:'biodiversity',count:5}]})
+assert.equal(parse('Find 2 pictures of otters and then research otter habitats')?.kind,'queue')
+assert.deepEqual(parse('Find pictures of cats and dogs'),{kind:'gallery',query:'cats and dogs',count:4})
+for(const query of ['Find four pictures of dogs plus 9 pictures of chinchillas',
+ 'Find 31 papers on algae; find 32 papers on blight',
+ 'Find 2 pictures of bunnies and find two pictures of Bunnies'])assert.equal(parse(query)?.kind,'limit',query)
+for(const query of ['Find pictures of dogs and research my passwords','Find two pictures of bees and research https://invalid.test',
+ 'Translate "Find pictures of otters and research otters".','Find photos of otters, and search for my account',
+ 'Research bees and study the same subject','Send 3 photos of dogs and research bears',
+ 'Find pictures of bears and post them elsewhere','Find five photos of bats and find private files',
+ 'Find five photos of bats then find 3 photos of birds','Do not get 4 photos of bees and research bees'])
+ assert.notEqual(parse(query)?.kind,'parallel',query)
+console.log('PASS explicit tool routes, concurrent public plans, count and safety boundaries')

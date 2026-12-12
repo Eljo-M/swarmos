@@ -32,6 +32,41 @@
   if(count<1||count>12)return {kind:'limit',message:'Choose 1–12 pictures per search. You can split a larger set into several searches.'}
   return {kind:'gallery',query,count}
  }
+ // Only independent, complete public requests can share one native review.
+ // Never treat a dependent clause or an attachment as another search.
+ const startsRead='(?:find|fetch|get|show|display|search|look|pull up|bring up|collect|retrieve|research|deep research|(?:do|run|start|conduct) (?:a )?deep research|compare|review|check|papers|studies|pictures|images|photos|'+qty.replace('(','(?:')+')'
+ const morePictures=new RegExp('^'+qty+' of (.+)$','iu')
+ const splitRead=new RegExp('(?:[.,;]\\s+|\\s+|\\r?\\n)(?:(?:and(?: also)?|plus|also|while|&)\\s+)(?='+startsRead+'\\s)','iu')
+ const papers=/^(?:(?:(?:do|run|conduct|start) (?:a )?)?deep research(?: on| into| about| for)?|research(?: on| about)?|(?:(?:find|collect|review|compare|search for) )?(?:([0-9]{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty) )?(?:research |academic |scientific |scholarly )?(?:papers|publications|studies|articles|journal articles) (?:about|on|for|related to)|(?:search|check) (?:crossref|openalex) for)[:\s]+(.+)$/iu
+ function parallelReads(t){
+  if(t.length>840||privateWords.test(t)||/\b(?:then|after(?:wards)?|before|next|finally|use them|those|these|their|same|based on|with the results|in order|one by one|sequentially|followed by)\b/iu.test(t))return null
+  const tasks=t.replace(/^(?:in parallel|simultaneously)[, ]+/iu,'')
+   .replace(/ (?:in parallel|simultaneously|at (?:the )?same time|at once)$/iu,'')
+   .split(splitRead).flatMap(s=>s.split(/(?:\s*[,;]\s+|\s*;\s*|\r?\n+|[.!?]\s+)/u))
+   .map(s=>s.trim().replace(/^(?:and |please |also )+/iu,'')).filter(Boolean)
+  if(tasks.length<2)return null
+  const jobs=[],seen=new Set()
+  let max=0,photos=0,sources=0
+  for(const task of tasks){
+   const again=jobs.at(-1)?.tool==='photos'&&morePictures.exec(task)
+   const paper=papers.exec(task),picture=paper?null:photo(again?again[1]+' pictures of '+again[2]:task)
+   if(picture?.kind==='limit')return picture
+   if(!paper&&picture?.kind!=='gallery')return null
+   const query=paper?paper[2].trim():picture.query
+   if(!subject.test(query)||privateWords.test(query)||extra.test(query)||/\d{6,}|\b(?:delete|send|upload|click|open|launch|save|post|ignore|emails?|prompt|login|using|run|attach|including|with|describe|translate|summarize)\b/iu.test(query))return null
+   if(paper&&(query.length<2||query.split(/\s+/u).length>16||/\b(?:videos?|pictures?|files?|photos?|images?|websites?)\b/iu.test(query)))return null
+   const tool=paper?'research':'photos',key=tool+' '+query.toLowerCase()
+   if(seen.has(key))return {kind:'limit',message:'Combine repeated topics or give each search a different subject.'}
+   seen.add(key)
+   const count=paper?(paper[1]?(/^\d/u.test(paper[1])?Number(paper[1]):numbers.indexOf(paper[1].toLowerCase())):30):picture.count
+   if(paper)sources+=count
+   else photos+=count
+   if(count<1||sources>60||photos>12||tasks.length>4)return {kind:'limit',message:'Choose up to four searches with a total of 12 pictures and 60 indexed abstracts.'}
+   max+=paper?2:count
+   jobs.push({tool,query,count})
+  }
+  return {kind:'parallel',jobs,count:Math.min(max,12)}
+ }
  // An instruction to type a quotation (or several lines) has one literal
  // body. Otherwise check for sibling tasks before matching a greedy editor,
  // window-action or connection rule. These clauses never grant authority.
@@ -45,7 +80,9 @@
   if(pieces.length<2)return false
   const pc=/\b(?:notepad|calculator|paint|word|excel|office|windows|outlook|g-?mail|inbox|slack|teams|calendar|mcp|connector|connected app|apps?|window|vs code|powerpoint|crm|settings|chrome|edge|firefox|visual studio|blender|bambu studio)\b/iu
   const step=/^(?:open|launch|start|run|use|control|inspect|check|read|search|find|look up|calculate|compute|send|post|share|summarize|research|collect|pull up|show|create|prepare|draft|write|type|enter|switch to|in|review|update|get|download|upload|delete|remove|pay|buy|make|publish|submit|move|copy|rename|save)\b/iu
-  if(!note&&!pc.test(t)&&!/^(?:open|launch|start|run|control|inspect|in|use) /iu.test(t))return false
+  const orderedPublic=/\b(?:then|afterwards|next|finally)\s+(?:find|research|collect|review|show|search|pull up|get)\b/iu.test(t)&&
+   /\b(?:photos?|pictures?|images?|articles|papers|studies|research)\b/iu.test(pieces[0])
+  if(!note&&!pc.test(t)&&!orderedPublic&&!/^(?:open|launch|start|run|control|inspect|in|use) /iu.test(t))return false
   if(!note&&pieces.length===2&&/^(?:open|start|use) (?:my )?(?:microsoft |windows )?calculator$/iu.test(pieces[0])&&
     /^(?:calculate|compute|work out) \d{1,6}\s*[+*×\-−]\s*\d{1,6}$/iu.test(pieces[1]))return false
   return pieces.slice(1).some((p,i)=>{
@@ -96,6 +133,8 @@
    return {kind:'notepad',text:note[1].replace(/^(?:"([^"]*)"|“([^”]*)”|'([^']*)'|‘([^’]*)’)[.!?]?$/u,'$1$2$3$4')}
   if(denied.test(t))return null
   if(readers(t))return {kind:'readers'}
+  const independent=parallelReads(t)
+  if(independent)return independent
   if(mixed(t,note)){
    if(/(?:[A-Za-z]:[\\/]|\\\\|https?:|(?:^|\s)[~.]*[\\/]|@|\b(?:password|passphrase|secret|token|api key|credential|example|explain|tutorial|instructions for|how to)\b)/iu.test(t))return null
    return {kind:'queue'}

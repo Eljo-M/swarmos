@@ -446,20 +446,20 @@ pub fn discover() -> Vec<Model> {
     });
     out
 }
-pub fn browse(folder: bool) -> Result<Vec<Model>> {
+pub fn browse(folder: bool, stop: &std::sync::atomic::AtomicBool) -> Result<Vec<Model>> {
     let mut out = vec![];
     if folder {
-        if let Some(dir) = rfd::FileDialog::new()
+        if let Some(dir) = crate::windows::focus::pick(stop, || rfd::FileDialog::new()
             .set_title("Locate the Ollama models folder or a GGUF library")
-            .pick_folder()
+            .pick_folder())?
         {
             crate::audit::directory(&dir)?;
             ollama(&dir, &mut out);
             gguf(&dir, 6, "Folder", &mut out, &mut 512);
         }
-    } else if let Some(file) = rfd::FileDialog::new()
+    } else if let Some(file) = crate::windows::focus::pick(stop, || rfd::FileDialog::new()
         .add_filter("GGUF", &["gguf"])
-        .pick_file()
+        .pick_file())?
     {
         let parent = file.parent().ok_or("Pick a local model")?;
         crate::audit::directory(parent)?;

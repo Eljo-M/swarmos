@@ -295,4 +295,5 @@
   }
   edit()
  }
+ window.researchValid=valid
 }

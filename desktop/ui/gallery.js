@@ -345,4 +345,5 @@
    finished=true;sizing.disconnect();pointers.stop();grid.classList.remove('photoDispatch');undo?.()
   }
  }
+ window.galleryView={dispatch,preview,photoOK,tones}
 }

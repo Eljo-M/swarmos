@@ -54,7 +54,7 @@ pub async fn mcp_discover(
                 (Target::Http(url),"Contact only this server for its MCP tool list. No model, chat, file or authentication data will be sent. A local service can forward requests.")
             }
             "stdio" if endpoint.is_empty() && args.iter().all(|s|acceptable(s))=>{
-                let program=rfd::FileDialog::new().set_title("Choose a trusted MCP server application").add_filter("Windows program",&["exe"]).pick_file().ok_or("Program selection cancelled.")?;
+                let program=crate::windows::focus::pick(stop,||rfd::FileDialog::new().set_title("Choose a trusted MCP server application").add_filter("Windows program",&["exe"]).pick_file())?.ok_or("Program selection cancelled.")?;
                 let spec=stdio::Spec{program,args};
                 let pin=stdio::inspect(&spec).map_err(|_|"Choose an installed MCP server executable on a fixed local drive. Shells and script hosts are unsupported.")?;
                 (Target::Program(spec,pin),"This launches a program with your Windows user rights. It can access files, other apps and the network. Resource limits do not sandbox it. Only run a server and arguments you trust. SwarmOS will ask for its tool list.")

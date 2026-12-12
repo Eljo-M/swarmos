@@ -63,11 +63,12 @@ pub async fn code_approve(
         if approval!=p.approval || !t.desk.source.as_ref().is_some_and(|s|s.preview.digest==p.original_hash) {
             return Err(STALE.into())
         }
-        if p.open {
+        let focus=p.open.then(||crate::windows::focus::acquire(stop)).transpose()?;
+        if let Some(focus)=focus.as_ref() {
             let prompt=format!(
                 "Compare two local text copies of {}?\n\nSwarmOS will save Before.txt and Proposed.txt and request a separate Visual Studio Code window with extensions disabled. It may take focus and use its own network services. The original file is not opened in the editor. No code will run from these text files.\n\nReviewed change   {}\n\nAllow this editor request once?",
                 p.name,p.approval);
-            permissions::approve(&app,"Open a VS Code comparison?",&prompt,stop)?;
+            permissions::approve_leased(focus,&app,"Open a VS Code comparison?",&prompt,stop)?;
         }
         let base=root(&app)?;
         let handoff=diff::run(&base,plan,&approval,stop)?;

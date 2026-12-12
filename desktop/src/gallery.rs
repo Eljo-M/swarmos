@@ -3,7 +3,7 @@
 //! cannot begin a download until the UI consumes its current one-shot ticket.
 mod commons;
 mod replay;
-pub use replay::{ReplayPin, Recording};
+pub use replay::{Recording, ReplayPin};
 #[cfg(test)]
 mod tests;
 use crate::{
@@ -70,7 +70,7 @@ struct Photo {
     meta: Meta,
     preview: String,
 }
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Done {
     timeline_version: u8,
     #[serde(skip)]
@@ -83,7 +83,7 @@ pub struct Done {
     message: String,
 }
 #[derive(Clone, Serialize)]
-struct Step {
+pub(crate) struct Step {
     run: String,
     slot: usize,
     agent: usize,
@@ -261,9 +261,7 @@ impl Pool<'_> {
                             running(self.stop)?;
                             audit::directory(self.dir)?;
                             create(&path, &pic.data)?;
-                            if replay::read(&path, 4 * 1024 * 1024)?
-                                != pic.data
-                            {
+                            if replay::read(&path, 4 * 1024 * 1024)? != pic.data {
                                 return Err("Photo changed during save.".into());
                             }
                             Ok(())
@@ -488,6 +486,62 @@ fn execute(
     })
 }
 
+impl Request {
+    pub(crate) fn for_read(query: &str, count: usize, workers: usize) -> Result<Self> {
+        let request = Self {
+            query: query.to_owned(),
+            count,
+            workers,
+        };
+        commons::check(&request)?;
+        Ok(request)
+    }
+}
+
+impl Done {
+    pub(crate) fn anchor(&self) -> &Anchor {
+        &self.anchor
+    }
+    pub(crate) fn delivered(&self) -> usize {
+        self.photos.len()
+    }
+    pub(crate) fn retain(&self, task: &mut crate::Task, base: &Path) {
+        for photo in &self.photos {
+            task.gallery_links.insert(
+                (self.anchor.run.clone(), photo.meta.slot),
+                photo.meta.source.clone(),
+            );
+        }
+        task.gallery_replays
+            .insert(self.anchor.run.clone(), self.pin.clone());
+        task.chat
+            .exports
+            .insert(self.folder.clone(), base.join(&self.folder));
+    }
+}
+
+/// The caller must already have obtained native approval for this exact request.
+pub(crate) fn approved_read(
+    base: &Path,
+    request: &Request,
+    picks: &Picks,
+    stop: &AtomicBool,
+    emit: impl Fn(Step) -> Result<()> + Sync,
+) -> Result<Done> {
+    commons::check(request)?;
+    running(stop)?;
+    let client = commons::client()?;
+    execute(
+        base,
+        request,
+        picks,
+        stop,
+        emit,
+        || commons::lookup(&client, &request.query, stop),
+        |url| commons::fetch(&client, url, stop),
+    )
+}
+
 #[tauri::command]
 pub async fn gallery_run(
     app: tauri::AppHandle,
@@ -499,29 +553,31 @@ pub async fn gallery_run(
         commons::check(&request)?;
         crate::permissions::approve(&app,"Find public pictures?",&format!(
             "Search Wikimedia Commons for “{}”?\n\n{} picture(s) · {} worker(s)\n\nOnly the search subject and standard network metadata go to Wikimedia. Fetch public thumbnails and save JPEG previews and sources in this workspace. No messages, files or model keys are attached.\n\nAllow this search once?",request.query,request.count,request.workers),stop)?;
-        let client=commons::client()?;
         let base=root(&app)?;
-        let done=execute(&base,&request,&picks,stop,
-            |s|app.emit("gallery-step",s).map_err(|_|"Desktop connection interrupted.".into()),
-            ||commons::lookup(&client,&request.query,stop),|url|commons::fetch(&client,url,stop))?;
-        for photo in &done.photos{
-            t.gallery_links.insert((done.anchor.run.clone(),photo.meta.slot),photo.meta.source.clone());
-        }
-        t.gallery_replays.insert(done.anchor.run.clone(),done.pin.clone());
+        let done=approved_read(&base,&request,&picks,stop,
+            |s|app.emit("gallery-step",s).map_err(|_|"Desktop connection interrupted.".into()))?;
+        done.retain(t,&base);
         if done.photos.len()==request.count && !stop.load(Ordering::SeqCst){
             t.handoffs.photos(&request.query,request.count,&done.anchor);
         }
-        t.chat.exports.insert(done.folder.clone(),base.join(&done.folder));
         Ok(done)
     }).await
 }
 
 #[tauri::command]
-pub async fn gallery_replay(app: tauri::AppHandle, state: State<'_, Session>, run: String) -> Result<Recording> {
-    work(state,move |t,stop|{
-        let pin=t.gallery_replays.get(&run).ok_or("This gallery is no longer available in this session.")?;
-        pin.open(&root(&app)?,&run,stop)
-    }).await
+pub async fn gallery_replay(
+    app: tauri::AppHandle,
+    state: State<'_, Session>,
+    run: String,
+) -> Result<Recording> {
+    work(state, move |t, stop| {
+        let pin = t
+            .gallery_replays
+            .get(&run)
+            .ok_or("This gallery is no longer available in this session.")?;
+        pin.open(&root(&app)?, &run, stop)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -535,6 +591,7 @@ pub async fn gallery_source(state: State<'_, Session>, run: String, slot: usize)
         if !commons::allowed(url, true) {
             return Err("Source unavailable.".into());
         }
+        let _focus = crate::windows::focus::acquire(stop)?;
         running(stop)?;
         let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<_>>();
         let rc = unsafe {

@@ -2,6 +2,7 @@
 #[path = "apps.rs"]
 mod app_inventory;
 mod audit;
+mod browser_seats;
 mod chat;
 mod checked_plan;
 mod code_diff;
@@ -16,6 +17,7 @@ mod library;
 mod local_search;
 mod mcp;
 mod online;
+mod parallel_read;
 mod permissions;
 mod planner;
 mod proof;
@@ -172,7 +174,7 @@ async fn choose(state: State<'_, Session>, sample: bool) -> Result<Option<Previe
             }
             files
         } else {
-            let Some(files) = rfd::FileDialog::new()
+            let Some(files) = windows::focus::pick(stop, || rfd::FileDialog::new()
                 .set_title("Choose local files to audit")
                 .add_filter(
                     "Local files",
@@ -181,7 +183,7 @@ async fn choose(state: State<'_, Session>, sample: bool) -> Result<Option<Previe
                         "png", "jpeg", "jpg", "webp",
                     ],
                 )
-                .pick_files()
+                .pick_files())?
             else {
                 return Ok(None);
             };
@@ -275,7 +277,7 @@ async fn reports(
 }
 #[tauri::command]
 async fn reveal(app: tauri::AppHandle, state: State<'_, Session>, kind: String) -> Result<()> {
-    work(state, move |t, _| {
+    work(state, move |t, stop| {
         let base = root(&app)?;
         let path = match kind.as_str() {
             "files" => t
@@ -289,6 +291,8 @@ async fn reveal(app: tauri::AppHandle, state: State<'_, Session>, kind: String) 
             key if key.starts_with("notes-")
                 || key.starts_with("windows-")
                 || key.starts_with("photos-")
+                || key.starts_with("reads-")
+                || key.starts_with("browser-")
                 || key.starts_with("research-")
                 || key.starts_with("code-")
                 || key.starts_with("work-") =>
@@ -323,6 +327,7 @@ async fn reveal(app: tauri::AppHandle, state: State<'_, Session>, kind: String) 
         }
         let exe = PathBuf::from(std::env::var_os("SystemRoot").ok_or("Windows required")?)
             .join("explorer.exe");
+        let _focus = windows::focus::acquire(stop)?;
         std::process::Command::new(exe)
             .arg(path)
             .spawn()
@@ -354,10 +359,10 @@ async fn propose(
             .preview;
         let file = if pick {
             Some(
-                rfd::FileDialog::new()
+                windows::focus::pick(stop, || rfd::FileDialog::new()
                     .set_title("Open a trusted local chat model")
                     .add_filter("GGUF", &["gguf"])
-                    .pick_file()
+                    .pick_file())?
                     .ok_or("Model selection canceled.")?,
             )
         } else {
@@ -373,11 +378,11 @@ async fn inventory(
     mode: String,
     port: u16,
 ) -> Result<Vec<library::Model>> {
-    work(state, move |t, _| {
+    work(state, move |t, stop| {
         t.desk.pending = None;
         let items = match mode.as_str() {
             "scan" => library::discover(),
-            "file" | "folder" => library::browse(mode == "folder")?,
+            "file" | "folder" => library::browse(mode == "folder", stop)?,
             "ollama" => chat::server_models(11434, true)?,
             "server" => chat::server_models(port, false)?,
             _ => return Err("Unknown library".into()),
@@ -715,9 +720,9 @@ async fn work_source(state: State<'_, Session>) -> Result<Option<source_tool::Pr
     work(state, move |t, stop| {
         t.code.pending = None;
         t.desk.pending = None;
-        let Some(path) = rfd::FileDialog::new()
+        let Some(path) = windows::focus::pick(stop, || rfd::FileDialog::new()
             .set_title("Choose a local UTF-8 source or document · up to 256 KiB")
-            .pick_file()
+            .pick_file())?
         else {
             return Ok(None);
         };
@@ -857,6 +862,9 @@ fn main() {
             local_search::local_find,
             local_search::local_reveal,
             research::research_collect,
+            parallel_read::parallel_read,
+            browser_seats::browser_status,
+            browser_seats::browser_test,
             research_export::research_preview,
             research_export::research_export,
             web_reader::web_read,

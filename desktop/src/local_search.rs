@@ -888,7 +888,7 @@ pub async fn local_find(
             Mode::Text => "Read small UTF-8 documents for matching lines",
             Mode::Duplicates => "Compare local file contents by SHA-256",
         };
-        let Some(folder) = rfd::FileDialog::new()
+        let Some(folder) = crate::windows::focus::pick(stop, || rfd::FileDialog::new()
             .set_title(format!(
                 "{title} · {}",
                 if request.recursive {
@@ -897,7 +897,7 @@ pub async fn local_find(
                     "This folder only"
                 }
             ))
-            .pick_folder()
+            .pick_folder())?
         else {
             return Ok(None);
         };

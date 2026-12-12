@@ -555,7 +555,9 @@ fn run(app: &tauri::AppHandle, stop: &AtomicBool, id: String) -> Result<Outcome>
         }
     };
     permitted(stop, start)?;
-    permissions::approve(
+    let focus = crate::windows::focus::acquire(stop)?;
+    permissions::approve_leased(
+        &focus,
         app,
         "Open installed application?",
         &target.confirmation()?,

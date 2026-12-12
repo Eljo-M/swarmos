@@ -314,6 +314,7 @@ fn run(
     emit: impl Fn(Step),
 ) -> Result<Completed> {
     check(&plan, approval, now()?)?;
+    let _focus = super::focus::acquire(stop)?;
     ready(stop)?;
     if t.displays != plan.inventory || displays()? != plan.inventory {
         return Err(CHANGED.into());

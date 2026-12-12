@@ -1109,8 +1109,10 @@ fn perform(
     let d = &cat.display;
     let mut audit = Audit::new(&root(app)?, &p.run, &p.confirm(&cat, &s, approval)?)?;
     audit.step("access.review", "prepared", approval.into())?;
+    let focus = super::focus::acquire(stop);
     let preflight = (|| -> Result<()> {
-        permissions::approve(
+        permissions::approve_leased(
+            focus.as_ref().map_err(Clone::clone)?,
             app,
             "Allow one Windows action?",
             &prompt(d, w, c, &p.text),

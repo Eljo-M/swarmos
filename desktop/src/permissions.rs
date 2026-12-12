@@ -8,6 +8,19 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 pub fn approve(app: &tauri::AppHandle, title: &str, detail: &str, stop: &AtomicBool) -> Result<()> {
+    let focus = crate::windows::focus::acquire(stop)?;
+    approve_leased(&focus, app, title, detail, stop)
+}
+
+/// Keep the same guard while an approved foreground action runs. Other
+/// callers use approve() and release their modal guard before background work.
+pub(crate) fn approve_leased(
+    _focus: &crate::windows::focus::Lease,
+    app: &tauri::AppHandle,
+    title: &str,
+    detail: &str,
+    stop: &AtomicBool,
+) -> Result<()> {
     if stop.load(Ordering::SeqCst) || detail.contains('\0') || detail.encode_utf16().count() > 3600
     {
         return Err("Approval unavailable. Shorten the action and review again.".into());

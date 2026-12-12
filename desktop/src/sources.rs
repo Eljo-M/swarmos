@@ -547,6 +547,7 @@ pub async fn source_open(
     work(state, move |t, stop| {
         let url = checked_url(&t.source_revisions, revision)?;
         check_stop(stop)?;
+        let _focus = crate::windows::focus::acquire(stop)?;
         let ((), anchor) = record(&root(&app)?, "wikipedia.open", &url, || {
             check_stop(stop)?;
             open_revision(&t.source_revisions, revision)?;
