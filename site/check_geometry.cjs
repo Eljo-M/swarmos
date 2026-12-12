@@ -8,29 +8,43 @@ const start=source.indexOf("const canvas = find('canvas')");
 const end=source.indexOf('function tick(',start);
 assert(start>=0 && end>start,'Scene boundaries changed');
 
-// Interpret the renderer's polygon paths, dots and Canvas 2D transform stack.
-// Background light intentionally extends beyond the bitmap.
+// Interpret every closed mini-cursor and the Canvas 2D transform stack.
+// A real arrow must have a stem and both notches, even at mobile scale.
 class Path2D {
-  constructor(path){
-    if(path===undefined){this.vertices=[];return;}
-    assert(/^M[-.\d ]+(?:L[-.\d ]+)+Z$/.test(path),'Expected an absolute polygon');
-    this.vertices=path.slice(1,-1).split('L').map(pair=>pair.trim().split(/\s+/).map(Number));
+  constructor(){this.vertices=[];this.start=null;}
+  moveTo(x,y){
+    assert.equal(this.start,null,'Open contour');
+    this.start=this.vertices.length;
+    this.lineTo(x,y);
   }
-  moveTo(x,y){assert(Number.isFinite(x)&&Number.isFinite(y));}
-  arc(x,y,r,begin,end){
-    assert(r>=0 && Math.abs(end-begin)>=2*Math.PI-1e-9,'Expected a full circle');
-    this.vertices.push([x,y,r]);
+  lineTo(x,y){
+    assert(this.start!==null && Number.isFinite(x) && Number.isFinite(y));
+    this.vertices.push([x,y]);
+  }
+  closePath(){
+    const start=this.start, points=this.vertices;
+    assert(start!==null && points.length-start===7,'Expected seven cursor corners');
+    let positive=0;
+    for(let i=0;i<7;i++){
+      const a=points[start+i],b=points[start+(i+1)%7],c=points[start+(i+2)%7];
+      const cross=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);
+      assert(Math.abs(cross)>1e-6,'Degenerate cursor corner');
+      if(cross>0)positive++;
+    }
+    assert.equal(positive,5,'Missing a notched cursor shoulder');
+    this.start=null;
   }
 }
-const gradient=()=>({addColorStop(){}});
 const stack=[];
-let matrix,left,top,right,bottom,dots=0;
+let matrix,left,top,right,bottom,cursors=0,outlines=0;
 function include(path,r=0){
+  assert.equal(path.start,null);
   const [a,b,c,d,e,f]=matrix;
   const sx=Math.hypot(a,c),sy=Math.hypot(b,d);
-  for(const [x,y,radius=0] of path.vertices){
-    if(radius>0)dots++;
-    const rx=(r+radius)*sx,ry=(r+radius)*sy;
+  const rx=r*sx,ry=r*sy;
+  if(r>0)outlines+=path.vertices.length/7;
+  else cursors+=path.vertices.length/7;
+  for(const [x,y] of path.vertices){
     const u=a*x+c*y+e,v=b*x+d*y+f;
     left=Math.min(left,u-rx);right=Math.max(right,u+rx);
     top=Math.min(top,v-ry);bottom=Math.max(bottom,v+ry);
@@ -46,24 +60,24 @@ const ctx={
     matrix=[a*k+c*s,b*k+d*s,c*k-a*s,d*k-b*s,e,f];
   },
   fill(path){include(path);},
-  stroke(path){assert.equal(this.lineJoin,'round');include(path,this.lineWidth/2);},
-  fillRect(){},createLinearGradient:gradient,createRadialGradient:gradient
+  stroke(path){assert.equal(this.lineJoin,'round');include(path,this.lineWidth/2);}
 };
 const canvas={getContext:()=>ctx,addEventListener(){}};
-const stage={offsetHeight:1064,getBoundingClientRect:()=>({top:64-1064*stage.target})};
-const elements={canvas,'.stageWrap':stage,'.hero':{offsetHeight:64}};
+const stage={offsetHeight:1064,getBoundingClientRect:()=>({top:-1000*stage.target})};
+const elements={canvas,'.stageWrap':stage,'.hero':{offsetHeight:64},'#shape':{setAttribute(){}}};
 const scene=vm.runInNewContext(source.slice(start,end)+`
   ({initialLoop:loop,render(seconds,target,infinity,turn=0){
-    clock=seconds; loop=infinity;
+    clock=seconds; loop=infinity; form=infinity?0:1;
+    progress=rate=velocity=0;
     yaw=turn; tilt=Math.sin(turn)*1.2;
     influence=turn ? 1 : 0;
     cursor=[.5+.29*Math.sin(turn),.5+.3*Math.cos(turn)];
+    aim=turn?cursor:null;
     if(target){
       stage.target=target;
       for(let n=0;n<100;n++) advance(.025);
     }
     resize();
-    resetScene();
   }})`,{find:s=>elements[s]??={},Path2D,devicePixelRatio:1,matchMedia:()=>({matches:false})});
 const phases=[0,.22,.46,.77,1];
 let worst={clearance:Infinity},count=0,clipped=0;
@@ -72,7 +86,9 @@ for(const [width,height] of [[320,222],[390,338],[600,370],[768,399],[1024,335],
   for(const time of [0,.8,2,3.5,5,8,13,21])for(const turn of [0,time+.31]){
     const signatures=new Set();
     for(const infinity of [false,true])for(const progress of phases){
+      const before=cursors;
       scene.render(time,progress,infinity,turn);
+      assert.equal(cursors-before,width<490?1200:3570,'Missing cursor in a formation');
       assert(stack.length===0 && left<right && top<bottom,'Empty or invalid geometry');
       const clearance=Math.min(left,top,canvas.width-right,canvas.height-bottom);
       if(clearance<worst.clearance)worst={width,height,time,turn,infinity,progress,clearance,left,top,right,bottom};
@@ -83,7 +99,7 @@ for(const [width,height] of [[320,222],[390,338],[600,370],[768,399],[1024,335],
     assert.equal(signatures.size,phases.length+1,'Expected distinct matched-time scene bounds');
   }
 }
-console.log(JSON.stringify({initialLoop:scene.initialLoop,count,clipped,dotPaints:dots,worst}));
-assert(dots>0,'No circular dots were painted');
+console.log(JSON.stringify({initialLoop:scene.initialLoop,count,clipped,cursors,outlines,worst}));
+assert(cursors>0 && outlines>0,'Missing cursors or focus outlines');
 assert.equal(scene.initialLoop,false,'Expected initial trefoil');
 assert.equal(clipped,0,'Cursor outline escaped canvas');
