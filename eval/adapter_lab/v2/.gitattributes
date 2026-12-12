@@ -1,0 +1,2 @@
+# This exact reviewed file includes one final blank line in its SHA-256 pin.
+frozen/gate.py whitespace=-blank-at-eof
