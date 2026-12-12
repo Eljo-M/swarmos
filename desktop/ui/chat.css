@@ -72,6 +72,22 @@ body:is([data-view=seats],[data-view=log],:is([data-view=pc],[data-view=panels])
 .turnRecovery{display:flex;align-items:center;justify-content:space-between;gap:10px 18px;flex-wrap:wrap;background:var(--panel);padding:13px 15px;border-radius:11px;border:1px solid var(--edge)}
 .turnRecovery p{color:var(--dim);font-size:14px;line-height:1.5;flex:1 1 240px}
 .turnRecovery button{flex:none}
+.promptReview{padding:clamp(12px,2vw,19px);background:var(--panel);border:1px solid var(--edge);border-radius:16px;overflow-wrap:anywhere}
+.promptReview:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.promptReview h3{font-size:16px;line-height:1.35;font-weight:600;letter-spacing:-.2px;margin:0}
+.promptReview p,.promptChoiceFoot small{font-size:13px;line-height:1.5;color:var(--dim)}
+.promptReview p{margin:5px 0 0}
+.promptOptions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,231px),1fr));gap:9px;margin:14px 0 10px}
+.promptOptions:empty{display:none}
+.promptOptions button{position:relative;display:flex;flex-direction:column;align-items:start;justify-content:flex-start;text-align:left;white-space:normal;gap:4px;min-width:0;width:100%;padding:12px 33px 12px 13px;line-height:1.45;background:var(--base);border-radius:11px}
+.promptOptions button:is(:hover,:focus-visible){border-color:var(--accent);background:var(--soft)}
+.promptOptions button::after{content:'';position:absolute;right:16px;top:18px;width:6px;height:6px;border:solid var(--accent);border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+.promptOptions b{font-size:14px;font-weight:600}
+.promptOptions span{display:block;font-size:13px;color:var(--dim);font-weight:400;max-width:100%;white-space:pre-wrap;unicode-bidi:plaintext;user-select:text}
+.promptChoiceFoot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px 12px}
+.promptChoiceFoot small{flex:1 1 180px;font-size:12px}
+.promptChoiceFoot button{flex:none;background:transparent;border-color:transparent;font-size:13px}
+.promptChoiceFoot button:hover{border-color:var(--edge)}
 .turn .completedTeam{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
 .turn .completedTeam details{min-width:0;max-width:100%;padding:4px 0;overflow-wrap:anywhere}
 .turn .completedTeam details[open]{flex:1 0 100%;margin-bottom:0}

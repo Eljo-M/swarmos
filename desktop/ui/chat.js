@@ -127,9 +127,17 @@ async function refreshDisplays(preflight=false){
 window.refreshDisplays=refreshDisplays
 $('display').onchange=selectDisplay
 $('refreshDisplays').onclick=()=>refreshDisplays()
+// Keep the draft advisory and dispatch on the same local decision. A
+// clarification is never a partial task, even if no model is selected.
+function checkGoal(prompt){
+ if(!prompt.trim())return null
+ try{return window.goalGuard?.check(prompt.trim())||null}
+ catch{return {kind:'clarify',title:'Check this request',detail:'Please edit the request and try again.',choices:[]}}
+}
 function intentLabel(route){
  if(!route)return ''
  switch(route.kind){
+  case 'clarify':case 'restricted':return 'Review your request · Nothing will run or be sent'
   case 'lab':return 'Build & test · Review your brief before generating or running any code'
   case 'queue':return selected?'Plan several tasks · Review each action separately':'Arrange tasks manually · Review each action separately'
   case 'parallel':return route.jobs.length+' public searches · Review topics and worker limits before sharing'
@@ -278,11 +286,12 @@ function syncChat(){
  $('cancel').hidden=$('stop').hidden
  $('cancel').disabled=false
  $('send').hidden=!$('cancel').hidden
- const route=window.taskIntent.parse($('prompt').value)
+ const review=checkGoal($('prompt').value)
+ const route=review||window.taskIntent.parse($('prompt').value)
  syncRoute(route)
  const needsModel=!selected&&!route&&!!$('prompt').value.trim()
  $('send').disabled=frozen||!$('prompt').value.trim()
- $('send').setAttribute('aria-label',needsModel?'Choose a model for this draft':'Send message')
+ $('send').setAttribute('aria-label',review?'Review your request':needsModel?'Choose a model for this draft':'Send message')
  $('prompt').disabled=!!busy
  const desks=$('mode').value==='desks'
  const api=selected?.provider.endsWith('API'),cloud=selected&&onlineModel(selected)
@@ -292,7 +301,7 @@ function syncChat(){
  const destinations=desks?(api?'Send to your server · Save in WSL and on Windows':'Send also saves WSL and Windows copies via '+guest().distro):api?'Send to your server · Prompts may leave this device':'Enter to send   ·   Shift + Enter for a new line'
  $('hint').dataset.busy=String(!!busy)
  text('hint',busy||(cloud?'Cloud · '+selected.provider+' · No chat history'+(desks?' · Saves to WSL and Windows':' · Windows asks before sending'):destinations))
- text('planWork',route&&route.kind!=='work'?'Plan files':'Plan work')
+ text('planWork',review?'Review choices':route&&route.kind!=='work'?'Plan files':'Plan work')
  if(route&&!busy){
   const tip=intentLabel(route)
   text('scope',tip);text('hint',tip);$('send').title=tip
@@ -899,10 +908,50 @@ function presentTask(proposal,panel,model){
  }
  window.presentProposal(proposal,panel,handlers)
 }
+function requestChoice(prompt,guard){
+ const input=$('prompt'),turn=line('','turn')
+ const card=line('','promptReview'),heading=make('h3',guard.kind==='restricted'?'Review the picture request':guard.title)
+ const detail=make('p',guard.detail),choices=line('','promptOptions'),foot=line('','promptChoiceFoot')
+ heading.id='reviewTitle'+turns;detail.id='reviewDetail'+turns
+ card.tabIndex=-1;card.setAttribute('role','group')
+ card.setAttribute('aria-labelledby',heading.id)
+ card.setAttribute('aria-describedby',detail.id)
+ function edit(value){
+  if(!turn.isConnected||busy||scanning||current!=='chat')return
+  if(input.value.trim()&&input.value!==value&&!confirm('Replace your current draft with this request?'))return
+  input.value=value
+  syncChat();input.focus();input.setSelectionRange(value.length,value.length)
+ }
+ const options=guard.kind==='restricted'?[{label:'Review pictures only',text:guard.text}]:guard.choices
+ for(const option of options||[]){
+  if(typeof option?.text!=='string'||!option.text.trim()||option.text.length>input.maxLength||option.text===prompt)continue
+  const b=addButton(choices,'',()=>edit(option.text))
+  b.type='button'
+  b.append(make('b',option.label),make('span',option.text))
+ }
+ foot.append(make('small',choices.childElementCount?'Choose a draft to edit. Nothing has been sent.':'Edit the request to continue. Nothing has been sent.'))
+ addButton(foot,'Edit original',()=>edit(prompt)).type='button'
+ card.append(heading,detail,choices,foot)
+ turn.append(line(prompt,'question'),card)
+ $('welcome').hidden=$('starters').hidden=true
+ $('messages').append(turn);turns++;input.value=''
+ team();scrollEnd()
+ card.focus({preventScroll:true});card.scrollIntoView({block:'nearest'})
+}
+// Plan work normally bypasses chat dispatch. An unresolved request must
+// never take that shortcut into a model call.
+$('planWork').addEventListener('click',e=>{
+ const prompt=$('prompt').value.trim(),guard=checkGoal(prompt)
+ if(!guard)return
+ e.preventDefault();e.stopImmediatePropagation()
+ if(!busy&&!scanning&&current==='chat')requestChoice(prompt,guard)
+},true)
 $('composer').onsubmit=async e=>{
  e.preventDefault()
  const prompt=$('prompt').value.trim(),mode=$('mode').value
  if(!prompt||busy||scanning)return
+ const guard=checkGoal(prompt)
+ if(guard){requestChoice(prompt,guard);return}
  const route=window.taskIntent.parse(prompt)
  if(stageTask(route))return
  if(!route&&!selected){$('chooseModel').click();return}
