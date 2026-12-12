@@ -71,6 +71,10 @@ The conservative gate still exceeded 10% error in 53 of 117,510 windows of width
 
 In a learned cycle with simulated service and review delays, asynchronous prefetching yielded 1.63 to 1.65 times elapsed speedup over demand-only caching. A separate zero-I/O trace showed 1.24% overhead. The trace with delays favored predictable overlap. A real build with competing workers and frequent cancellations could behave differently.
 
+## Where pooling loses accuracy
+
+Pooling gained 290 correct answers on the 497 hidden profiles and lost 66 on the other 1,503. Its net gain of 224 depends on that mix. The subset definition uses the correct answer, so it cannot tell an agent when to switch rules. Appendix B shows the sensitivity calculation.
+
 ## Reconstruct the comparisons
 
 Run `python3 paper/reproduce.py` from the project root. It reads the two measurement files without rerunning the workloads. The ratio of median times on the serial trace hides variation. Of 40 pairs, 16 exceeded 2% overhead. In the concurrent trace, all 208 background computations at each delay produced useful results. The total count remained 216 in both arms.

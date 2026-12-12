@@ -56,7 +56,17 @@ def analyze(kernel, application):
     diff = pairs["corrected"] - pairs["regressed"]
     if diff != arms["blind"]["correct"] - arms["naive"]["correct"]:
         raise ValueError("Paired differences do not reconcile")
-    return dict(serial=dict(pairs=len(paired), ratio_pct=ratio,
+    hidden = arms["blind"]["hidden_cases"]
+    if hidden != arms["naive"]["hidden_cases"] or not 0 < hidden < n:
+        raise ValueError("Inconsistent case mix")
+    gain = arms["blind"]["hidden_correct"] - arms["naive"]["hidden_correct"]
+    other = diff - gain
+    if not gain > 0 > other:
+        raise ValueError("Observed subgroup effects no longer have opposite signs")
+    threshold = (-other / (n - hidden)) / (gain / hidden - other / (n - hidden))
+    return dict(mix=dict(hidden=hidden, gain=gain, other=n-hidden,
+                         other_gain=other, break_even=threshold),
+                serial=dict(pairs=len(paired), ratio_pct=ratio,
                             median_pair_pct=median(paired), above_two=sum(v > 2 for v in paired)),
                 timing=timings, abrupt=dict(first_n=width, post_n=halfway, errors=errors),
                 pooling=dict(cases=n, net_correct=diff, percentage_points=100 * diff / n, **pairs))

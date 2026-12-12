@@ -292,7 +292,8 @@ Both & 1,823 & 91.15\% & 452 & 1.685\\
 and the private sum favors truth. This definition selects cases favorable to
 deduplication. Across all cases, combining the interventions corrected 327 naive
 errors and introduced 60. Pooling alone accounts for 11.20 percentage points
-of improvement. The extra reads prevent us from attributing the rest to targeting
+of improvement. Appendix~\ref{sec:mix} shows where pooling loses accuracy.
+The extra reads prevent us from attributing the rest to targeting
 alone. The simulator isolates counting behavior. It does not measure the effect of
 hiding one worker's text from another.
 
@@ -416,6 +417,39 @@ digests. Compare each run against its own manifest before using a timing
 difference to diagnose a regression.
 
 \clearpage
+\section{When does pooling help?}
+\label{sec:mix}
+A positive aggregate effect can hide a reversal. Partition the paired
+profiles from Section~\ref{sec:profiles} by whether the common vote was
+wrong and the sum of private signals favored the truth. Within that subset
+pooling gains 290 correct answers. Across the remaining cases it loses 66.
+The aggregate comparison weights these effects by the simulated case mix.
+
+\begin{center}
+\small
+\begin{tabular*}{.95\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+\textbf{Stratum} & \textbf{Cases} & \textbf{Naive correct} & \textbf{Pool correct} & \textbf{Change}\\
+\midrule
+Hidden profiles & 497 & 159 & 449 & $+290$\\
+Other profiles & 1,503 & 1,397 & 1,331 & $-66$\\
+\midrule
+All profiles & 2,000 & 1,556 & 1,780 & $+224$\\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+\noindent Hold the two observed conditional differences fixed and let $q$ be
+the fraction of hidden profiles. The implied change in accuracy is
+\[
+  \Delta(q)=q\,\frac{290}{497}-(1-q)\,\frac{66}{1503}.
+\]
+It crosses zero near $q=0.070$. This sensitivity calculation describes
+a hypothetical reweighting of the observed profiles. Membership depends on
+the truth, which the scouts do not know when deciding. The crossing point
+therefore cannot serve as a routing rule. Different source reliabilities
+could change both conditional differences.
+
 \begingroup
 \small
 \raggedright
