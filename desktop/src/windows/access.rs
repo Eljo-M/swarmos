@@ -66,6 +66,34 @@ struct Observation {
     observed: String,
     x: i32,
     y: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    marker: Option<Marker>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Marker {
+    state: String,
+    elapsed_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    x: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    y: Option<i32>,
+}
+impl Marker {
+    fn valid(&self, c: &Item) -> bool {
+        match self.state.as_str() {
+            "painted" | "interrupted" => {
+                self.elapsed_ms <= 24500
+                    && (self.state != "painted" || self.elapsed_ms >= 380)
+                    && (self.x, self.y) == (Some(c.x), Some(c.y))
+            }
+            "moved" | "covered" | "unconfirmed" | "unavailable" => {
+                self.elapsed_ms == 0 && self.x.is_none() && self.y.is_none()
+            }
+            _ => false,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -105,6 +133,7 @@ pub struct Proposal {
 }
 #[derive(Serialize)]
 pub struct Preview {
+    marker: bool,
     approval: String,
     window: Window,
     control: Control,
@@ -114,6 +143,8 @@ pub struct Preview {
 }
 #[derive(Serialize)]
 pub struct Outcome {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    marker: Option<Marker>,
     anchor: Anchor,
     status: &'static str,
     message: String,
@@ -164,6 +195,7 @@ struct Snapshot {
     pin: String,
 }
 struct Plan {
+    marker: bool,
     lifetime: Lifetime,
     run: String,
     control_id: String,
@@ -582,6 +614,7 @@ fn exchange_scoped<T: DeserializeOwned>(
             "access-list"
                 | "access-inspect"
                 | "access-run"
+                | "access-run-mark"
                 | "access-capture-check"
                 | "access-propose"
                 | "access-observe"
@@ -615,7 +648,8 @@ fn exchange_scoped<T: DeserializeOwned>(
     let started = Instant::now();
     // The approved user has ten seconds to activate the selected app after
     // preflight. The native watchdog ends an action after 24.5 seconds.
-    let limit = Duration::from_secs(if verb == "access-run" { 26 } else { 15 });
+    let interactive = matches!(verb, "access-run" | "access-run-mark");
+    let limit = Duration::from_secs(if interactive { 26 } else { 15 });
     let outcome = (|| {
         if stop.load(Ordering::SeqCst) {
             return Err(STOP.into());
@@ -644,7 +678,7 @@ fn exchange_scoped<T: DeserializeOwned>(
                         }
                         Some(14) => "Windows did not verify the change.",
                         Some(15) => "Windows access timed out.",
-                        Some(16) if verb == "access-run" => NOT_SENT,
+                        Some(16) if interactive => NOT_SENT,
                         _ => INVALID,
                     }
                     .into());
@@ -861,7 +895,8 @@ impl Plan {
          "schema":"windows.uia.action.v1","run":self.run,"expires_utc_ms":self.expires(cat,s),
          "inventory":hash(bytes(&cat.inventory)?),"display":cat.display,
          "target":hash(bytes(w)?),"control":hash(bytes(c)?),"snapshot":s.pin,
-         "action":c.action,"text":hash(self.text.as_str()),"companion":option_env!("SWARM_HOST_SHA256")
+         "action":c.action,"text":hash(self.text.as_str()),"companion":option_env!("SWARM_HOST_SHA256"),
+         "marker":self.marker
         }))
     }
     fn confirm(&self, cat: &Catalog, s: &Snapshot, approval: &str) -> Result<Vec<u8>> {
@@ -889,7 +924,13 @@ impl State {
         let hwnd = window.hwnd.parse::<isize>().map_err(|_| STALE)?;
         Ok((d, window.id.clone(), window.app.clone(), window.pid, hwnd))
     }
-    fn preview(&mut self, control: String, action: String, text: String) -> Result<Preview> {
+    fn preview(
+        &mut self,
+        control: String,
+        action: String,
+        text: String,
+        marker: bool,
+    ) -> Result<Preview> {
         self.readers = None;
         self.pending = None;
         let cat = self.catalog.as_ref().ok_or(STALE)?;
@@ -907,6 +948,7 @@ impl State {
             return Err("Only write operations accept text.".into());
         }
         let mut plan = Plan {
+            marker,
             run: token(),
             control_id: control.clone(),
             text: Zeroizing::new(text.clone()),
@@ -915,6 +957,7 @@ impl State {
         };
         plan.approval = hash(plan.manifest(cat, s)?);
         let preview = Preview {
+            marker,
             window: w.public(&s.window_id),
             control: c.public(&control),
             action,
@@ -1028,22 +1071,30 @@ pub async fn access_preview(
     control: String,
     action: String,
     text: String,
+    marker: Option<bool>,
 ) -> Result<Preview> {
-    work(state, move |t, _| t.access.preview(control, action, text)).await
+    work(state, move |t, _| {
+        t.access
+            .preview(control, action, text, marker.unwrap_or(false))
+    })
+    .await
 }
 
-fn prompt(d: &Display, w: &Target, c: &Item, text: &str) -> String {
+fn prompt(d: &Display, w: &Target, c: &Item, text: &str, marker: bool) -> String {
     let window = w.public("");
     let name = if window.title.is_empty() {
         "Title withheld"
     } else {
         &window.title
     };
-    let extra = if c.action == "write" {
+    let mut extra = if c.action == "write" {
         format!("\nExact text\n“{text}”\n")
     } else {
         String::new()
     };
+    if marker {
+        extra.push_str("\nBriefly mark the verified control if visible. Record the marker result and any painted coordinates locally.\n");
+    }
     format!(
         "Allow one UI Automation action on {}?\n\nApp  {}\nWindow  {}\n\
          Control  {} · {}\nCurrent state  {}\nAction  {}\nScreen position  {}, {}\n{}\n\
@@ -1073,9 +1124,30 @@ fn complete(
     text: &str,
     result: Result<Observation>,
     w: &Target,
+    requested: bool,
 ) -> Result<Outcome> {
+    let mut marker = None;
     let (status, message) = match result {
-        Ok(obs) if c.accepts(&obs, text, w) => {
+        Ok(mut obs)
+            if c.accepts(&obs, text, w)
+                && obs.marker.is_some() == requested
+                && obs.marker.as_ref().is_none_or(|m| m.valid(c)) =>
+        {
+            marker = obs.marker.take();
+            if let Some(m) = &marker {
+                let data = bytes(m)?;
+                let path = audit.dir.join("marker.json");
+                directory(&audit.dir)?;
+                create(&path, &data)?;
+                if read_output(&path, 1024)? != data {
+                    return Err(INVALID.into());
+                }
+                audit.step(
+                    &format!("access.marker.{}", m.state),
+                    "observed",
+                    hash(data),
+                )?;
+            }
             audit.step("access.readback", "verified", hash(bytes(&obs)?))?;
             let note = if c.action == "invoke" {
                 "Windows reported a change in the selected view."
@@ -1107,6 +1179,7 @@ fn complete(
         }
     };
     Ok(Outcome {
+        marker,
         anchor: audit.finish()?,
         status,
         message: message.into(),
@@ -1138,7 +1211,7 @@ fn perform(
             focus.as_ref().map_err(Clone::clone)?,
             app,
             "Allow one Windows action?",
-            &prompt(d, w, c, &p.text),
+            &prompt(d, w, c, &p.text, p.marker),
             stop,
         )?;
         p.confirm(&cat, &s, approval)?;
@@ -1164,14 +1237,20 @@ fn perform(
         };
         audit.step("access.blocked", "blocked", hash(&message))?;
         return Ok(Outcome {
+            marker: None,
             anchor: audit.finish()?,
             status,
             message,
         });
     }
-    let result = exchange("access-run", d, input(d, w, c, &p.text), stop);
+    let verb = if p.marker {
+        "access-run-mark"
+    } else {
+        "access-run"
+    };
+    let result = exchange(verb, d, input(d, w, c, &p.text), stop);
     const UNVERIFIED:&str="The action may have completed, but the receipt could not be verified. Check the app before trying again.";
-    let outcome = complete(audit, c, &p.text, result, w).map_err(|_| UNVERIFIED)?;
+    let outcome = complete(audit, c, &p.text, result, w, p.marker).map_err(|_| UNVERIFIED)?;
     if outcome.status == "verified" && !stop.load(Ordering::SeqCst) {
         t.handoffs
             .control(&w.app, &c.role, &c.label, &c.action, &outcome.anchor);
@@ -1234,6 +1313,7 @@ mod tests {
     }
     fn observed(c: &Item, observed: &str) -> Observation {
         Observation {
+            marker: None,
             id: c.id.clone(),
             action: c.action.clone(),
             observed: observed.into(),
@@ -1261,8 +1341,13 @@ mod tests {
         }
     }
     fn draft(s: &mut State) -> Preview {
-        s.preview("control".into(), "write".into(), "Three small notes".into())
-            .unwrap()
+        s.preview(
+            "control".into(),
+            "write".into(),
+            "Three small notes".into(),
+            false,
+        )
+        .unwrap()
     }
     #[test]
     fn interpreter_signature_cannot_authorize_a_write() {
@@ -1282,7 +1367,7 @@ mod tests {
             w.image = format!("{app}.exe");
             assert!(w.valid() && w.runtime_host());
             assert!(s
-                .preview("control".into(), "write".into(), "Draft".into())
+                .preview("control".into(), "write".into(), "Draft".into(), false)
                 .is_err());
             assert!(s.pending.is_none());
         }
@@ -1437,7 +1522,7 @@ mod tests {
         assert_eq!(parts[2], "write");
         assert_eq!(STANDARD.decode(parts[3]).unwrap(), s.as_bytes());
         assert_eq!(parts[4], display().id);
-        let dialog = prompt(&display(), &target(), &note(), s);
+        let dialog = prompt(&display(), &target(), &note(), s, false);
         for field in [
             "Charts.exe",
             "Note",
@@ -1572,12 +1657,14 @@ mod tests {
             ("other", "write", "Good"),
         ] {
             let _ = draft(&mut s);
-            assert!(s.preview(id.into(), action.into(), text.into()).is_err());
+            assert!(s
+                .preview(id.into(), action.into(), text.into(), false)
+                .is_err());
             assert!(s.pending.is_none());
         }
         s.snapshot.as_mut().unwrap().controls[0].1 = item("invoke", "Button", "ready", "Zoom out");
         assert!(s
-            .preview("control".into(), "invoke".into(), "text".into())
+            .preview("control".into(), "invoke".into(), "text".into(), false)
             .is_err());
     }
     #[test]
@@ -1593,7 +1680,7 @@ mod tests {
             s.snapshot.as_mut().unwrap().controls[0].1 = active;
             for verb in ["observe", "select", "invoke"] {
                 assert!(s
-                    .preview("control".into(), verb.into(), String::new())
+                    .preview("control".into(), verb.into(), String::new(), false)
                     .is_err());
                 assert!(s.pending.is_none());
             }
@@ -1611,6 +1698,98 @@ mod tests {
         assert!(!c.accepts(&generic, "", &editor));
         assert!(c.accepts(&generic, "", &target()));
         assert!(!c.accepts(&native, "", &target()));
+    }
+    #[test]
+    fn markers_are_optional_and_bound_to_the_approved_action() {
+        let mut s = fixture();
+        let off = draft(&mut s);
+        assert!(!off.marker);
+        s.pending.as_mut().unwrap().marker = true;
+        assert!(s.consume(&off.approval).is_err());
+        let mut s = fixture();
+        let marked = s
+            .preview("control".into(), "write".into(), "Draft".into(), true)
+            .unwrap();
+        let (_, _, plan) = s.consume(&marked.approval).unwrap();
+        assert!(marked.marker && plan.marker);
+        assert!(
+            prompt(&display(), &target(), &note(), "Draft", true).contains("painted coordinates")
+        );
+        assert!(
+            !prompt(&display(), &target(), &note(), "Draft", false).contains("painted coordinates")
+        );
+        let mut m = Marker {
+            state: "painted".into(),
+            elapsed_ms: 383,
+            x: Some(-1000),
+            y: Some(225),
+        };
+        assert!(m.valid(&note()));
+        m.x = Some(-999);
+        assert!(!m.valid(&note()));
+        m.x = Some(-1000);
+        m.elapsed_ms = 13;
+        assert!(!m.valid(&note()));
+        m.state = "interrupted".into();
+        assert!(m.valid(&note()));
+        m.elapsed_ms = 24501;
+        assert!(!m.valid(&note()));
+        m.elapsed_ms = 0;
+        m.state = "covered".into();
+        assert!(!m.valid(&note()));
+        m.x = None;
+        m.y = None;
+        assert!(m.valid(&note()));
+        m.state = "clicked".into();
+        assert!(!m.valid(&note()));
+    }
+    #[test]
+    fn marker_evidence_does_not_replace_control_readback() {
+        let dir = std::env::temp_dir().join(format!("access-marker-{}", token()));
+        fs::create_dir(&dir).unwrap();
+        for (requested, reported, expected) in [
+            (true, Some("painted"), true),
+            (true, Some("covered"), true),
+            (true, Some("unknown"), false),
+            (false, Some("painted"), false),
+            (true, None, false),
+        ] {
+            let mut audit = Audit::new(&dir, &token(), b"{}").unwrap();
+            let folder = audit.dir.clone();
+            audit
+                .step("test.synthetic", "prepared", hash("test"))
+                .unwrap();
+            let mut data = observed(&note(), &hash("match"));
+            data.marker = reported.map(|state| {
+                if state == "painted" {
+                    Marker {
+                        state: state.into(),
+                        elapsed_ms: 381,
+                        x: Some(-1000),
+                        y: Some(225),
+                    }
+                } else {
+                    Marker {
+                        state: state.into(),
+                        elapsed_ms: 0,
+                        x: None,
+                        y: None,
+                    }
+                }
+            });
+            let o = complete(audit, &note(), "match", Ok(data), &target(), requested).unwrap();
+            let data = fs::read(folder.join("receipts.jsonl")).unwrap();
+            let chain = verify(&data, &o.anchor).unwrap();
+            assert_eq!(o.status == "verified", expected);
+            let record = folder.join("marker.json");
+            assert_eq!(record.exists(), expected);
+            if expected {
+                assert_eq!(chain[1].post_state_hash, hash(fs::read(record).unwrap()));
+                assert_eq!(chain.last().unwrap().tool_invocations[0], "access.readback");
+                assert_eq!(o.marker.unwrap().state, reported.unwrap());
+            }
+        }
+        fs::remove_dir_all(dir).unwrap();
     }
     #[test]
     fn signed_terminal_status_distinguishes_uncertain_effects() {
@@ -1636,7 +1815,7 @@ mod tests {
             audit
                 .step("test.synthetic", "prepared", hash("test"))
                 .unwrap();
-            let o = complete(audit, &note(), "match", result, &target()).unwrap();
+            let o = complete(audit, &note(), "match", result, &target(), false).unwrap();
             assert_eq!(o.status, status);
             let data = fs::read(folder.join("receipts.jsonl")).unwrap();
             let chain = verify(&data, &o.anchor).unwrap();

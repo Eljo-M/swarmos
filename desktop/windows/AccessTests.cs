@@ -27,6 +27,13 @@ static class AccessTests {
     }
     static void Check(bool ok,string label){if(!ok)throw new InvalidDataException(label);}
     static void Headless(){
+        var marker=access.GetNestedType("ResultMarker",BindingFlags.NonPublic);
+        var clip=new Rectangle(-1600,120,900,570);
+        foreach(var tip in new[]{new Point(-1600,120),new Point(-701,689),new Point(-1100,300)}){
+            var footprint=(Rectangle)Call(marker,"Footprint",clip,tip,new Size(230,128));
+            Check(clip.Contains(footprint)&&footprint.Contains(tip),"marker escapes negative monitor bounds");
+        }
+        Check(((Rectangle)Call(marker,"Footprint",clip,new Point(300,400),new Size(230,128))).IsEmpty,"marker crosses displays");
         Check((bool)Call(access,"TabIndex",2,0,1,false),"inactive tab");
         Check((bool)Call(access,"TabIndex",2,1,1,true),"active tab");
         foreach(var bad in new[]{new[]{0,0,0},new[]{2,-1,0},new[]{2,0,2},new[]{33,0,1},new[]{2,0,0}})

@@ -19,6 +19,28 @@
  const readAnchor=a=>a?.v===1&&a.count===2&&/^[a-f0-9]{32}$/.test(a.run||'')&&
   receiptFields(a)
  const position=c=>[c.x,c.y].every(Number.isSafeInteger)?'('+c.x+', '+c.y+')':''
+ const markerLabel=make('label','','accessMarker'),marker=make('input')
+ marker.type='checkbox';marker.id='accessMarker';marker.checked=false
+ markerLabel.append(marker,make('span','Briefly mark the verified control on this display'))
+ $('accessWrite').after(markerLabel)
+ function markerResult(p,result){
+  const m=result.marker
+  if(!p.marker||result.status!=='verified'){
+   if(m!=null)throw Error('Unexpected marker record. Check the app before retrying.')
+   return ''
+  }
+  if(result.anchor?.v!==1||result.anchor.count!==5||!/^[a-f0-9]{32}$/.test(result.anchor.run||'')||!receiptFields(result.anchor))
+   throw Error('Missing marker receipt. Check the app before retrying.')
+  const missing={moved:'Control moved or changed',covered:'Control or marker area unavailable',
+   unconfirmed:'Marker visibility unconfirmed',unavailable:'Marker unavailable'}
+  if(m&&Object.hasOwn(missing,m.state)&&m.elapsed_ms===0&&m.x==null&&m.y==null)
+   return ' · '+missing[m.state]
+  if(!m||!['painted','interrupted'].includes(m.state)||!Number.isSafeInteger(m.elapsed_ms)||
+     m.elapsed_ms<(m.state==='painted'?380:0)||m.elapsed_ms>24500||
+     !position(m)||m.x!==p.control.x||m.y!==p.control.y)
+   throw Error('Could not verify the marker record. Check the app before retrying.')
+  return ' · '+(m.state==='painted'?'Marker painted':'Marker interrupted')+' '+position(m)+' · '+m.elapsed_ms+' ms'
+ }
  const limit=180000
  let windows=[],inspection=null,choice=null,screen='',due=0,expiry=0,approval=null,revision=0,listUntil=0
  const eligibleFrame=w=>/^(calculatorapp|calculator|clock|time|mspaint|paint)$/i.test(w?.app||'')
@@ -58,6 +80,7 @@
  }
  function deselect(){
   clearApproval();choice=null
+  marker.checked=false
   $('accessSelection').hidden=true
   $('accessText').value=''
   for(const b of $('accessControls').children)b.setAttribute('aria-pressed','false')
@@ -358,6 +381,7 @@
    box.append(make('b',name(p.window)),line(verbs[p.action]+' · '+plain(p.control.label)),
     line([plain(p.control.role),plain(p.control.state),position(p.control)].filter(Boolean).join(' · ')))
    if(p.action==='write')box.append(make('b','Replacement text'),make('pre',p.text))
+   if(p.marker)box.append(line('If the verified control stays visible, a brief marker will point to it. Its status and any painted coordinates are recorded locally.'))
    box.append(make('b','After approving in Windows, switch to this app within 10 seconds.'),
     line('Use Alt+Tab or click the window title bar. Keep it in front and leave the control unchanged until verification finishes. SwarmOS will not switch apps for you.'),
     line('Esc stops pending work. Stop cannot undo an action the app already received.'))
@@ -370,11 +394,12 @@
  }
  $('accessPreview').onclick=()=>{
   if($('accessPreview').disabled||!choice)return
-  const picked=choice,scope=inspection,raw=write()
+  const picked=choice,scope=inspection,raw=write(),mark=marker.checked
   windowsTask('Checking selected control…',async(d,check)=>{
-   const p=await invoke('access_preview',{control:picked.control.id,action:picked.action,text:raw})
+   const p=await invoke('access_preview',{control:picked.control.id,action:picked.action,text:raw,...(mark?{marker:true}:{})})
    check()
    if(choice!==picked||inspection!==scope||raw!==write()||!sameWindow(scope.window,p?.window)||p.action!==picked.action||
+      mark!==marker.checked||(p.marker??false)!==mark||
       p.text!==raw||!['id','label','role','state','x','y'].every(k=>p.control?.[k]===picked.control[k])||
       !p.control?.actions?.includes(p.action))throw Error('Preview differs from the selected control. Inspect the window again.')
    review(p,'access',d);text('pcResult','Waiting for approval')
@@ -410,7 +435,7 @@
     if(note&&!await stream)throw Error('Notepad progress unavailable.')
     check()
     if(Date.now()>=p.expires_utc_ms||p.screen!==screenId(d)||(note?p.text!==draft():
-      p.control.id!==choice?.control.id||p.action!==choice?.action||p.text!==write()))
+      p.control.id!==choice?.control.id||p.action!==choice?.action||p.text!==write()||(p.marker??false)!==marker.checked))
      throw Error('Selection changed or expired. Review again.')
     npActive=note;npLast=-1
     if(!note)text('pcResult','After Windows approval, switch to '+plain(p.window.app)+' within 10 seconds. Keep it in front.')
@@ -424,12 +449,13 @@
      $('pcOpen').hidden=false;text('pcOpen','Open verified copy ↗');$('pcOpen').onclick=()=>reveal(result.folder)
     }else{
      if(!Object.hasOwn(labels,result?.status))throw Error('Check the app to confirm the outcome.')
+     const feedback=markerResult(p,result)
      const receipt=proof('Windows action · '+verbs[p.action],result.anchor)
      observe?.(result.anchor,receipt,verbs[p.action]+' · '+labels[result.status],
       result.status==='verified'?'review':false,
       name(p.window)+'\n'+plain(p.control.role)+' · '+plain(p.control.label)+' '+position(p.control)+'\n'+
-       (p.action==='write'?'Text · '+plain(p.text)+'\n':'')+plain(result.message))
-     text('pcResult',labels[result.status]+' · '+plain(result.message))
+       (p.action==='write'?'Text · '+plain(p.text)+'\n':'')+plain(result.message)+feedback)
+     text('pcResult',labels[result.status]+' · '+plain(result.message)+feedback)
     }
    })
   }finally{

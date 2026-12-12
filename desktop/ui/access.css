@@ -7,6 +7,8 @@
  font:13px/1.55 'Segoe UI Variable Text','Segoe UI',sans-serif;color:var(--dim);margin-block:8px
 }
 #accessPlan b,#accessSelected,#accessName{color:var(--fg)}
+#access .accessMarker{display:flex;gap:9px;align-items:center;margin:12px 0;font-size:13px;line-height:1.45;color:var(--fg);cursor:pointer}
+#access .accessMarker input{appearance:auto;flex:none;width:16px;height:16px;margin:0;padding:0;accent-color:var(--accent)}
 .accessHead,.accessLinks,#notepad summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .accessHead,#notepad summary{justify-content:space-between}
 .accessHead small,.accessHead h3{flex:1;min-width:min(100%,135px);color:var(--dim)}

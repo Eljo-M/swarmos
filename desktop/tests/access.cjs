@@ -25,13 +25,22 @@ module.exports=async function accessTests(page,verify,light){
    if(cmd==='access_inspect')return {window:windows.find(w=>w.id===args.target),controls,anchor}
    if(cmd==='access_preview'){
     const selected=controls.find(c=>c.id===args.control)
+    window.markerRequest=args.marker===true
     return {window:windows[accessFault==='wrongWindow'?1:0],control:accessFault==='wrongControl'?controls[0]:selected,
+     marker:accessFault==='wrongMarker'?!markerRequest:markerRequest,
      action:args.action,text:accessFault==='wrongText'?'Changed':args.text,approval,expires_utc_ms}
    }
    if(cmd==='notepad_status')return {notepad:window.noteReady||'ready'}
    if(cmd==='notepad_preview')return {approval,display:args.request.display,text:args.request.text,filename:'Swarm-fixture.txt',
     folder:'C:/Fixture/Draft',snapshot:'Verified.txt',expires_utc_ms}
    if((cmd==='access_run'||cmd==='notepad_run')&&args.approval===approval&&Object.keys(args).length===1){
+    if(cmd==='access_run'&&window.markerRequest){
+     const digest='a'.repeat(64)
+     const proof={v:1,count:5,run:'b'.repeat(32),nonce:digest,final_hash:digest,public_key:digest}
+     const marker=accessFault==='covered'?{state:'covered',elapsed_ms:0}:
+      {state:'painted',x:accessFault==='wrongPoint'?211:212,y:67,elapsed_ms:387}
+     return {anchor:proof,status:'verified',message:'Readback verified.',marker}
+    }
     if(cmd==='access_run')return {anchor,status:nativeOutcome,message:'Check the application'}
     const event={app:'Notepad',slot:0,stage:'populate',elapsed_ms:71,x:-52,y:220}
     for(const payload of [event,{...event,slot:1},{...event,elapsed_ms:2},{...event,stage:'unexpected'}])progress(payload)
@@ -64,7 +73,7 @@ module.exports=async function accessTests(page,verify,light){
  await $('accessText').fill('123456')
  verify(await $('accessPreview').isDisabled(),'numeric code accepted')
  await $('accessText').fill('Updated subject')
- for(const error of ['wrongWindow','wrongControl','expired','wrongText']){
+ for(const error of ['wrongWindow','wrongControl','expired','wrongText','wrongMarker']){
   await page.evaluate(v=>{window.accessFault=v},error)
   await click('accessPreview')
   verify(!await $('accessConfirm').isVisible()&&await $('approveAccess').isDisabled(),'accepted stale Windows scope '+error)
@@ -81,6 +90,19 @@ module.exports=async function accessTests(page,verify,light){
  verify(await page.evaluate(()=>nativeCalls.filter(([cmd])=>cmd==='access_run').length===1&&
   $('pcResult').textContent.includes('Unconfirmed')&&!$('pcReceipt').hidden&&$('pcOpen').hidden&&$('accessInspection').hidden),
   'uncertain Windows action claimed success or remained actionable')
+ for(const [fault,feedback] of [['','Marker painted (212, 67) · 387 ms'],['covered','marker area unavailable'],['wrongPoint','Unconfirmed']]){
+  await page.evaluate(f=>{window.accessFault=f},fault)
+  await click('findWindows');await inspect();await $('accessIntent').fill('Subject');await control()
+  verify(!await $('accessMarker').isChecked(),'marker selection unexpectedly persisted')
+  await $('accessText').fill('Synthetic status')
+  await $('accessMarker').check()
+  await click('accessPreview')
+  verify(await fits()&&await page.evaluate(()=>$('accessPlan').textContent.includes('painted coordinates')&&
+   nativeCalls.at(-1)[1].marker===true),'marker approval missing')
+  await click('approveAccess')
+  verify((await $('pcResult').textContent()).includes(feedback),'incorrect marker feedback '+fault)
+ }
+ await page.evaluate(()=>{window.accessFault=''})
  await page.evaluate(()=>{window.openNotepad({text:'Draft\n<b>untrusted</b>'})})
  await page.waitForFunction(()=>!$('notepadPreview').disabled)
  await click('notepadPreview')

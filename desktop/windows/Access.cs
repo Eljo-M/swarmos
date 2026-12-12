@@ -497,7 +497,8 @@ static partial class Host {
                 }
                 return null;
             }
-            public string Act(Window w,string data){
+            public string Act(Window w,string data){return Execute(w,data,false);}
+            public string Execute(Window w,string data,bool mark){
                 Check(Action!="observe",16);
                 w.Confirm(true);
                 Check(Describe(w,Element,Zoom).Id==Id,12);
@@ -514,12 +515,113 @@ static partial class Host {
                         string seen=Observed(w,data);
                         if(seen!=null){
                             Check(GetForegroundWindow()==foreground,10);
-                            return "{\"id\":"+Q(Id)+",\"action\":"+Q(Action)+",\"observed\":"+Q(seen)+",\"x\":"+Point.X+",\"y\":"+Point.Y+"}";
+                            var presentation=mark?",\"marker\":"+ResultMarker.Show(w,this):"";
+                            return "{\"id\":"+Q(Id)+",\"action\":"+Q(Action)+",\"observed\":"+Q(seen)+",\"x\":"+Point.X+",\"y\":"+Point.Y+presentation+"}";
                         }
                         Thread.Sleep(35);
                     }
                 }catch(Refusal){throw;}catch{throw new Refusal(14);}
                 throw new Refusal(14);
+            }
+        }
+        // Optional feedback for a completed, verified UIA action. Never
+        // interpolate from an invented origin or send another pattern call.
+        sealed class ResultMarker {
+            readonly Window target;
+            readonly Control item;
+            readonly IntPtr child;
+            readonly Rectangle clip;
+            volatile bool cancel;
+            string answer=Absent("unavailable");
+            ResultMarker(Window w,Control c){
+                target=w;item=c;child=WindowFromPoint(c.Point);
+                clip=Rectangle.Intersect(target.Area,DisplayTarget.Active.Work);
+            }
+            static string Absent(string state){
+                return "{\"state\":"+Q(state)+",\"elapsed_ms\":0}";
+            }
+            // Running on the UIA worker MTA. Never pass a UIA interface to
+            // the rendering thread, which only uses the previously pinned point.
+            bool SameControl(){
+                target.Confirm(false);
+                var info=item.Element.Current;
+                var rect=info.BoundingRectangle;
+                return info.ProcessId==target.PidValue&&!info.IsPassword&&!info.IsOffscreen&&info.IsEnabled&&
+                    Role(info.ControlType)==item.RoleName&&NativeId(item.Element)==item.Runtime&&
+                    !rect.IsEmpty&&rect.Width>=4&&rect.Height>=4&&
+                    checked((int)(rect.X+rect.Width/2))==item.Point.X&&
+                    checked((int)(rect.Y+rect.Height/2))==item.Point.Y&&Hit(target,item.Element,item.Point);
+            }
+            static Rectangle Footprint(Rectangle bounds,Point point,Size size){
+                // A conservative bound before the edge-aware badge is laid out.
+                return Rectangle.Intersect(bounds,new Rectangle(point.X-size.Width,point.Y-size.Height,
+                    size.Width*2+1,size.Height*2+1));
+            }
+            bool Clear(IntPtr own,Rectangle region,bool shown){
+                if(cancel||GetAsyncKeyState(27)<0||GetForegroundWindow()!=target.H||
+                    child==IntPtr.Zero||WindowFromPoint(item.Point)!=child||Pid(child)!=target.PidValue||
+                    GetAncestor(child,2)!=target.H||Visible(target.H)!=target.Area||!clip.Contains(item.Point))return false;
+                DisplayTarget.Active.Check();
+                // A hit at just the arrow tip cannot establish that its badge
+                // is unobstructed. Only query z-order and window geometry.
+                bool above=false;
+                var cursor=target.H;
+                for(int i=0;i<256;i++){
+                    cursor=GetWindow(cursor,3); // GW_HWNDPREV
+                    if(cursor==IntPtr.Zero)return (!shown||above)&&GetForegroundWindow()==target.H;
+                    if(cursor==own){above=true;continue;}
+                    if(!IsWindowVisible(cursor)||IsIconic(cursor))continue;
+                    Bounds r;
+                    if(!GetWindowRect(cursor,out r))return false;
+                    if(!r.Rect().IntersectsWith(region))continue;
+                    int cloaked;
+                    if(DwmGetWindowAttribute(cursor,14,out cloaked,4)!=0||cloaked==0)return false;
+                }
+                return false;
+            }
+            void Paint(){
+                try{
+                    using(var marker=new Beacon("Verified",1){Enabled=false,TopMost=false}){
+                        marker.RestrictObserver(clip);
+                        var region=Footprint(clip,item.Point,marker.Size);
+                        var own=marker.Handle;
+                        if(!Clear(own,region,false)){answer=Absent("covered");return;}
+                        marker.Aim(item.Point,0,PointerMotion.Quick);
+                        marker.Refresh();Host.Frame();
+                        if(marker.ObserverPaints==0||marker.ObserverTip!=item.Point||!IsWindowVisible(own)||
+                            !Clear(own,region,true)){answer=Absent("unconfirmed");return;}
+                        var time=Stopwatch.StartNew();
+                        bool interrupted=false;
+                        while(time.ElapsedMilliseconds<380){
+                            if(!Clear(own,region,true)){interrupted=true;break;}
+                            Host.Frame();
+                        }
+                        marker.ClearTarget();time.Stop();
+                        answer="{\"state\":"+Q(interrupted?"interrupted":"painted")+
+                            ",\"elapsed_ms\":"+time.ElapsedMilliseconds.ToString(Inv)+
+                            ",\"x\":"+item.Point.X.ToString(Inv)+",\"y\":"+item.Point.Y.ToString(Inv)+"}";
+                    }
+                }catch(Exception){answer=Absent("unconfirmed");}
+            }
+            public static string Show(Window w,Control c){
+                ResultMarker result=null;
+                try{
+                    result=new ResultMarker(w,c);
+                    if(!result.SameControl())return Absent("moved");
+                    var worker=new Thread(result.Paint){IsBackground=true};
+                    worker.SetApartmentState(ApartmentState.STA);
+                    var watch=Stopwatch.StartNew();
+                    worker.Start();
+                    while(!worker.Join(75)){
+                        if(watch.ElapsedMilliseconds>850||!result.SameControl()){
+                            result.cancel=true;
+                            if(!worker.Join(120))return Absent("unconfirmed");
+                            break;
+                        }
+                    }
+                    return result.answer;
+                }catch(Exception){return Absent("unconfirmed");}
+                finally{if(result!=null)result.cancel=true;}
             }
         }
         // A proposal is an observation, never an action. Only plain captions
@@ -848,7 +950,8 @@ static partial class Host {
             return "{\"id\":"+Q(id)+"}";
         }
         static string Request(string mode){
-            bool list=mode=="access-list",run=mode=="access-run",propose=mode=="access-propose";
+            bool mark=mode=="access-run-mark";
+            bool list=mode=="access-list",run=mode=="access-run"||mark,propose=mode=="access-propose";
             bool observe=mode=="access-observe";
             Check(list||run||propose||observe||mode=="access-inspect"||mode=="access-capture-check",6);
             string id=list?null:Key(),control=run?Key():null,action=run?Line():null,data=run?Body(action,Line()):null;
@@ -883,7 +986,7 @@ static partial class Host {
             var selected=controls.SingleOrDefault(c=>c.Action!="observe"&&c.Id==control&&c.Action==action);
             // This refusal is possible only before the first pattern call.
             Check(selected!=null,16);
-            return selected.Act(target,data);
+            return selected.Execute(target,data,mark);
         }
         public static int Run(string mode){
             var watchdog=new Thread(delegate(){
@@ -892,7 +995,7 @@ static partial class Host {
                     if(GetAsyncKeyState(27)<0)Environment.Exit(5);
                     var owner=Interlocked.Read(ref handoff);
                     if(owner!=0&&GetForegroundWindow().ToInt64()!=owner)Environment.Exit(10);
-                    if(wait.ElapsedMilliseconds>(mode=="access-run"?24500:14500))Environment.Exit(15);
+                    if(wait.ElapsedMilliseconds>(mode=="access-run"||mode=="access-run-mark"?24500:14500))Environment.Exit(15);
                     Thread.Sleep(12);
                 }
             });
