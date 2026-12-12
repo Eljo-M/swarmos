@@ -129,7 +129,7 @@ fn manifest(v: &View, guest_hash: &str) -> Result<Vec<u8>> {
     bytes(
         &serde_json::json!({"v":1,"run":v.run,"view_hash":hash(bytes(v)?),"source_hashes":[&v.sources[0].hash,&v.sources[1].hash],
         "rows_hash":hash(bytes(&v.rows)?),"guest_hash":guest_hash,"policy":hash(POLICY),"reader":hash(guest::READER),
-        "boundary":hash(guest::BOUNDARY),"files":NAMES,"expires_utc_ms":v.expires_utc_ms}),
+        "boundary":hash(guest::BOUNDARY),"renderer":"reconcile.ooxml.v3","files":NAMES,"expires_utc_ms":v.expires_utc_ms}),
     )
 }
 fn plan(

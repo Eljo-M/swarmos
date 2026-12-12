@@ -76,6 +76,11 @@ fn guest_all_dispositions() -> Result<()> {
     let done = export::execute(&scratch.0, p, &approval, &stop, trace)?;
     let (table, _) = completed(&scratch.0, &done)?;
     assert!(table.contains("DB-804\t\t\t\tduplicate\n"));
+    let workbook = read_output(&scratch.0.join(&done.folder).join(NAMES[0]), LIMIT)?;
+    let comparison = part(&workbook, "xl/worksheets/sheet1.xml");
+    for address in ["B4", "C4", "D4", "B5", "D5", "C7", "D7"] {
+        assert!(comparison.contains(&format!(r#"<c r="{address}" s="2"/>"#)));
+    }
     assert!(table.contains("000120\t500.00\t500.00\t0.00\tmatched\n"));
     assert_eq!(done.anchor.count, 14);
     // Optional one-time export with an explicit fixed inventory. No identity,
