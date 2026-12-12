@@ -1,0 +1,101 @@
+{
+  "v": 1,
+  "source": {
+    "v": 1,
+    "run": "3a20feff51a11088676b3c0b14f3dd03",
+    "nonce": "64dedb86c3d77ad7e5fd8bfb012740cc711fdab2159be82811790a7b0dd82f7a",
+    "public_key": "5d3ea2e958bb217972d3fb0cdbdfc8ad6b2464d908f33812815ff105a77fefa0",
+    "final_hash": "90c7c4c7d1395b63e006590e4c3da6eda354c08d24a4f76eff61974a7e99f8b2",
+    "count": 3
+  },
+  "proposal": {
+    "goal": "Open Calculator and calculate 19+4, then find three photos of arctic foxes",
+    "model": "Qwen3.5-4B-Q4_K_M",
+    "workers": 1,
+    "jobs": [
+      {
+        "tool": "calculator",
+        "subject": "19+4",
+        "task": "Open Calculator and calculate 19+4",
+        "count": 1,
+        "after": null
+      },
+      {
+        "tool": "photos",
+        "subject": "arctic foxes",
+        "task": "find three photos of arctic foxes",
+        "count": 3,
+        "after": 0
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "revision",
+      "anchor": {
+        "v": 1,
+        "run": "9a421693fe0f145e2a6ae3040f14af87",
+        "nonce": "aca0010f5440fdd90a52fb65cb30c4d7c616e0ccb902d56a8d4267c1ad227d9d",
+        "public_key": "5d3ea2e958bb217972d3fb0cdbdfc8ad6b2464d908f33812815ff105a77fefa0",
+        "final_hash": "7d37e5d4c2a46273092cf7b14e462d25bda72eb5cb921bd24b4016f62e96436e",
+        "count": 1
+      },
+      "jobs": [
+        {
+          "tool": "calculator",
+          "subject": "19+4",
+          "count": 1,
+          "after": null
+        },
+        {
+          "tool": "photos",
+          "subject": "arctic foxes",
+          "count": 3,
+          "after": 0
+        }
+      ]
+    },
+    {
+      "kind": "accept",
+      "anchor": {
+        "v": 1,
+        "run": "ecd34a954eb5390ce712744609cf1dfd",
+        "nonce": "3918b7adda6eff87f8ee884169ad27bcba5ab207799464abc3dd5ebf0e8198d1",
+        "public_key": "5d3ea2e958bb217972d3fb0cdbdfc8ad6b2464d908f33812815ff105a77fefa0",
+        "final_hash": "4270d6cef516b0413e11a625f6862462f8a20a8cf983cf58a52b36e78790fd7c",
+        "count": 1
+      },
+      "revision": "9a421693fe0f145e2a6ae3040f14af87",
+      "slot": 0,
+      "evidence": {
+        "v": 1,
+        "run": "91bbd39fe99796d6be2da5c9110e3c87",
+        "nonce": "588614f7fa0902d73707a91c854abf53d508a1229d401395a3d0f550fdc926ec",
+        "public_key": "5d3ea2e958bb217972d3fb0cdbdfc8ad6b2464d908f33812815ff105a77fefa0",
+        "final_hash": "64c8d0a70029d3e48a8c7e292b45d48715096eb76fcc3ded7abee2bafdfd3474",
+        "count": 7
+      }
+    },
+    {
+      "kind": "accept",
+      "anchor": {
+        "v": 1,
+        "run": "fae2f59e299dd8b45caceadcb33779ba",
+        "nonce": "a3d25e70ee0e0b0daf9792cf869f2eb706b636b2c04b2b43b4abac74a46638af",
+        "public_key": "5d3ea2e958bb217972d3fb0cdbdfc8ad6b2464d908f33812815ff105a77fefa0",
+        "final_hash": "72ea186c07e83c21673236c92dbb8d2353dba5d078a0118c2684097971887d9e",
+        "count": 1
+      },
+      "revision": "9a421693fe0f145e2a6ae3040f14af87",
+      "slot": 1,
+      "evidence": {
+        "v": 1,
+        "run": "3ddf4e489ba5345a0f33dd08a66c5c9d",
+        "nonce": "0b6b79cfd2f98f92007d8a48fa1ba08bae9fbe113c8162dd76ac96b25baba9fa",
+        "public_key": "5d3ea2e958bb217972d3fb0cdbdfc8ad6b2464d908f33812815ff105a77fefa0",
+        "final_hash": "18aae045c14503fb3ceaab10ae69c060b4941233005faa5b07d23bfcf3af94cc",
+        "count": 11
+      }
+    }
+  ]
+}
