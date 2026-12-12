@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:swarmos:v1:route",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "agent",
+    "role",
+    "provider",
+    "model_hash",
+    "override",
+    "cost_micros",
+    "local"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "agent": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,96}$"
+    },
+    "role": {
+      "enum": [
+        "planner",
+        "grounder",
+        "verifier"
+      ]
+    },
+    "provider": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,96}$"
+    },
+    "model_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "override": {
+      "enum": [
+        "auto",
+        "on",
+        "off"
+      ]
+    },
+    "cost_micros": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "local": {
+      "type": "boolean"
+    }
+  }
+}
