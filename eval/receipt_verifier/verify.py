@@ -1,0 +1,221 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Eljo Mustafaj <mustafajeljo@gmail.com>
+"""Verify a v1 JSONL receipt stream offline using three independent trust inputs."""
+
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import sqlite3
+import sys
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+if __package__:
+    from .audit import Audit
+else:
+    from audit import Audit
+
+
+DOMAIN = b"SwarmOS/receipt/v1\x00"
+MAX_LINE = 2 * 1024 * 1024
+MAX_BYTES = 64 * 1024 * 1024
+MAX_RECORDS = 65536
+FIELDS = frozenset("v run seq nonce plan_hash pre_state_hash post_state_hash "
+                   "tool_invocations policy_proof rollback_pointer previous merkle_root status".split())
+
+
+class Rejected(ValueError):
+    """A checked input was inconsistent or exceeded a resource limit."""
+
+
+def require(ok, reason):
+    if not ok:
+        raise Rejected(reason)
+
+
+def binary(value, size=None):
+    require(type(value) is str and len(value) % 2 == 0
+            and (size is None or len(value) == 2 * size)
+            and re.fullmatch("[0-9a-f]+", value), "invalid hex field")
+    return bytes.fromhex(value)
+
+
+def unique(pairs):
+    obj = {}
+    for name, value in pairs:
+        require(name not in obj, "duplicate JSON member")
+        obj[name] = value
+    return obj
+
+
+def parse(raw, fields):
+    try:
+        item = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
+    except (ValueError, RecursionError) as exc:
+        raise Rejected("invalid JSON or duplicate member") from exc
+    require(type(item) is dict and item.keys() == fields, "unexpected JSON fields")
+    return item
+
+
+def text(value):
+    return (type(value) is str and 1 <= len(value) <= 256 and value.isascii()
+            and value.isprintable() and bool(value.strip()))
+
+
+def check_point(raw):
+    # Decode the compressed Edwards y coordinate, ignoring the sign of x.
+    # The last two values are the y coordinates of the order-eight points.
+    y = int.from_bytes(raw, "little") & ((1 << 255) - 1)
+    require(1 < y < 2**255 - 20 and y not in (
+        int.from_bytes(bytes.fromhex("26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05"), "little"),
+        int.from_bytes(bytes.fromhex("c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a"), "little"),
+    ), "small-order or noncanonical point")
+
+
+def node(left, right):
+    return sha256(b"\x01" + left + right).digest()
+
+
+class Frontier:
+    """Store one completed subtree per set bit of the number of leaves."""
+
+    def __init__(self):
+        self.trees = {}
+
+    def add(self, post_state):
+        current = sha256(b"\x00" + post_state).digest()
+        height = 0
+        while height in self.trees:
+            current = node(self.trees.pop(height), current)
+            height += 1
+        self.trees[height] = current
+        # Fold the small rightmost trees first. An unpaired node is promoted.
+        for level in sorted(self.trees):
+            if level > height:
+                current = node(self.trees[level], current)
+        return current
+
+
+def verify(stream, *, public_key, nonce, final_hash, run, count, v, audit_plan=None):
+    require(type(v) is int and v == 1, "invalid anchor version")
+    require(type(count) is int and 0 < count <= MAX_RECORDS, "invalid anchor count")
+    require(text(run) and re.fullmatch("[A-Za-z0-9_-]{1,96}", run), "invalid run identifier")
+    expected = count
+    trusted = binary(public_key, 32)
+    check_point(trusted)
+    key = Ed25519PublicKey.from_public_bytes(trusted)
+    binary(nonce, 32)
+    binary(final_hash, 32)
+    previous = "0" * 64
+    audit = None
+    if audit_plan is not None:
+        require(len(audit_plan) <= MAX_LINE, "audit plan too large")
+        fields = {"goal_hash", "grant", "nodes", "revision", "run", "v"}
+        audit = Audit(audit_plan, parse(audit_plan, fields), run, require)
+    roots = Frontier()
+    count = total = 0
+    while True:
+        line = stream.readline(MAX_LINE + 1)
+        if not line:
+            break
+        total += len(line)
+        require(len(line) <= MAX_LINE and total <= MAX_BYTES and count < expected,
+                "receipt stream exceeds limits")
+        envelope = parse(line, {"alg", "public_key", "signature", "body"})
+        require(envelope["alg"] == "Ed25519-SW", "unexpected signing algorithm")
+        require(envelope["public_key"] == public_key, "untrusted signer")
+        require(type(envelope["body"]) is str and len(envelope["body"]) <= 32768,
+                "body exceeds limit")
+        raw = binary(envelope["body"])
+        signature = binary(envelope["signature"], 64)
+        check_point(signature[:32])
+        try:
+            key.verify(signature, DOMAIN + raw)
+        except InvalidSignature as exc:
+            raise Rejected("signature mismatch") from exc
+
+        body = parse(raw, FIELDS)
+        require(type(body["v"]) is int and body["v"] == 1, "unexpected version")
+        require(type(body["seq"]) is int and body["seq"] == count, "sequence mismatch")
+        require(body["nonce"] == nonce, "wrong challenge")
+        require(body["previous"] == previous, "broken chain")
+        for name in ("plan_hash", "pre_state_hash", "post_state_hash", "policy_proof"):
+            binary(body[name], 32)
+        require(body["run"] == run, "wrong run")
+        require(text(body["rollback_pointer"]), "invalid rollback pointer")
+        require(body["status"] in ("observed", "prepared", "applied", "verified", "restored",
+                                   "blocked", "failed"), "invalid status")
+        tools = body["tool_invocations"]
+        require(type(tools) is list and 1 <= len(tools) <= 8 and all(text(t) for t in tools),
+                "invalid tools")
+        if count == 0:
+            plan, first = body["plan_hash"], body["pre_state_hash"]
+        else:
+            require(body["plan_hash"] == plan, "plan changed")
+            if not audit:
+                require(body["pre_state_hash"] == last, "state discontinuity")
+        if audit:
+            audit.observe(body)
+        last = body["post_state_hash"]
+        root = roots.add(bytes.fromhex(last)).hex()
+        require(body["merkle_root"] == root, "incorrect Merkle root")
+        previous = sha256(raw).hexdigest()
+        count += 1
+
+    require(count == expected, "incomplete receipt stream")
+    require(previous == final_hash, "final digest mismatch")
+    return dict(verified=True, run=run, records=count, plan_hash=plan, final_hash=previous,
+                merkle_root=root, initial_state=first, final_state=last, last_status=body["status"],
+                **(audit.result() if audit else {}))
+
+
+def consume(path, nonce, digest):
+    """Commit the challenge once, after full verification and before reporting success."""
+    db = sqlite3.connect(path, timeout=5)
+    try:
+        db.execute("PRAGMA synchronous=FULL")
+        with db:
+            db.execute("CREATE TABLE IF NOT EXISTS consumed "
+                       "(nonce TEXT PRIMARY KEY, digest TEXT NOT NULL)")
+            db.execute("INSERT INTO consumed VALUES (?, ?)", (nonce, digest))
+    except sqlite3.IntegrityError as exc:
+        raise Rejected("challenge already consumed") from exc
+    finally:
+        db.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("file", type=Path)
+    parser.add_argument("--anchor", type=Path, required=True, help="separately trusted anchor file")
+    parser.add_argument("--nonce", required=True, help="challenge issued before the run")
+    parser.add_argument("--consume-in", type=Path, help="trusted local SQLite file for one-time acceptance")
+    parser.add_argument("--audit-plan", type=Path, help="exact workspace audit plan for file-scoped readbacks")
+    args = parser.parse_args()
+    try:
+        with args.anchor.open("rb") as source:
+            raw = source.read(4097)
+        require(len(raw) <= 4096, "anchor exceeds limit")
+        pin = parse(raw, {"public_key", "nonce", "run", "v", "count", "final_hash"})
+        require(pin["nonce"] == args.nonce, "anchor challenge mismatch")
+        plan = None
+        if args.audit_plan:
+            with args.audit_plan.open("rb") as source:
+                plan = source.read(MAX_LINE + 1)
+        with args.file.open("rb") as stream:
+            report = verify(stream, audit_plan=plan, **pin)
+        if args.consume_in:
+            consume(args.consume_in.resolve(), args.nonce, report["final_hash"])
+        report["consumed"] = bool(args.consume_in)
+    except (OSError, sqlite3.Error, Rejected) as exc:
+        reason = str(exc) if isinstance(exc, Rejected) else "unable to access proof or ledger"
+        print(json.dumps(dict(verified=False, reason=reason)), file=sys.stderr)
+        return 1
+    print(json.dumps(report, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

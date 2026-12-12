@@ -79,6 +79,26 @@ let animate = !reduced.matches, visible = true, frame, previous = 0, clock = 0;
 const tau = 2*Math.PI;
 const {sin,cos} = Math;
 const colors = ['#9fbaf6','#789aed','#5279ed','#355fe8','#244de2','#1c42d1','#1435b2','#0b279c','#071b76'];
+// The field follows a damped spring. Drag still controls the rigid rotation.
+let aim = null, influence = 0, velocity = 0;
+function point(e) {
+  if (!animate || reduced.matches) return;
+  const box = canvas.getBoundingClientRect();
+  aim = [(e.clientX-box.left)/box.width, (e.clientY-box.top)/box.height];
+}
+let cursor = [.5,.5];
+function settle(seconds) {
+  const target = aim ? 1 : 0;
+  const rate = 18;
+  const decay = Math.exp(-rate*seconds);
+  const delta = influence-target;
+  const slope = velocity + rate*delta;
+  influence = target + (delta + slope*seconds)*decay;
+  velocity = (velocity-rate*slope*seconds)*decay;
+  if (aim) cursor = cursor.map((x,i)=>aim[i]+(x-aim[i])*decay);
+  if (!aim && influence<.0001) influence=velocity=0;
+}
+function clearPointer() {aim=null;influence=velocity=0;}
 let yaw = 0, tilt = 0, held = null;
 function rotateField(dx,dy) {
   yaw = (yaw+dx)%tau;
@@ -87,16 +107,20 @@ function rotateField(dx,dy) {
 }
 canvas.addEventListener('pointerdown', e=>{
   if (e.button!==0||held) return;
+  point(e);
   canvas.setPointerCapture(e.pointerId);
   held = {x:e.clientX,y:e.clientY,id:e.pointerId};
 });
 canvas.addEventListener('pointermove',e=>{
+  if (!held && e.pointerType==='mouse') point(e);
   if (!held||held.id!==e.pointerId) return;
+  point(e);
   rotateField((e.clientX-held.x)*.009,(e.clientY-held.y)*.009);
   held.x=e.clientX;held.y=e.clientY;
 });
-canvas.addEventListener('lostpointercapture',()=>{held=null;});
-find('#resetSpin').onclick=()=>{yaw=tilt=clock=0;resize();};
+canvas.addEventListener('pointerleave',()=>{aim=null;});
+canvas.addEventListener('lostpointercapture',()=>{held=null;aim=null;});
+find('#resetSpin').onclick=()=>{clearPointer();yaw=tilt=clock=0;resize();};
 canvas.onkeydown=e=>{
   const moves={ArrowLeft:[-.18,0],ArrowRight:[.18,0],ArrowUp:[0,-.18],ArrowDown:[0,.18]};
   if (e.key==='Home'){e.preventDefault();find('#resetSpin').click();}
@@ -112,6 +136,8 @@ function render() {
   ctx.translate(w*.5,h*.51);
   ctx.scale(scale*1.11, scale*.95);
   ctx.rotate(-.33+.06*sin(clock*.45));
+  const transform = ctx.getTransform().inverse();
+  const mouse = transform.transformPoint({x:w*cursor[0],y:h*cursor[1]});
   const cy=cos(yaw), sy=sin(yaw), ct=cos(tilt), st=sin(tilt);
   const layers = colors.map(()=>new Path2D());
   for (let i=0; i<360; i++) {
@@ -127,11 +153,16 @@ function render() {
       const baseZ = z+r*sin(a);
       const baseX = x+dy*lateral/length;
       const baseY = y-dx*lateral/length;
-      const px = cy*baseX+sy*baseZ;
+      let px = cy*baseX+sy*baseZ;
       const zTurn = cy*baseZ-sy*baseX;
       const depth = zTurn*ct-baseY*st;
-      const py = ct*baseY+st*zTurn+.46*depth;
-      const light = .48+.23*depth+.145*cos(a+2*t);
+      let py = ct*baseY+st*zTurn+.46*depth;
+      const u = px-mouse.x, v = py-mouse.y;
+      const falloff = Math.max(0,1-(u*u+v*v)/3.1);
+      const force = influence*falloff*falloff;
+      px += (.56*u-.24*v)*force;
+      py += (.56*v+.24*u)*force;
+      const light = .48+.23*depth+.145*cos(a+2*t)+.44*force;
       const path = layers[Math.max(0,Math.min(8,Math.round(8*light)))];
       const radius = Math.max(.004,.009+.013*light+.003*sin(3*a));
       path.moveTo(px+radius,py);
@@ -149,7 +180,9 @@ function resize(){
 }
 function tick(now) {
   if (now-previous >= 1000/24) {
-    clock += Math.min(75, now-previous)/1000;
+    const elapsed = Math.min(75, now-previous)/1000;
+    settle(elapsed);
+    clock += elapsed;
     previous=now;
     render();
   }
@@ -157,6 +190,7 @@ function tick(now) {
 }
 function update(){
   cancelAnimationFrame(frame);
+  if (!animate || document.hidden || !visible || reduced.matches) {clearPointer();render();}
   motion.setAttribute('aria-label', animate?'Pause animation':'Play animation');
   motion.querySelector('path').setAttribute('d',animate?'M4 2h3v12H4zm5 0h3v12H9Z':'M3 1 14 8 3 15Z');
   if (animate && visible && !document.hidden) frame=requestAnimationFrame(tick);
