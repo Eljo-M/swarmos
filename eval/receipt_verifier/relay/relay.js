@@ -6,7 +6,21 @@
   const $ = id => box.querySelector('#r' + id);
   const cards = Array.from(box.querySelectorAll('.rOutput'));
   const wires = Array.from(box.querySelectorAll('.rWire'));
-  const {receipts, anchor, responses} = recordedRouting;
+  const capture = typeof recordedRouting === 'object' && recordedRouting;
+  if (!capture || !capture.anchor || !Array.isArray(capture.receipts) ||
+      capture.receipts.length !== 10 || !Array.isArray(capture.responses) ||
+      capture.responses.length !== 2 || !capture.responses.every(r => {
+        const reply = r?.structuredContent;
+        return Number.isSafeInteger(reply?.total) && Array.isArray(reply.values) &&
+          reply.values.length > 0 && reply.values.every(Number.isSafeInteger);
+      })) {
+    box.dataset.verdict = 'error';
+    $('Summary').textContent = 'Recording missing or incomplete. Extract the whole archive and reopen this page.';
+    box.querySelectorAll('button').forEach(button => { button.disabled = true; });
+    box.querySelector('.rMap').hidden = $('Inspect').hidden = true;
+    return;
+  }
+  const {receipts, anchor, responses} = capture;
   const utf8 = new TextEncoder();
   const text = s => utf8.encode(s);
   const hex = bytes => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2,'0')).join('');

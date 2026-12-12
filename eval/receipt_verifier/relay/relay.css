@@ -14,6 +14,8 @@
 #relay .rLead{font-size:clamp(17px,1.5vw,21px)}
 #relay .rFoot{margin-top:18px;font-size:14px;max-width:88ch}
 .rLab{margin-top:34px;border-block:1px solid var(--hair)}
+#relay [hidden]{display:none}
+#relay button:disabled{opacity:.55;cursor:default}
 .rControls,.rChecks>div{display:flex;gap:10px;flex-wrap:wrap}
 .rControls{align-items:center;padding:20px 0}
 .rControls button{min-height:44px;padding:10px 18px;border:1px solid #9ca8bf;border-radius:30px;font-weight:600}
