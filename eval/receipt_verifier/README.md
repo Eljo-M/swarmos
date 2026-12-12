@@ -1,5 +1,19 @@
 # Offline v1 receipt verifier
 
+## Commons gallery, successful first attempts
+
+Run from the repository root with the challenge and the reviewed plan digest supplied separately. Use a stationary copy of the run directory and an independently trusted anchor. The checker never visits a URL.
+
+```powershell
+python -B eval/receipt_verifier/verify.py run/receipts.jsonl --anchor trusted/anchor.json --nonce $challenge --gallery run --plan-sha256 $reviewedPlan
+```
+
+For an independent pin on the exact candidate list, add `--candidates-sha256 $reviewedCandidates`. Without it, the signed search event still binds the file. The result distinguishes the two cases with `candidates_pinned`. A local `--consume-in` ledger accepts the challenge only after all file reads and checks pass.
+
+The profile binds compact UTF-8 plan.json, candidates.json, photos.json and numbered JPEGs. It checks candidate attribution, distinct source selections, worker assignment, the ordered pick, fetch and write transitions per slot, and the final manifest. Other slots can progress between these transitions. The scope excludes retries, partial runs and failed slots. Limits are 256 photos, 8,192 candidates, 16 MiB per JPEG and 256 MiB of JPEG data per run.
+
+The checker matches file bytes and frame dimensions without decoding pixels. It cannot confirm the remote response, the accuracy of the search, the validity of a license or whether an input produced the reported output. A signed input digest alone cannot establish those facts.
+
 ## Two-server mutation check
 
 Run `python -B eval/receipt_verifier/mcp21.py eval/desktop_examples/mcp21` from a checkout containing the synthetic desktop capture. The capture can also be supplied as a separate directory from revision `fc53a08972467a67a90514a0f626d980308f04cc`. No servers, credentials or model are required.

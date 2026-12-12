@@ -131,7 +131,7 @@ def signature_checker(algorithm, public_key):
 
 def verify(stream, *, public_key, nonce, final_hash, run, count, v, audit_plan=None,
            algorithm="Ed25519-SW", conversation=None, plan_sha256=None, policy_sha256=None,
-           work_plan=None):
+           work_plan=None, gallery=None, candidates_sha256=None):
     require(type(v) is int and v == 1, "invalid anchor version")
     require(type(count) is int and 0 < count <= MAX_RECORDS, "invalid anchor count")
     require(text(run) and re.fullmatch("[A-Za-z0-9_-]{1,96}", run), "invalid run identifier")
@@ -144,8 +144,18 @@ def verify(stream, *, public_key, nonce, final_hash, run, count, v, audit_plan=N
             binary(pin, 32)
     previous = "0" * 64
     scope = None
-    require(sum(x is not None for x in (audit_plan, conversation, work_plan)) <= 1,
+    require(sum(x is not None for x in (audit_plan, conversation, work_plan, gallery)) <= 1,
             "conflicting receipt profiles")
+    require(gallery is not None or candidates_sha256 is None, "candidate pin requires gallery")
+    if gallery is not None:
+        if __package__:
+            from .gallery import Gallery
+        else:
+            from gallery import Gallery
+        scope = Gallery(Path(gallery), plan_sha256, candidates_sha256, require, binary, unique)
+        require(expected == 2 + 3 * scope.count, "unexpected gallery receipt count")
+        require(policy_sha256 is None or policy_sha256 == scope.policy, "wrong gallery policy")
+        policy_sha256 = scope.policy
     if work_plan is not None:
         if __package__:
             from .work_plan import FIELDS as WORK_FIELDS, grant_digest
@@ -250,8 +260,10 @@ def main(argv=None):
     parser.add_argument("--nonce", required=True, help="challenge issued before the run")
     parser.add_argument("--plan-sha256", help="trusted SHA-256 of the exact reviewed plan bytes")
     parser.add_argument("--policy-sha256", help="trusted policy proof digest required on every receipt")
+    parser.add_argument("--candidates-sha256", help="independent candidate manifest digest for a gallery")
     parser.add_argument("--consume-in", type=Path, help="trusted local SQLite file for one-time acceptance")
     profile = parser.add_mutually_exclusive_group()
+    profile.add_argument("--gallery", type=Path, help="successful Commons gallery with no retries")
     profile.add_argument("--work-plan", type=Path, help="reviewed desktop v1 plan with a constant grant proof")
     profile.add_argument("--audit-plan", type=Path, help="exact workspace audit plan for file-scoped readbacks")
     profile.add_argument("--conversation", type=Path, help="trusted desktop turn or notes commitments")
@@ -276,7 +288,8 @@ def main(argv=None):
             report = verify(stream, audit_plan=plan if args.audit_plan else None,
                             work_plan=plan if args.work_plan else None, algorithm=args.algorithm,
                             conversation=conversation, plan_sha256=args.plan_sha256,
-                            policy_sha256=args.policy_sha256, **pin)
+                            policy_sha256=args.policy_sha256, gallery=args.gallery,
+                            candidates_sha256=args.candidates_sha256, **pin)
         if args.plan_sha256 is not None:
             report["reviewed_plan_sha256"] = args.plan_sha256
         if args.policy_sha256 is not None:
