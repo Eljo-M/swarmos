@@ -27,6 +27,28 @@ The companion checks the Office registration and signer, holds the source read-o
 
 The desktop validates file order, image dimensions, decoding, nonuniform pixels and distinct hashes. It rechecks the complete input and output before signing a successful finish. Inspect the images to verify text fit and chart placement. Matching hashes do not establish rendering quality or research accuracy. The hidden operation has no cursor effects, active slide show or image capture from the user's display. PowerPoint itself can show first-run or licensing prompts and use its configured services. Stop does not dismiss dialogs or force-quit an uncertain instance. Check open applications and incomplete output before another attempt.
 
+Allow time for PowerPoint to exit after the last image appears. The companion requests cancellation after 75 seconds and allows up to 3 seconds for an orderly stop. The desktop supervisor has an 81-second budget. A timeout leaves the run unverified, even if every slide image appears on disk.
+
+### Independent offline PowerPoint check
+
+Keep two trusted pin files separate from the folders being checked. Capture the values independently at run time. Copying the pins from untrusted evidence would allow a substituted signing key or worker. These inputs use the same algorithm across all stages.
+
+| Argument | Required contents |
+|---|---|
+| `slides` | Complete `slides-<run>` folder with plan, ordered PNGs, file inventory, anchor and signed receipts |
+| `slides-pin.json` | JSON object with `anchor` from the successful render response and `worker` set to the approved lowercase SHA-256 of `SwarmActions.exe` from that desktop build |
+| `research` | Complete `research-<run>` output of the preceding export, including the exact presentation |
+| `research-pin.json` | JSON object with `anchor` and `plan_hash` from the export response and `source_anchor` from the original research collection |
+
+Use local stationary copies. From the repository root, with the Python receipt verifier dependencies available, this example checks an explicitly expected ES256 profile.
+
+```powershell
+python -B eval/desktop_examples/check_powerpoint.py slides slides-pin.json research research-pin.json --algorithm ES256-TPM-PCP
+python -B eval/desktop_examples/test_check_powerpoint.py -v
+```
+
+For the software Ed25519 profile omit the algorithm option. Add `--source-proof <folder>` to check the redacted acquisition receipts too. A valid result binds the exported deck to the ordered render events and exact image files. The checker validates PNG checksums, dimensions and scanlines, including every sample of indexed images against the actual palette. It does not replay PowerPoint, prove the historical approval or attest to hardware. Direct companion diagnostics without a signed desktop export cannot pass this check.
+
 ## Headless regression
 
 From the repository root with Windows PowerShell and .NET Framework, use a fresh scratch directory. The optional publisher check reads registration and certificates from both local installations. None of these commands starts Office.
