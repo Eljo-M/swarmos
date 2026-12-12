@@ -5,16 +5,19 @@ from hashlib import sha256
 from io import BytesIO
 import json
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 if __package__:
     from .capture import tree
-    from .verify import Frontier, MAX_LINE, Rejected, parse, verify
+    from .verify import Frontier, MAX_LINE, Rejected, consume, parse, verify
 else:
     from capture import tree
-    from verify import Frontier, MAX_LINE, Rejected, parse, verify
+    from verify import Frontier, MAX_LINE, Rejected, consume, parse, verify
 
 
 def digest(value):
@@ -65,6 +68,8 @@ class ReceiptTests(unittest.TestCase):
                      ("nonce", digest("other")), ("plan_hash", digest("other")),
                      ("status", "success"), ("rollback_pointer", "\n"), ("policy_proof", "x"),
                      ("tool_invocations", []), ("tool_invocations", [1]),
+                     ("tool_invocations", ["a"]*9), ("tool_invocations", ["a"*257]),
+                     ("rollback_pointer", "a"*257), ("rollback_pointer", "a"*16500),
                      ("tool_invocations", ["a\u200bb"]), ("extra", "value")]:
             with self.subTest(field=k), self.assertRaises(Rejected):
                 self.check(*self.batch({k: v}))
@@ -103,6 +108,20 @@ class ReceiptTests(unittest.TestCase):
             leaves.append(digest(str(size)))
             self.assertEqual(tree(leaves), frontier.add(bytes.fromhex(leaves[-1])).hex())
             self.assertEqual(len(frontier.trees), size.bit_count())
+
+    def test_concurrent_consumption(self):
+        with TemporaryDirectory() as tmp:
+            db = Path(tmp) / "ledger.sqlite"
+            def attempt(i):
+                try:
+                    consume(db, digest("same challenge"), digest(str(i)))
+                    return 1
+                except Rejected:
+                    return 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                self.assertEqual(sum(pool.map(attempt, range(16))), 1)
+            self.assertEqual(attempt(17), 0)
+            consume(db, digest("new challenge"), digest("new run"))
 
 
 if __name__ == "__main__":

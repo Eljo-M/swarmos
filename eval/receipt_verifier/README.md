@@ -9,6 +9,8 @@ python3 verify.py run.jsonl --anchor trusted.json --nonce "$CHALLENGE"
 python3 -B test_verify.py
 ```
 
+Add `--consume-in /path/to/local.sqlite` for single-use acceptance on one machine. Use a stable caller-owned local directory and keep the database out of sync folders. The verifier commits a unique nonce only after every check succeeds. Deleting or replacing the database loses its replay history. This ledger does not coordinate distributed execution.
+
 Success means the supplied key signed one consistent chain ending at the pinned count and digest. A signed failed operation can pass that check. Inspect `last_status` separately. This verifier does not reproduce tools, attest a machine, evaluate the content of a policy or prove the absence of external side effects.
 
 ## Generate a fresh local proof
@@ -26,3 +28,9 @@ python3 verify.py "$d/run.jsonl" --anchor "$d/anchor.json" --nonce "$challenge"
 ```
 
 The first published challenge uses `l1-anchor.json`. Its plan digest covers the ordered operation arrays encoded as compact JSON. The policy digest is SHA-256 of the ASCII label `disposable-workspace-only`. The rollback pointer is the original content-addressed root. The private snapshot store itself is temporary. The root identifies a state and does not grant access to restore it.
+
+## Mixed workspace and file scopes
+
+By default, every pre-state must match the preceding post-state. For a completed workspace import, organization and rollback audit, pass the original plan with the --audit-plan option. Its exact SHA-256 must match every signed plan digest. The audit checks consecutive paired imports, the signed snapshot boundaries, each indexed file readback against its plan assertions, paired moves, reverse restores and removal of the recorded empty folders. Only the readbacks inside that snapshot group use file scope. The final workspace must equal the post-import checkpoint. These checks cover signed observations, not independent reads from a remote disk.
+
+Run all tests with Python unittest discovery from this directory using python3 -B -m unittest discover.

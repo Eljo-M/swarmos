@@ -7,10 +7,15 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
+import sqlite3
 import sys
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+if __package__:
+    from .audit import Audit
+else:
+    from audit import Audit
 
 
 DOMAIN = b"SwarmOS/receipt/v1\x00"
@@ -55,7 +60,8 @@ def parse(raw, fields):
 
 
 def text(value):
-    return type(value) is str and value.isascii() and value.isprintable() and bool(value.strip())
+    return (type(value) is str and 1 <= len(value) <= 256 and value.isascii()
+            and value.isprintable() and bool(value.strip()))
 
 
 def check_point(raw):
@@ -92,7 +98,7 @@ class Frontier:
         return current
 
 
-def verify(stream, *, public_key, nonce, final_hash, run, count, v):
+def verify(stream, *, public_key, nonce, final_hash, run, count, v, audit_plan=None):
     require(type(v) is int and v == 1, "invalid anchor version")
     require(type(count) is int and 0 < count <= MAX_RECORDS, "invalid anchor count")
     require(text(run) and re.fullmatch("[A-Za-z0-9_-]{1,96}", run), "invalid run identifier")
@@ -103,6 +109,11 @@ def verify(stream, *, public_key, nonce, final_hash, run, count, v):
     binary(nonce, 32)
     binary(final_hash, 32)
     previous = "0" * 64
+    audit = None
+    if audit_plan is not None:
+        require(len(audit_plan) <= MAX_LINE, "audit plan too large")
+        fields = {"goal_hash", "grant", "nodes", "revision", "run", "v"}
+        audit = Audit(audit_plan, parse(audit_plan, fields), run, require)
     roots = Frontier()
     count = total = 0
     while True:
@@ -115,6 +126,8 @@ def verify(stream, *, public_key, nonce, final_hash, run, count, v):
         envelope = parse(line, {"alg", "public_key", "signature", "body"})
         require(envelope["alg"] == "Ed25519-SW", "unexpected signing algorithm")
         require(envelope["public_key"] == public_key, "untrusted signer")
+        require(type(envelope["body"]) is str and len(envelope["body"]) <= 32768,
+                "body exceeds limit")
         raw = binary(envelope["body"])
         signature = binary(envelope["signature"], 64)
         check_point(signature[:32])
@@ -135,12 +148,16 @@ def verify(stream, *, public_key, nonce, final_hash, run, count, v):
         require(body["status"] in ("observed", "prepared", "applied", "verified", "restored",
                                    "blocked", "failed"), "invalid status")
         tools = body["tool_invocations"]
-        require(type(tools) is list and tools and all(text(t) for t in tools), "invalid tools")
+        require(type(tools) is list and 1 <= len(tools) <= 8 and all(text(t) for t in tools),
+                "invalid tools")
         if count == 0:
             plan, first = body["plan_hash"], body["pre_state_hash"]
         else:
             require(body["plan_hash"] == plan, "plan changed")
-            require(body["pre_state_hash"] == last, "state discontinuity")
+            if not audit:
+                require(body["pre_state_hash"] == last, "state discontinuity")
+        if audit:
+            audit.observe(body)
         last = body["post_state_hash"]
         root = roots.add(bytes.fromhex(last)).hex()
         require(body["merkle_root"] == root, "incorrect Merkle root")
@@ -150,7 +167,23 @@ def verify(stream, *, public_key, nonce, final_hash, run, count, v):
     require(count == expected, "incomplete receipt stream")
     require(previous == final_hash, "final digest mismatch")
     return dict(verified=True, run=run, records=count, plan_hash=plan, final_hash=previous,
-                merkle_root=root, initial_state=first, final_state=last, last_status=body["status"])
+                merkle_root=root, initial_state=first, final_state=last, last_status=body["status"],
+                **(audit.result() if audit else {}))
+
+
+def consume(path, nonce, digest):
+    """Commit the challenge once, after full verification and before reporting success."""
+    db = sqlite3.connect(path, timeout=5)
+    try:
+        db.execute("PRAGMA synchronous=FULL")
+        with db:
+            db.execute("CREATE TABLE IF NOT EXISTS consumed "
+                       "(nonce TEXT PRIMARY KEY, digest TEXT NOT NULL)")
+            db.execute("INSERT INTO consumed VALUES (?, ?)", (nonce, digest))
+    except sqlite3.IntegrityError as exc:
+        raise Rejected("challenge already consumed") from exc
+    finally:
+        db.close()
 
 
 def main():
@@ -158,6 +191,8 @@ def main():
     parser.add_argument("file", type=Path)
     parser.add_argument("--anchor", type=Path, required=True, help="separately trusted anchor file")
     parser.add_argument("--nonce", required=True, help="challenge issued before the run")
+    parser.add_argument("--consume-in", type=Path, help="trusted local SQLite file for one-time acceptance")
+    parser.add_argument("--audit-plan", type=Path, help="exact workspace audit plan for file-scoped readbacks")
     args = parser.parse_args()
     try:
         with args.anchor.open("rb") as source:
@@ -165,10 +200,17 @@ def main():
         require(len(raw) <= 4096, "anchor exceeds limit")
         pin = parse(raw, {"public_key", "nonce", "run", "v", "count", "final_hash"})
         require(pin["nonce"] == args.nonce, "anchor challenge mismatch")
+        plan = None
+        if args.audit_plan:
+            with args.audit_plan.open("rb") as source:
+                plan = source.read(MAX_LINE + 1)
         with args.file.open("rb") as stream:
-            report = verify(stream, **pin)
-    except (OSError, Rejected) as exc:
-        reason = str(exc) if isinstance(exc, Rejected) else "unable to read receipts"
+            report = verify(stream, audit_plan=plan, **pin)
+        if args.consume_in:
+            consume(args.consume_in.resolve(), args.nonce, report["final_hash"])
+        report["consumed"] = bool(args.consume_in)
+    except (OSError, sqlite3.Error, Rejected) as exc:
+        reason = str(exc) if isinstance(exc, Rejected) else "unable to access proof or ledger"
         print(json.dumps(dict(verified=False, reason=reason)), file=sys.stderr)
         return 1
     print(json.dumps(report, sort_keys=True))
