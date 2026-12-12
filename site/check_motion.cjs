@@ -17,7 +17,7 @@ target.hash = '';
 // to center the element and inadvertently change the physics under test.
 async function frame(page) {
   const png = await page.evaluate(() => {
-    const c = document.querySelector('.hero canvas');
+    const c = document.querySelector('.hero canvas.weave');
     const rgba = c.getContext('2d').getImageData(0,0,c.width,c.height).data;
     if (!rgba.some((v,i) => i % 4 === 3 && v)) throw Error('Empty canvas');
     return c.toDataURL('image/png').split(',')[1];
@@ -39,34 +39,42 @@ async function seek(page, fraction) {
   assert.ok(Math.abs(y - desired) <= 1, 'Expected scroll ' + desired + ', got ' + y);
   return frame(page);
 }
-async function layout(page, reduced, mid) {
+async function layout(page, full) {
   const report = await page.evaluate(() => {
     const hero = document.querySelector('.stageWrap .hero');
     const wrap = hero.closest('.stageWrap');
     const bounds = hero.getBoundingClientRect();
-    const clipped = [];
+    const clipped = [],covered=[];
     for (const node of hero.querySelectorAll('canvas,h1,button,a')) {
+      if(getComputedStyle(node).display==='none'&&node.matches('.handLayer,.lightLayer'))continue;
       const r = node.getBoundingClientRect();
       if (!r.width || !r.height || r.left < -1 || r.right > innerWidth+1 ||
           r.top < bounds.top-1 || r.bottom > bounds.bottom+1)
         clipped.push(node.id || node.tagName);
+      if(node.matches('button,a,.weave')&&(r.top<0||r.bottom>innerHeight+1||
+        !node.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))))covered.push(node.id||node.className);
     }
-    const canvas = hero.querySelector('canvas').getBoundingClientRect();
-    return {clipped, overflow:document.documentElement.scrollWidth - innerWidth,
-      runway:wrap.offsetHeight - hero.offsetHeight, position:getComputedStyle(hero).position,
-      canvasOnScreen:canvas.top >= -1 && canvas.bottom <= innerHeight+1};
+    const scene=hero.querySelector('.visual').getBoundingClientRect();
+    const layers=[...hero.querySelectorAll('.handLayer,.lightLayer')].map(node=>{
+      const r=node.getBoundingClientRect();
+      return {inert:getComputedStyle(node).pointerEvents==='none'&&node.getAttribute('aria-hidden')==='true'&&node.tabIndex<0,
+        hidden:!r.width&&!r.height,aligned:['left','top','width','height'].every(k=>Math.abs(r[k]-scene[k])<1)};
+    });
+    const links=[...hero.querySelectorAll('a')].map(a=>a.getAttribute('href'));
+    return {clipped, covered,layers,links, overflow:document.documentElement.scrollWidth - innerWidth,
+      runway:wrap.offsetHeight - hero.offsetHeight, position:getComputedStyle(hero).position,top:bounds.top+scrollY};
   });
   assert.equal(report.overflow,0,'Horizontal overflow');
   assert.deepEqual(report.clipped,[],'Hero content clipped: ' + report.clipped.join(', '));
-  if (reduced) assert.ok(Math.abs(report.runway) <= 1,'Reduced motion has an extra scroll runway');
-  else {
-    assert.equal(report.position,'sticky');
-    assert.ok(report.runway > 1,'Missing scroll runway');
-    if (mid) assert.ok(report.canvasOnScreen,'Animated canvas left viewport');
-  }
-  return report.runway;
+  assert.deepEqual(report.covered,[],'Hero actions inaccessible on initial paint');
+  assert(report.links.includes('#review')&&report.links.includes('../web/replay.html'),'Missing workspace or replay shortcut');
+  assert.equal(report.layers.length,2);
+  assert(report.layers.every(l=>l.inert&&(full?l.aligned:l.hidden)),'Stage layers intercept input or have incorrect bounds');
+  assert.ok(Math.abs(report.runway)<=1,'An extra scroll runway was inserted');
+  assert(['relative','static'].includes(report.position),'Hero must move with document flow');
+  return report.top;
 }
-async function open(browser, viewport, reduced, errors) {
+async function open(browser, viewport, reduced, errors, full, noGL=false) {
   const page = await browser.newPage({viewport, offline:local, serviceWorkers:'block',
     hasTouch:viewport.width < 700, reducedMotion:reduced ? 'reduce' : 'no-preference'});
   page.setDefaultTimeout(5000);
@@ -78,11 +86,23 @@ async function open(browser, viewport, reduced, errors) {
     return route.abort();
   });
   const time = Date.UTC(2026,11,12);
+  if(noGL)await page.addInitScript(()=>{
+    const original=HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext=function(type,...args){
+      return type==='webgl2'?null:original.call(this,type,...args);
+    };
+  });
   await page.clock.install({time:new Date(time)});
   await page.clock.pauseAt(new Date(time + 2000));
   await page.goto(target.href);
   await page.waitForTimeout(100);
   await page.clock.runFor(320);
+  assert(await page.evaluate(()=>document.body.classList.contains('cinematic')),'Expected the cinematic stage first');
+  if(!full){
+    await page.locator('#stageStyle').press('Space');
+    await page.clock.runFor(80);
+    assert(!await page.evaluate(()=>document.body.classList.contains('cinematic')));
+  }
   const shape=page.getByRole('button',{name:'Try loop',exact:true});
   assert.equal(await shape.count(),1,'The assembled knot must be the first view');
   const first=await frame(page);
@@ -102,7 +122,7 @@ async function open(browser, viewport, reduced, errors) {
 }
 async function keyboard(page) {
   await page.clock.resume();
-  const canvas = page.locator('.hero canvas');
+  const canvas = page.locator('.hero canvas.weave');
   const link = page.locator('.hero .primary[href="#review"]');
   await canvas.focus();
   assert.equal(await canvas.evaluate(e => document.activeElement === e),true);
@@ -123,22 +143,76 @@ async function keyboard(page) {
   assert.ok(await page.evaluate(() => !!document.activeElement.closest('#review')),
             'Tab after the anchor left the workspace');
 }
-async function exercise(browser, width, height, reduced) {
+async function inputChecks(page, full, reduced, touch, noGL=false){
+  const mark=page.locator('.weave'),shell=page.locator('.visual');
+  await mark.focus();
+  const initial=await frame(page);
+  await page.keyboard.press('ArrowLeft');
+  assert.notEqual(await frame(page),initial,'Keyboard turn had no visible effect');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Shift+ArrowRight');
+  await page.clock.runFor(200);
+  assert(await page.evaluate(()=>influence>.7&&!stageAim),'Keyboard lens triggered hand action or did not respond');
+  await page.keyboard.press('Escape');
+  await page.clock.runFor(320);
+  assert(await page.evaluate(()=>influence<.04),'Lens remained latched');
+  const box=await mark.boundingBox();
+  const x=box.x+box.width/2,y=box.y+box.height/2;
+  if(touch){
+    const session=await page.context().newCDPSession(page);
+    const gesture=(type,x)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:x==null?[]:[{x,y}]});
+    await gesture('touchStart',x);
+    await gesture('touchMove',x+box.width*.31);
+    await gesture('touchEnd');
+    await session.detach();
+    assert(await page.evaluate(()=>Math.abs(yaw)>.1&&!held&&scrollY===0),'Touch drag lost capture or scrolled');
+    assert((await mark.evaluate(c=>getComputedStyle(c).touchAction)).includes('pan-y'),'Native vertical touch scroll disabled');
+  }
+  const handEnabled=full&&!noGL&&!reduced;
+  assert.equal(await shell.evaluate(node=>node.tabIndex>=0),handEnabled,'Unavailable hand controls remained in Tab order');
+  if(handEnabled){
+    await shell.focus();
+    await page.keyboard.press('ArrowLeft');
+    await page.clock.runFor(250);
+    assert(await page.evaluate(()=>stageGlow>.6&&stageSide===1&&find('.visual').classList.contains('contact')),'Left fingertip missed');
+    await page.keyboard.press('ArrowRight');
+    await page.clock.runFor(96);
+    assert(await page.evaluate(()=>stageSide===-1),'Right fingertip missed');
+    await page.keyboard.press('Escape');
+    await page.clock.runFor(350);
+    assert(await page.evaluate(()=>stageGlow<.08&&!stageAim),'Escape did not release contact');
+    const area=await shell.boundingBox();
+    const unit=Math.min(.00207*area.width,.00345*area.height);
+    const pan=Math.min(.91,Math.atan2(area.height*.695,area.width))-.017;
+    const radius=Math.min(.18*area.width,.27*area.height)+.037*Math.min(area.width,area.height)+45*unit;
+    const fingerX=area.x+area.width/2-radius*Math.cos(pan);
+    const fingerY=area.y+area.height/2+radius*Math.sin(pan);
+    await page.mouse.move(fingerX,fingerY);
+    await page.clock.runFor(120);
+    assert(await page.evaluate(()=>stageAim&&getComputedStyle(find('.visual')).cursor==='none'),'Finger did not replace cursor');
+    await page.mouse.move(x,y);
+    await page.clock.runFor(80);
+    assert(await page.evaluate(()=>!stageAim&&getComputedStyle(find('.visual')).cursor!=='none'),'Cursor not restored at the knot');
+    await page.mouse.move(1,1);
+  }
+}
+async function exercise(browser, width, height, reduced, full) {
   const viewport = {width,height}, errors=[];
   let idle;
   if (!reduced) {
     // A second render without scrolling isolates the effect of the scroll
     // from the continuously spinning scene at an identical animation time.
-    const control = await open(browser,viewport,false,errors);
+    const control = await open(browser,viewport,false,errors,full);
     try { idle = [await frame(control),await seek(control,0)]; }
     finally { await control.close(); }
   }
-  const p = await open(browser,viewport,reduced,errors);
+  const p = await open(browser,viewport,reduced,errors,full);
   try {
-    const runway = await layout(p,reduced,false);
+    const top = await layout(p,full);
     const start = await frame(p);
-    const mid = await seek(p,.46);
-    await layout(p,reduced,true);
+    const mid = await seek(p,.34);
+    const delta=await p.evaluate(()=>find('.hero').getBoundingClientRect().top+scrollY);
+    assert(Math.abs(top-delta)<1,'Hero was pinned instead of scrolling with the document');
     if (reduced) {
       assert.equal(start,mid,'Reduced-motion scroll changed pixels');
       assert.equal(await seek(p,0),start,'Reduced-motion return changed pixels');
@@ -146,14 +220,15 @@ async function exercise(browser, width, height, reduced) {
       assert.equal(start,idle[0],'Unmatched initial conditions');
       assert.notEqual(mid,start,'Scroll did not change the canvas');
       assert.notEqual(mid,idle[1],'Only autoplay changed the canvas');
-      const strands=await seek(p,.99);
-      assert.notEqual(strands,mid,'Shell did not unwind into strands');
-      assert.notEqual(strands,idle[1],'Unwinding matched idle animation');
-      await seek(p,.46);
+      const farther=await seek(p,.44);
+      assert.notEqual(farther,mid,'Visible knot did not continue to respond to scroll');
+      assert.notEqual(farther,idle[1],'Scroll matched idle animation');
+      await seek(p,.34);
       const motion = p.locator('#motion');
       await motion.press('Space');
       assert.equal(await motion.getAttribute('aria-label'),'Play animation');
       await p.clock.runFor(120);
+      assert(await p.evaluate(()=>find('.visual').tabIndex<0),'Paused hand is a dead tab stop');
       const paused = await frame(p);
       assert.equal(await seek(p,0),paused,'Paused canvas changed on reverse scroll');
       assert.equal(await seek(p,.46),paused,'Paused canvas changed on forward scroll');
@@ -164,9 +239,10 @@ async function exercise(browser, width, height, reduced) {
       assert.notEqual(resumed,paused,'Animation did not resume');
       assert.notEqual(await seek(p,0),resumed,'Return scroll did not change the canvas');
     }
+    await inputChecks(p,full,reduced,width<700);
     await keyboard(p);
     assert.deepEqual(errors,[]);
-    console.log(JSON.stringify({width,height,reduced,runway,keyboard:true,
+    console.log(JSON.stringify({width,height,reduced,full,keyboard:true,
       start:start.slice(0,12),idle:idle?.[1].slice(0,12),mid:mid.slice(0,12)}));
   } finally { await p.close(); }
 }
@@ -177,11 +253,20 @@ async function exercise(browser, width, height, reduced) {
   let failures = 0;
   try {
     for (const [w,h] of [[1440,900],[390,844],[320,740]]) {
-      for (const reduced of [false,true]) {
-        try { await exercise(browser,w,h,reduced); }
-        catch (e) { failures++; console.error({w,h,reduced},e); }
+      for (const reduced of [false,true]) for(const full of [true,false]){
+        try { await exercise(browser,w,h,reduced,full); }
+        catch (e) { failures++; console.error({w,h,reduced,full},e); }
       }
     }
+    const errors=[];
+    const fallback=await open(browser,{width:1280,height:720},false,errors,true,true);
+    try{
+      await layout(fallback,true);
+      await inputChecks(fallback,true,false,false,true);
+      await keyboard(fallback);
+      assert.deepEqual(errors,[]);
+      console.log('WebGL2 unavailable, knot controls and links passed');
+    }finally{await fallback.close()}
   } finally { await browser.close(); }
   assert.equal(failures,0,'Scroll checks failed');
 })().catch(e => { console.error(e); process.exitCode=1; });

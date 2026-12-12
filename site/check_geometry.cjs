@@ -4,7 +4,7 @@
 const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'site.js'),'utf8');
-const start=source.indexOf("const canvas = find('canvas')");
+const start=source.search(/const canvas = find\('(?:canvas|\.weave|canvas\.weave)'\)/);
 const end=source.indexOf('function tick(',start);
 assert(start>=0 && end>start,'Scene boundaries changed');
 
@@ -63,35 +63,43 @@ const ctx={
   stroke(path){assert.equal(this.lineJoin,'round');include(path,this.lineWidth/2);}
 };
 const canvas={getContext:()=>ctx,addEventListener(){}};
-const stage={offsetHeight:1064,getBoundingClientRect:()=>({top:-1000*stage.target})};
-const elements={canvas,'.stageWrap':stage,'.hero':{offsetHeight:64},'#shape':{setAttribute(){}}};
+const stage={offsetHeight:1000,target:0,getBoundingClientRect:()=>({top:-770*stage.target})};
+const elements={canvas,'.weave':canvas,'canvas.weave':canvas,'.stageWrap':stage,'#shape':{setAttribute(){}}};
 const scene=vm.runInNewContext(source.slice(start,end)+`
-  ({initialLoop:loop,render(seconds,target,infinity,turn=0){
+  ({initialLoop:loop,render(seconds,target,infinity,turn=0,full=false){
     clock=seconds; loop=infinity; form=infinity?0:1;
     progress=rate=velocity=0;
+    cinema=full;stage.target=target;
+    stageGlow=stageAim=full&&turn?1:0;
+    stageSide=turn<5?1:-1;
     yaw=turn; tilt=Math.sin(turn)*1.2;
     influence=turn ? 1 : 0;
     cursor=[.5+.29*Math.sin(turn),.5+.3*Math.cos(turn)];
     aim=turn?cursor:null;
     if(target){
-      stage.target=target;
       for(let n=0;n<100;n++) advance(.025);
     }
     resize();
+    return position();
   }})`,{find:s=>elements[s]??={},Path2D,devicePixelRatio:1,matchMedia:()=>({matches:false})});
 const phases=[0,.22,.46,.77,1];
 let worst={clearance:Infinity},count=0,clipped=0;
-for(const [width,height] of [[320,222],[390,338],[600,370],[768,399],[1024,335],[1440,459],[1920,551]]){
+for(const [width,height,full=false] of [[320,222],[390,338],[600,370],[768,399],[1024,335],[1440,459],[1920,551],
+  [118,118,true],[148,148,true],[271,271,true],[353,353,true],[452,452,true],[534,534,true]]){
   Object.assign(canvas,{clientWidth:width,clientHeight:height});
   for(const time of [0,.8,2,3.5,5,8,13,21])for(const turn of [0,time+.31]){
     const signatures=new Set();
-    for(const infinity of [false,true])for(const progress of phases){
+    // The hand holds the loop while progress is below .5. Sample above
+    // that threshold for the five *different* geometries under contact.
+    const samples=full&&turn?[0,.51,.65,.81,1]:phases;
+    for(const infinity of [false,true])for(const progress of samples){
       const before=cursors;
-      scene.render(time,progress,infinity,turn);
+      const actual=scene.render(time,progress,infinity,turn,full);
+      assert(Math.abs(progress-actual)<1e-6,'Stage scroll parameter did not reach its intended pose');
       assert.equal(cursors-before,width<490?1200:3570,'Missing cursor in a formation');
       assert(stack.length===0 && left<right && top<bottom,'Empty or invalid geometry');
       const clearance=Math.min(left,top,canvas.width-right,canvas.height-bottom);
-      if(clearance<worst.clearance)worst={width,height,time,turn,infinity,progress,clearance,left,top,right,bottom};
+      if(clearance<worst.clearance)worst={width,height,time,turn,infinity,progress,full,clearance,left,top,right,bottom};
       if(clearance<0)clipped++;
       count++;
       if(!infinity || progress===0)signatures.add([left,top,right,bottom].map(v=>v.toFixed(3)).join());

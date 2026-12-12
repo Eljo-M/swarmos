@@ -90,7 +90,11 @@
     });
   });
   el('dismiss').onclick=()=>modal.close();
-  modal.addEventListener('close',()=>opener?.focus({preventScroll:true}));
+  // The browser normally restores focus immediately. The close event is queued,
+  // so a reader may already have moved to another checkpoint or reopened it.
+  modal.addEventListener('close',()=>{
+    if(!modal.open&&document.activeElement===document.body)opener?.focus({preventScroll:true});
+  });
   modal.addEventListener('keydown',e=>{
     if (e.key==='ArrowLeft'&&active>0) show(active-1);
     if (e.key==='ArrowRight'&&active<steps.length-1) show(active+1);

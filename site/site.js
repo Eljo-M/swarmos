@@ -112,7 +112,7 @@ const motion=find('#motion'),shape=find('#shape'),reset=find('#resetSpin');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let animate=!reduced.matches,visible=true,previous=0,frame=0,clock=0;
 let yaw=0,tilt=0,held=null,manual=null,rate=0,form=1,progress=0,aim=null,cursor=[.5,.5],influence=0,velocity=0;
-let loop=false;
+let loop=false,stageGlow=0,stageAim=0,stageSide=1,cinema=false;
 const dark=matchMedia('(prefers-color-scheme:dark)'),coarse=matchMedia('(hover:none)');
 const {sin,cos,hypot}=Math,tau=2*Math.PI;
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -139,7 +139,7 @@ function render(){
  ctx.clearRect(0,0,w,h);
  const small=canvas.clientWidth<490;
  const count=small?100:170,lanes=small?12:21;
- const colors=dark.matches?nightInk:paperInk;
+ const colors=cinema||dark.matches?nightInk:paperInk;
  const layers=colors.map(()=>new Path2D());
  const near=colors.map(()=>new Path2D());
  const scale=Math.min(w/7.9,h/7.35);
@@ -195,8 +195,9 @@ function render(){
      py+=(.86*v+.22*u)*f;
      const dx0=cy*dx+sy*dz,dz0=cy*dz-sy*dx,dy0=ct*dy+st*dz0+.46*(ct*dz0-st*dy);
      const angle=Math.atan2(dy0,dx0)+.165*sin(a+2*t)+.32*f;
-     const light=clamp(.47+.26*depth+.14*cos(a+2*p)+.25*f);
-     const size=(small?.146:.091)*(.56+.73*light)*(1+1.08*f);
+     const spark=stageGlow*(.5+.5*cos(3*t+phase*.12-clock*4.4*stageSide));
+     const light=clamp(.47+.26*depth+.14*cos(a+2*p)+.25*f+.35*spark);
+     const size=(small?.146:.091)*(.56+.73*light)*(1+1.08*f+.18*spark);
      const xx=sx*(px*rc-py*rs),yy=syy*(px*rs+py*rc);
      reach=Math.max(reach,(Math.abs(xx)+size*sx*.65)/(.49*w),(Math.abs(yy)+size*sx*.65)/(.474*h));
      glyph((f>.18&&light>.53?near:layers)[Math.round(light*10)],xx,yy,size*scale,angle+rotation);
@@ -209,7 +210,7 @@ function render(){
  if(influence>.18){
    ctx.lineJoin='round';
    ctx.lineWidth=scale*(small?.033:.021)*influence;
-   ctx.strokeStyle=dark.matches?'#081122':'#f8f9f6';
+   ctx.strokeStyle=cinema||dark.matches?'#081122':'#f8f9f6';
    for(let i=5;i<near.length;i++){
      ctx.stroke(near[i]);ctx.fillStyle=colors[i];ctx.fill(near[i]);
    }
@@ -224,8 +225,9 @@ function resize(){
  render();
 }
 function position(){
- const runway=stage.offsetHeight-find('.hero').offsetHeight;
- return reduced.matches||!runway?0:clamp(-stage.getBoundingClientRect().top/runway);
+ const height=stage.offsetHeight;
+ // The artwork moves with the page. Scrolling never pins the viewport.
+ return reduced.matches||!height?0:clamp(-stage.getBoundingClientRect().top/(height*.77));
 }
 function label(){
  const nextLoop=(manual?manual.goal:form)<.5;
@@ -234,14 +236,14 @@ function label(){
    shape.textContent=loop?'Try knot':'Try loop';
    shape.setAttribute('aria-label',shape.textContent);
  }
- const message=!animate?'Paused · Drag to turn':progress<.18?'Scroll to explore':
-   progress<.62?'Scroll to unfold':'Inspect the recorded result';
+ const message=!animate?'Paused · Drag to turn':'Scroll to explore';
  if(cue.textContent!==message)cue.textContent=message;
 }
 function advance(dt){
+ stageGlow=mix(stageAim,stageGlow,Math.exp(-dt*9));
  const target=position();
  if(manual&&Math.abs(manual.at-target)>.02)manual=null;
- progress=mix(manual?0:target,progress,Math.exp(-dt*9.5));
+ progress=mix(manual?0:Math.max(target,.50*stageGlow),progress,Math.exp(-dt*9.5));
  const wanted=manual?manual.goal:1-ease(progress/.53);
  // Independent, critically damped responses give the larger silhouette a
  // slower return than the local focus. Stable through scroll reversals.
@@ -265,9 +267,10 @@ function tick(now){
 }
 function update(){
  cancelAnimationFrame(frame);previous=0;
- if(!animate||!visible||document.hidden){aim=null;influence=velocity=0;render()}
+ if(!animate||!visible||document.hidden){aim=null;influence=velocity=0;stageGlow=stageAim=0;render()}
  find('.spinHint').textContent=coarse.matches?'Touch or drag':animate?'Hover or drag':'Hold or drag';
  label();
+ window.onStageMotion?.(animate);
  motion.setAttribute('aria-label',animate?'Pause animation':'Play animation');
  motion.querySelector('path').setAttribute('d',animate?'M4 2h3v12H4zm5 0h3v12H9Z':'M3 1 14 8 3 15Z');
  if(animate&&visible&&!document.hidden)frame=requestAnimationFrame(tick);

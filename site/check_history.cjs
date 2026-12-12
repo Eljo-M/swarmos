@@ -25,7 +25,7 @@ for (const width of [1440,390,320,768,1024]){
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
  const motion=e('#motion');
  assert.equal(await motion.getAttribute('aria-label'),'Play animation');
- const canvas=e('canvas');
+ const canvas=e('canvas.weave');
  const hash=async()=>canvas.evaluate(async c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height);return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',d.data))).join()});
  const initial=await hash();
  await canvas.hover();await p.waitForTimeout(190);assert.equal(await hash(),initial);

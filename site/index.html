@@ -4,21 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
+<meta name="theme-color" content="#050a14">
 <meta name="description" content="Explore the SwarmOS local multi-agent kernel, replay a recorded run, and inspect the measured results.">
 <title>SwarmOS / Local agent systems</title>
 <link rel="icon" href="mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="review.css">
+<link rel="stylesheet" href="stage.css">
+<script defer src="hand-data.js"></script>
+<script defer src="hand-stage.js"></script>
+<script defer src="filaments.js"></script>
 <script defer src="review.js"></script>
 <script defer src="measurements.js"></script>
 <script defer src="records.js"></script>
 <script defer src="site.js"></script>
+<script defer src="stage.js"></script>
 <script defer src="trials.js"></script>
 <script defer src="lab.js"></script>
 <script defer src="proof.js"></script>
 <script defer src="history.js"></script>
 </head>
-<body>
+<body class="cinematic">
 <a class="skip" href="#main">Skip to content</a>
 <div class="mast"><header class="wrap">
 <a class="brand" href="#main"><img alt="" src="mark.svg" width="38" height="38">SwarmOS</a>
@@ -31,16 +37,21 @@
 <section class="hero" aria-labelledby="name">
 <figure class="field">
 <div class="visual">
-<canvas role="img" aria-label="A knot made of miniature cursors. Drag or use the arrow keys to turn. Shift and the arrow keys bring nearby cursors into focus. Escape releases them. Home resets the angle." aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Home Escape" tabindex="0"></canvas>
+<canvas class="weave" role="img" aria-label="A knot made of miniature cursors. Drag or use the arrow keys to turn. Shift and the arrow keys bring nearby cursors into focus. Escape releases them. Home resets the angle." aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Home Escape" tabindex="0"></canvas>
+<canvas class="handLayer" aria-hidden="true"></canvas>
+<canvas class="lightLayer" aria-hidden="true"></canvas>
 </div>
 <figcaption><span class="spinHint">Hover or drag</span><button class="orientation" id="resetSpin" title="Reset orientation (Home)" aria-label="Reset orientation">↺</button><button id="shape" type="button" aria-label="Try loop">Try loop</button>
-<button id="motion" type="button" aria-label="Pause animation"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2h3v12H4zm5 0h3v12H9Z"/></svg></button></figcaption>
+<button id="motion" type="button" aria-label="Pause animation"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2h3v12H4zm5 0h3v12H9Z"/></svg></button>
+<button id="stageStyle" title="Switch to minimal view" aria-label="Switch to minimal view" type="button"><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.65"/><path d="M10 2a8 8 0 0 1 0 16Z" fill="currentColor"/></svg></button></figcaption>
 </figure>
 <div class="intro">
-<h1 id="name">One workspace for local agents.</h1>
-<p class="desc">See how two agents merged a file and why publication stopped.</p>
+<h1 id="name">One desktop.<br><span>Many agents.</span></h1>
+<div class="pitch">
+<p class="desc">Give each agent its own tools. See what they did, check the evidence and decide what happens next.</p>
 <div class="actions"><a class="primary" href="#review">Try the workspace <span aria-hidden="true">↓</span></a>
 <a class="secondary" href="../web/replay.html"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1 14 8 3 15Z" fill="currentColor"/></svg>View replay</a></div>
+</div>
 </div>
 <div class="scrollCue" aria-hidden="true"><i></i><span>Scroll to explore</span><i></i></div>
 </section>
@@ -118,8 +129,17 @@
 <div class="row12"><button type="button" id="backStep">← Previous</button><button type="button" id="nextStep">Next →</button></div>
 </dialog>
 </section>
-<section id="lab" class="wrap block">
-<div class="heading"><p class="eyebrow">01 / Verification lab</p><h2>Can you trust the answer?</h2></div>
+<div class="band">
+<div class="metrics wrap">
+<div><small>Execution receipts</small><strong id="mutations"></strong><p>single-bit mutations rejected</p></div>
+<div><small>Evidence pooling</small><strong id="pool"></strong><p>accuracy on synthetic profiles</p></div>
+<div><small>Async prefetch</small><strong id="speed"></strong><p>elapsed speedup at 20 ms simulated delay</p></div>
+</div>
+</div>
+<div class="studies wrap">
+<details id="lab" class="study">
+<summary><h2><span class="eyebrow">01 / Verification lab</span><span>Can you trust the answer?</span></h2></summary>
+<div class="block studyBody">
 <div class="labGrid">
 <div class="experiment">
 <div class="mini"><span>Signed example</span><span class="pager"><button id="prev" aria-label="Previous example">←</button><output id="which"></output><button id="next" aria-label="Next example">→</button></span></div>
@@ -140,9 +160,11 @@
 <dl><dt>Ed25519 public key</dt><dd id="key"></dd><dt>Execution digest on this copy</dt><dd id="digest"></dd><dt>Recorded at</dt><dd id="when"></dd></dl>
 <button id="audit">Verify all 32 pairs</button><output id="auditCount" aria-live="polite"></output>
 </details>
-</section>
-<section id="system" class="wrap block">
-<div class="heading"><p class="eyebrow">02 / Architecture</p><h2>When agents disagree</h2></div>
+</div>
+</details>
+<details id="system" class="study">
+<summary><h2><span class="eyebrow">02 / Architecture</span><span>When agents disagree</span></h2></summary>
+<div class="block studyBody">
 <div class="split">
 <div>
 <p class="lead">Two records support a release. A correction contradicts them. The work is finished. Should the release go ahead?</p>
@@ -153,16 +175,11 @@
 <div class="switch" role="group" aria-label="Decision step"><button aria-pressed="true">01 &nbsp; Collect</button><button aria-pressed="false">02 &nbsp; Verify</button><button aria-pressed="false">03 &nbsp; Act</button></div>
 <div class="flowbody" aria-live="polite"><div id="trail"></div><h3 id="decision"></h3><p id="explain"></p></div>
 </div></div>
-</section>
-<div class="band">
-<div class="metrics wrap">
-<div><small>Execution receipts</small><strong id="mutations"></strong><p>single-bit mutations rejected</p></div>
-<div><small>Evidence pooling</small><strong id="pool"></strong><p>accuracy on synthetic profiles</p></div>
-<div><small>Async prefetch</small><strong id="speed"></strong><p>elapsed speedup at 20 ms simulated delay</p></div>
 </div>
-</div>
-<section id="results" class="wrap block">
-<div class="heading"><p class="eyebrow">03 / Benchmarks</p><h2>Where the time goes</h2></div>
+</details>
+<details id="results" class="study">
+<summary><h2><span class="eyebrow">03 / Benchmarks</span><span>Where the time goes</span></h2></summary>
+<div class="block studyBody">
 <div class="split">
 <div>
 <p class="lead">How much time does prefetching save when the next tool call is predictable?</p>
@@ -181,9 +198,11 @@
 <p>In a separate zero-I/O run, the ratio of medians gave 1.24% overhead. In 16 of 40 individual pairs the overhead exceeded 2%. The paper explains both statistics.</p>
 <a class="lineLink" href="../results/kernel_benchmarks.json">Kernel measurements ↗</a> &nbsp; &nbsp; <a class="lineLink" href="../results/e2e_benchmarks.json">Application measurements ↗</a>
 </details>
-</section>
-<section class="wrap block" id="mix">
-<div class="heading"><p class="eyebrow">04 / Evidence explorer</p><h2>When does pooling help?</h2></div>
+</div>
+</details>
+<details class="study" id="mix">
+<summary><h2><span class="eyebrow">04 / Evidence explorer</span><span>When does pooling help?</span></h2></summary>
+<div class="block studyBody">
 <div class="split"><div>
 <p class="lead">Five scouts repeat one shared observation. Should it count five times or once?</p>
 <p class="muted">Here a hidden profile means the common vote is wrong and the private signals favor the truth. Move the slider to reweight the two observed groups. You can see the winner reverse.</p>
@@ -194,9 +213,12 @@
 <div class="ruler"><span>0%</span><button id="original">Observed mix</button><span>100%</span></div>
 <div class="pair"><div>Count once<strong id="once"></strong></div><div>Count five times<strong id="five"></strong></div></div>
 <p id="advantage" aria-live="polite"></p>
-<p class="note" id="basis"></p></div></div></section>
-<section id="models" class="wrap block">
-<div class="heading"><p class="eyebrow">05 / Recorded local model trials</p><h2>Right answer, wrong format?</h2></div>
+<p class="note" id="basis"></p></div></div>
+</div>
+</details>
+<details id="models" class="study">
+<summary><h2><span class="eyebrow">05 / Recorded local model trials</span><span>Right answer, wrong format?</span></h2></summary>
+<div class="block studyBody">
 <div class="split">
 <div><p class="lead">Compare two real responses to the same question. Choose what counts as correct.</p>
 <p class="muted">Each prompt asks for a bare integer. Exact match requires just that number. The alternative scores the last integer in the reply. That can overlook errors in the reasoning.</p>
@@ -211,7 +233,9 @@
 <p>Both models ran locally on the same 12 held-out prompts. We trained a low-rank adapter on 32 signed addition examples for four optimizer steps. We merged the adapter, converted the result to GGUF and reloaded it through the local server.</p>
 <p>The base and tuned files also differ in how their weights were quantized. The result measures these two files on a small set of related prompts. The observed difference cannot be attributed solely to training.</p>
 </details>
-</section>
+</div>
+</details>
+</div>
 <section id="paper" class="wrap block">
 <div class="heading"><p class="eyebrow">06 / Research paper</p></div>
 <div class="paper">
