@@ -40,6 +40,12 @@ background:radial-gradient(circle,#cad4eb 1px,transparent 1.2px) center / 18px 1
 #relay[data-crossed=true] .rWire{stroke:#b94920}
 .rWire:last-child{stroke-dasharray:9 5}
 @media(prefers-reduced-motion:no-preference){.rWire{transition:d .36s cubic-bezier(.2,.7,.25,1)}}
+@media(forced-colors:active){
+ #relay button[aria-pressed=true]{border:3px double Highlight;text-decoration:underline;text-underline-offset:3px}
+ #relay button:focus-visible{outline:3px solid CanvasText;outline-offset:4px}
+ #relay .rWire{stroke:CanvasText}
+ #relay .rBase{display:none}
+}
 .rChecks{padding:22px 0;display:grid;gap:12px}
 .rChecks strong{font-size:clamp(19px,2vw,24px);letter-spacing:-.02em}
 .rChecks>div{gap:10px 24px;color:var(--muted);font:14px/1.4 var(--mono)}
