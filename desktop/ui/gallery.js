@@ -194,6 +194,8 @@
   panel.node.classList.add('galleryTurn')
   root.append(heading,grid);panel.node.append(root)
   panel.status.setAttribute('role','status');panel.status.textContent='Waiting for search approval…'
+  const scope='Image search · Wikimedia Commons receives the topic. Previews are saved on this PC.'
+  if(busy)text('scope',scope)
   const rows=Array.from({length:count},(_,slot)=>{
    const card=make('section','','photoCard'),head=line('','photoHead'),mark=make('span','','photoMark')
    const agent=make('span','Picture '+(slot+1)),phase=make('small','Waiting'),body=line('','photoBody')
@@ -234,6 +236,13 @@
    const id='statusphoto'+row.worker,slot=$(id)
    if(!slot)return
    slot.closest('.member')?.style.setProperty('--agent',row.color)
+   const task=slot.previousElementSibling?.querySelector('small')
+   if(task){
+    const label='Picture '+(row.slot+1),name=row.picture||''
+    task.parentElement.title=name?label+' · '+name:label
+    task.dir='auto'
+    task.textContent=name?Array.from(name).slice(0,19).join('')+(Array.from(name).length>19?'…':''):label
+   }
    text(id,state)
   }
   function pick(row,ticket){
@@ -272,6 +281,8 @@
    pointers.release(row);row.ticket=''
    row.card.dataset.phase=e.stage
    row.phase.textContent=phases[e.stage]
+   if(busy)text('scope',scope)
+   row.picture=e.stage==='ready'?plain(e.photo?.title):['target','fetch'].includes(e.stage)?plain(e.message):''
    workerState(row,e.stage==='retry'?'Retrying':phases[e.stage])
    row.caption.textContent=plain(e.message)||phases[e.stage]
    row.caption.title=row.caption.textContent
@@ -308,9 +319,12 @@
    const receipt=evidence('Image search · '+plain(query),done.anchor)
    const footer=line('','photoFooter')
    if(photos.length&&done.folder)addButton(footer,'Open folder ↗',()=>reveal(done.folder))
+   if(done.timeline_version===1)window.attachGalleryReplay?.(footer,done,tones,workers)
    addButton(footer,done.anchor.count+' signed records',()=>openReceipt(receipt))
    root.append(footer)
    const complete=photos.length===count&&stop===stopGeneration&&done.complete!==false
+   panel.observe?.(query,done.anchor,receipt,photos.length+' / '+count+' saved',complete,
+    'Wikimedia Commons · '+query+'\n'+photos.map(p=>p.file+' · SHA-256 '+p.hash).join('\n'))
    const note=plain(done.message)||meter.textContent
    panel.status.textContent=complete?note:(photos.length?'Incomplete search':'No confirmed pictures')+' · '+note
    panel.status.classList.toggle('complete',complete)
@@ -320,6 +334,7 @@
   }catch(error){
    for(const row of rows){
     row.body.replaceChildren();row.phase.textContent='Stopped';row.caption.title=row.caption.textContent='No confirmed result';row.card.dataset.phase='failed'
+    row.picture='';workerState(row,'Unconfirmed')
    }
    countReady();panel.status.textContent='Image search incomplete';panel.status.style.color='var(--warn)';throw error
   }finally{

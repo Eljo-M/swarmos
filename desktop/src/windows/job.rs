@@ -32,6 +32,13 @@ impl Job {
         Ok(())
     }
     pub(crate) fn new() -> Result<Self> {
+        Self::split(1)
+    }
+    /// Separate kill-on-close jobs, one combined CPU budget for a batch.
+    pub(super) fn split(workers: usize) -> Result<Self> {
+        if !(1..=4).contains(&workers) {
+            return Err("Invalid Windows worker count.".into());
+        }
         let raw = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
         if raw.is_null() {
             return Err("Could not create a Windows job.".into());
@@ -45,7 +52,7 @@ impl Job {
         // Keep capacity for the foreground application. One full core on
         // smaller systems where possible, bounded to 25–60% of host CPU.
         let cpus = std::thread::available_parallelism().map_or(1, |n| n.get() as u32);
-        let rate = (10_000 / cpus).clamp(2500, 6000);
+        let rate = (10_000 / cpus).clamp(2500, 6000) / workers as u32;
         let cpu = JOBOBJECT_CPU_RATE_CONTROL_INFORMATION {
             ControlFlags: JOB_OBJECT_CPU_RATE_CONTROL_ENABLE | JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP,
             Anonymous: JOBOBJECT_CPU_RATE_CONTROL_INFORMATION_0 { CpuRate: rate },

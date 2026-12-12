@@ -1,0 +1,52 @@
+/* SPDX-License-Identifier: MIT */
+.rsReader .rsExport{color:var(--accent);background:var(--shade);border-color:transparent}
+.rsReader .rsExport:hover{border-color:currentColor}
+.researchExport{
+ width:min(675px,95vw);max-width:95vw;max-height:92dvh;overflow:auto;overscroll-behavior:contain;
+ background:var(--panel);color:var(--fg);border:1px solid var(--edge);border-radius:18px;
+ box-shadow:0 25px 90px #0008;padding:0 22px 21px;overflow-wrap:anywhere;user-select:text
+}
+.researchExport::backdrop{background:#060911c9;backdrop-filter:blur(7px)}
+.researchExport h2,.researchExport h3,.researchExport h4{font-weight:610;letter-spacing:-.35px;line-height:1.4;margin:0}
+.researchExport h2{font-size:21px}
+.researchExport h3{font-size:17px}
+.researchExport h4{font-size:15px}
+.researchExport :focus{scroll-margin-top:80px}
+.researchExport :is(p,blockquote){line-height:1.58;margin-top:7px;unicode-bidi:plaintext}
+.rxBar{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.researchExport>.rxBar{position:sticky;top:0;z-index:1;background:var(--panel);padding:17px 0 11px;justify-content:space-between}
+.researchExport>.rxNote{margin-top:0;font-size:15px;color:var(--fg)}
+.rxBody{margin-top:14px;padding-top:14px;border-top:1px solid var(--edge)}
+.rxBody .rxBar{margin-top:13px}
+.researchExport .rxNote,.rxBody details,.rxBody code,.rxProgress span{font-size:13px;color:var(--dim)}
+.rxBody code{display:block;font:12px/1.6 Consolas,monospace;margin-top:7px}
+.rxBody select{display:block;width:100%;margin:12px 0;padding:10px;border-radius:9px;background:var(--base);color:var(--fg);border:1px solid var(--edge);font-size:14px}
+.rxBody details{padding:8px 0;border:none}
+.rxBody .rxHistory{margin-top:12px;border-top:1px solid var(--edge)}
+.rxBody summary{font:13px/1.45 'Segoe UI',sans-serif;color:var(--dim);cursor:pointer}
+.rxBody summary:is(:hover,:focus-visible){color:var(--accent)}
+.rxCites>div{padding:13px 0 5px}
+.rxCites b,.rxCites blockquote{color:var(--fg);unicode-bidi:plaintext}
+.rxCites blockquote{margin-inline:0;margin-bottom:0;padding-left:12px;border-left:2px solid var(--accent)}
+.rxReport{border:1px solid var(--edge);border-radius:12px;background:var(--base);margin-top:7px}
+.rxReport>section,.rxReport>.rxNote{padding:15px 16px 8px}
+.rxReport section+section{border-top:1px solid var(--edge)}
+.rxCautions,.rxResult{margin:14px 0;line-height:1.5}
+.rxCautions p{font-size:13px;color:var(--dim)}
+.rxFiles{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0;padding:0;list-style:none}
+.rxFiles li{background:var(--base);font:12px/1.5 Consolas,monospace;border-radius:7px;padding:6px 9px}
+.rxProgress{border-top:1px solid var(--edge);margin-top:12px}
+.rxProgress .rxBar{justify-content:space-between}
+.rxProgress button{margin-top:13px;color:var(--warn)}
+.rxResult h3{color:var(--accent)}
+.rxResult>.rxNote{margin-bottom:10px}
+.rxMessage:not(:empty){font-size:13px;color:var(--dim);margin-top:12px}
+@media(max-width:490px){
+ .researchExport{padding-inline:14px}
+ .researchExport h2{font-size:18px}
+ .researchExport button{font-size:12px;padding:8px 10px}
+ .rxReport>section{padding:12px 11px 7px}
+ .rxBody p{font-size:13px}
+}
+.rxApproval{font-size:12px;color:var(--dim);margin-block:10px}
+.rxApproval code{display:block;padding-block:8px;overflow-wrap:anywhere;user-select:text}

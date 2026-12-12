@@ -2,6 +2,9 @@
 // Pass the companion path for headless policy tests. --fixture creates only
 // our own interactive Windows Forms app. If necessary activate it manually.
 // --inactive checks that an untouched inactive fixture cannot receive input.
+// --propose checks only read-only UIA discovery on a non-activating fixture.
+// --observe paints measured reader targets on the same inactive fixture.
+// --readers compares captured native clock intervals on two owned windows.
 // This harness never calls the desktop enumerator and never installs trust.
 using System;
 using System.Collections;
@@ -33,6 +36,14 @@ static class AccessTests {
               Marshal.GetComSlotForMethodInfo(element.GetMethod("GetCurrentPattern"))==16&&
               Marshal.GetComSlotForMethodInfo(element.GetMethod("GetProcessId"))==20,"COM slots");
         Check(Call(access,"BackgroundClient")!=null,"cannot turn off automatic focus");
+        foreach(var host in new[]{"dotnet.exe","DOTNET","PYTHON3.14.EXE","pythonw.exe","javaw.exe","node.exe","pwsh.exe","AutoHotkeyU64.exe","Perl.exe","mshta.exe","Ruby.exe","rundll32.exe","msbuild.exe","tclsh86.exe"})
+            Check((bool)Call(access,"HostedName",host),"missing hosted runtime veto");
+        foreach(var direct in new[]{"CalculatorApp.exe","notepad.exe","mspaint.exe","Clock.exe"})
+            Check(!(bool)Call(access,"HostedName",direct),"direct executable misclassified");
+        foreach(var invalid in new[]{""," Show grid","Show  grid","Show grid ","Show grid\n","Show\tgrid","Show\u00a0grid","Show\u200b grid","Ｓhow grid",new String('a',49)})
+            Check(!(bool)Call(access,"ExactCaption",invalid),"unsafe exact caption");
+        foreach(var alias in new[]{"Show  grid","Show\u00a0grid","Sho\u200bw grid","Ｓhow grid","Show\tgrid"})
+            Check((string)Call(access,"Shadow",alias)=="Showgrid","ambiguous alias");
         foreach(var role in new[]{"Edit","TabItem","TreeItem","Group","Button","CheckBox","RadioButton"})
             foreach(var label in new[]{"Send","Delete","Share","Open","Run","Publish","Save","Buy","My password","Enter command","Security","Show details\n","Zoom in and send"})
                 Check(Call(access,"Allowed",role,label)==null,"unsafe action accepted");
@@ -72,7 +83,7 @@ static class AccessTests {
         protected override bool ShowWithoutActivation{get{return true;}}
         protected override CreateParams CreateParams{get{var p=base.CreateParams;p.ExStyle|=0x08000000;return p;}}
     }
-    static int Child(bool inactive){
+    static int Child(bool inactive,bool proposals,bool right){
         Application.EnableVisualStyles();
         int forbidden=0;
         using(var f=inactive?(Form)new InactivePanel():new Form()){
@@ -88,6 +99,24 @@ static class AccessTests {
             var password=new TextBox{AccessibleName="Description",UseSystemPasswordChar=true,Bounds=new Rectangle(18,190,280,34)};
             var existing=new TextBox{AccessibleName="Draft",Text="untouched",Bounds=new Rectangle(18,232,280,34)};
             f.Controls.AddRange(new System.Windows.Forms.Control[]{toggle,button,edit,denied,password,existing});
+            if(proposals){
+                f.Activated+=delegate{forbidden++;};
+                f.Size=new Size(545,332);
+                if(right){
+                    // Distinct real geometry makes a second measured route.
+                    f.Left=Screen.PrimaryScreen.WorkingArea.Right-590;
+                    toggle.Bounds=new Rectangle(155,17,125,34);
+                    button.Bounds=new Rectangle(17,62,124,35);
+                    edit.Bounds=new Rectangle(165,111,119,33);
+                }
+                string[] peers={"Show preview","SHOW PREVIEW","Show ruler","Show\u200b ruler"};
+                for(int i=0;i<peers.Length;i++){
+                    var peer=new CheckBox{Text=peers[i],AccessibleName=peers[i],Bounds=new Rectangle(320,15+44*i,180,36),Enabled=i!=1};
+                    if(right)peer.Top=231-51*i;
+                    peer.CheckedChanged+=delegate{forbidden++;};
+                    f.Controls.Add(peer);
+                }
+            }
             var timer=new System.Windows.Forms.Timer{Interval=22000};timer.Tick+=delegate{f.Close();};timer.Start();
             f.Shown+=delegate{
                 Console.WriteLine(f.Handle.ToInt64());Console.Out.Flush();
@@ -110,11 +139,87 @@ static class AccessTests {
         var scan=Activator.CreateInstance(access.GetNestedType("Scan",BindingFlags.NonPublic),new object[]{target});
         return ((IEnumerable)Call(scan,"Read")).Cast<object>().ToArray();
     }
-    static void Live(bool inactive){
+    static void Proposals(object target){
+        var before=Inspect(target);
+        string pin=Field(before.Single(c=>Field(c,"Label")=="Show grid"),"Id");
+        foreach(var label in new[]{"SHOW GRID","show grid","Show preview","Show ruler","Delete","Description","Draft","Show"}){
+            var scan=Activator.CreateInstance(access.GetNestedType("Scan",BindingFlags.NonPublic),new object[]{target});
+            string json=(string)Call(scan,"Propose",label);
+            string match=label.ToLowerInvariant()=="show grid"?"\""+pin+"\"":"null";
+            Check(json.EndsWith("\"matched\":"+match+"}"),"unexpected suggestion for "+label);
+        }
+        Check(before.Select(c=>Field(c,"Id")).SequenceEqual(Inspect(target).Select(c=>Field(c,"Id"))),"control state changed");
+    }
+    static long[] Observations(object target,int slot,Barrier gate){
+        var initial=Inspect(target);
+        Check(initial.Length>=3,"fixture shape or visibility");
+        string off=(string)Call(access,"Observe",target,slot,false);
+        Check(off.Contains("\"marked\":[]"),"opt-out visual claim");
+        if(gate!=null)Check(gate.SignalAndWait(5000),"reader readiness");
+        string on=(string)Call(access,"Observe",target,slot,true);
+        Check(on.StartsWith("{\"target\":\""+Field(target,"Id")+"\",\"slot\":"+slot+",\"overlay\":true,"),"wrong read identity");
+        var markers=System.Text.RegularExpressions.Regex.Matches(on,
+            "\\{\"id\":\"([0-9a-f]{64})\",\"elapsed_ms\":([0-9]+)\\}");
+        var span=System.Text.RegularExpressions.Regex.Match(on,
+            "\"start_tick\":([0-9]+),\"end_tick\":([0-9]+),\"hz\":([0-9]+)");
+        Check(span.Success,"native scan timeline");
+        long start=Int64.Parse(span.Groups[1].Value),end=Int64.Parse(span.Groups[2].Value);
+        Check(start>0&&end>start&&Int64.Parse(span.Groups[3].Value)==Stopwatch.Frequency,"native clock");
+        long previous=(end-start)*1000/Stopwatch.Frequency;
+        Console.WriteLine("Reader "+(slot+1)+" scan ms="+previous+" observed markers="+markers.Count);
+        Check(markers.Count>=2&&markers.Count<=Math.Min(6,initial.Length),"rendered controls");
+        for(int i=0;i<markers.Count;i++){
+            var m=markers[i];
+            long elapsed=Int64.Parse(m.Groups[2].Value);
+            Check(m.Groups[1].Value==Field(initial[i],"Id")&&elapsed>=previous&&elapsed<=14500,"marker binding");
+            previous=elapsed;
+            Console.WriteLine("Reader "+(slot+1)+" observed "+Field(initial[i],"RoleName")+" after "+elapsed+" ms");
+        }
+        Check(initial.Select(c=>Field(c,"Id")).SequenceEqual(Inspect(target).Select(c=>Field(c,"Id"))),"read-only state changed");
+        return new[]{start,end};
+    }
+    static void Readers(object left,IntPtr foreground){
+        Check(Screen.PrimaryScreen.WorkingArea.Width>=1190,"need 1190 physical pixels");
+        var start=new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,"--child-right"){
+            UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true
+        };
+        using(var child=Process.Start(start)){
+            try{
+                long handle;
+                Check(Int64.TryParse(child.StandardOutput.ReadLine(),out handle),"fixture startup");
+                Thread.Sleep(300);
+                object right=Call(access.GetNestedType("Window",BindingFlags.NonPublic),"Describe",new IntPtr(handle));
+                Check((int)right.GetType().GetField("PidValue").GetValue(right)==child.Id,"unexpected owner");
+                Check(GetForegroundWindow()==foreground,"startup focus");
+                using(var gate=new Barrier(2)){
+                    var windows=new[]{left,right};
+                    var times=new long[2][];
+                    var errors=new Exception[2];
+                    var workers=Enumerable.Range(0,2).Select(i=>new Thread(delegate(){
+                        try{times[i]=Observations(windows[i],i,gate);}catch(Exception e){errors[i]=e;}
+                    })).ToArray();
+                    foreach(var worker in workers){worker.SetApartmentState(ApartmentState.MTA);worker.Start();}
+                    bool stable=true;
+                    while(workers.Any(t=>t.IsAlive)){stable&=GetForegroundWindow()==foreground;Thread.Sleep(6);}
+                    foreach(var worker in workers)worker.Join();
+                    foreach(var ex in errors)if(ex!=null)throw ex;
+                    var overlap=times.Min(t=>t[1])-times.Max(t=>t[0]);
+                    Check(stable&&overlap>0,"foreground or overlap");
+                    Console.WriteLine("PASS measured simultaneous UIA scan ms="+(overlap*1000/Stopwatch.Frequency));
+                }
+            }finally{
+                child.StandardInput.Close();
+                Check(child.WaitForExit(5000),"reader fixture not closed");
+                var answer=child.StandardOutput.ReadToEnd();
+                Check(child.ExitCode==0&&answer.Contains("toggle=False button=False note=False protected=True"),"reader sentinel");
+            }
+        }
+    }
+    static void Live(bool inactive,bool proposals,bool observe,bool pair){
         var foreground=GetForegroundWindow();
         Check(foreground!=IntPtr.Zero,"no foreground");
         Call(access.Assembly.GetType("DisplayTarget"),"Select",false);
-        var start=new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,inactive?"--child-inactive":"--child"){
+        var start=new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,proposals?"--child-propose":inactive?"--child-inactive":"--child"){
             UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true
         };
         using(var child=Process.Start(start)){
@@ -125,6 +230,17 @@ static class AccessTests {
                 if(inactive)Check(GetForegroundWindow()==foreground,"foreground changed, no action");
                 object target=Call(access.GetNestedType("Window",BindingFlags.NonPublic),"Describe",new IntPtr(handle));
                 Check((int)target.GetType().GetField("PidValue").GetValue(target)==child.Id,"unexpected owner");
+                if(observe){
+                    if(pair)Readers(target,foreground);else Observations(target,1,null);
+                    Check(GetForegroundWindow()==foreground,"foreground changed during observation");
+                    return;
+                }
+                if(proposals){
+                    Proposals(target);
+                    Check(GetForegroundWindow()==foreground,"foreground changed during proposal");
+                    Console.WriteLine("PASS case variants, ambiguous, disabled, invisible and protected labels with no state change.");
+                    return;
+                }
                 if(inactive){
                     bool denied=false;
                     try{Call(access,"Handoff",target);}
@@ -170,13 +286,15 @@ static class AccessTests {
     }
     [STAThread] static int Main(string[] args){
         SetProcessDpiAwarenessContext(new IntPtr(-4));
-        if(args.Length==1&&(args[0]=="--child"||args[0]=="--child-inactive"))return Child(args[0]=="--child-inactive");
+        if(args.Length==1&&(args[0]=="--child"||args[0]=="--child-inactive"||args[0]=="--child-propose"||args[0]=="--child-right"))
+            return Child(args[0]!="--child",args[0]=="--child-propose"||args[0]=="--child-right",args[0]=="--child-right");
         try{
             access=Assembly.Load(File.ReadAllBytes(args[0])).GetType("Host+Access",true);
             Headless();
-            if(args.Length==2&&(args[1]=="--fixture"||args[1]=="--inactive"||args[1]=="--packages")){
+            if(args.Length==2&&(args[1]=="--fixture"||args[1]=="--inactive"||args[1]=="--packages"||args[1]=="--propose"||args[1]=="--observe"||args[1]=="--readers")){
                 Exception error=null;
-                var worker=new Thread(delegate(){try{if(args[1]=="--packages")Packages();else Live(args[1]=="--inactive");}catch(Exception e){error=e;}});
+                bool pair=args[1]=="--readers",observe=pair||args[1]=="--observe";
+                var worker=new Thread(delegate(){try{if(args[1]=="--packages")Packages();else Live(args[1]!="--fixture",args[1]=="--propose"||observe,observe,pair);}catch(Exception e){error=e;}});
                 worker.SetApartmentState(ApartmentState.MTA);
                 worker.Start();worker.Join();if(error!=null)throw error;
                 if(args[1]!="--packages")Console.WriteLine("PASS own-process fixture and untouched foreground.");

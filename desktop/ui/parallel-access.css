@@ -1,0 +1,20 @@
+/* SPDX-License-Identifier: MIT */
+#access .readers{margin:12px 2px;border-radius:14px;border:1px solid var(--edge);background:var(--panel);padding:13px 15px;min-width:0}
+.readers summary{cursor:pointer;font-size:14px;font-weight:550;line-height:1.5;color:var(--accent)}
+.readers label:not([hidden]),.readerField{display:flex;align-items:center;gap:10px;line-height:1.5;padding:8px 4px;font-size:13px;overflow-wrap:anywhere}
+.readers label:not([hidden]){cursor:pointer}
+.readers label span,.readerReport b{unicode-bidi:plaintext}
+#access .readers input[type=checkbox]{width:16px;height:16px;flex:none;accent-color:var(--accent);padding:0;margin:0}
+.readerChoices{max-height:clamp(120px,24vh,240px);overflow:auto;scrollbar-width:thin;background:var(--base);padding:4px 8px;border-radius:10px}
+.readerChoices label:has(:checked){background:var(--shade);border-radius:6px}
+.readers .accessHead,.readerMessage:not(:empty){margin-top:10px}
+.readerCard,.readerMessage,.readerReport{font-size:13px;line-height:1.55}
+.readerCard,.readerReport{border-top:1px solid var(--edge);padding-top:10px;margin-top:10px}
+.readerCard b{display:block;margin-bottom:7px}
+.readerMessage{font-variant-numeric:tabular-nums;color:var(--accent)}
+.readerReport b{font-weight:550;color:var(--fg);margin-right:10px}
+.readerReport small{font-variant-numeric:tabular-nums}
+.readerTime{margin-block:8px;border-radius:6px;background:var(--soft);overflow:hidden}
+.readerTime i{display:block;height:5px;border-radius:5px}
+.readerField{justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid var(--edge)}
+.readerField small:last-child{margin-left:auto}

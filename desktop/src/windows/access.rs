@@ -100,6 +100,14 @@ pub struct Inspection {
     controls: Vec<Control>,
     anchor: Anchor,
 }
+mod candidate;
+pub mod parallel;
+#[derive(Serialize)]
+pub struct Proposal {
+    window: Window,
+    control: Option<Control>,
+    anchor: Anchor,
+}
 #[derive(Serialize)]
 pub struct Preview {
     approval: String,
@@ -148,6 +156,7 @@ impl Lifetime {
     }
 }
 struct Catalog {
+    listing: String,
     lifetime: Lifetime,
     inventory: Vec<Display>,
     display: Display,
@@ -171,6 +180,7 @@ pub struct State {
     catalog: Option<Catalog>,
     snapshot: Option<Snapshot>,
     pending: Option<Plan>,
+    readers: Option<parallel::Pending>,
 }
 
 fn digest(s: &str) -> bool {
@@ -292,6 +302,60 @@ fn allowed_text(s: &str) -> bool {
     true
 }
 impl Target {
+    fn runtime_host(&self) -> bool {
+        // A trusted interpreter signature says nothing about its loaded program.
+        // The companion also checks the original executable name before mutation.
+        let stem = self
+            .app
+            .trim_end_matches(|c: char| c.is_ascii_digit() || "._-".contains(c));
+        matches!(
+            stem.to_ascii_lowercase().as_str(),
+            "dotnet"
+                | "python"
+                | "pythonw"
+                | "py"
+                | "pyw"
+                | "pypy"
+                | "pypyw"
+                | "node"
+                | "nodejs"
+                | "java"
+                | "javaw"
+                | "javaws"
+                | "ruby"
+                | "rubyw"
+                | "perl"
+                | "php"
+                | "php-cgi"
+                | "lua"
+                | "luajit"
+                | "wscript"
+                | "cscript"
+                | "powershell"
+                | "powershell_ise"
+                | "pwsh"
+                | "deno"
+                | "bun"
+                | "mshta"
+                | "rundll"
+                | "autohotkey"
+                | "autohotkeyu"
+                | "autohotkeya"
+                | "autoit"
+                | "msbuild"
+                | "mono"
+                | "mono-sgen"
+                | "julia"
+                | "cmd"
+                | "conhost"
+                | "electron"
+                | "csi"
+                | "fsi"
+                | "tclsh"
+                | "wish"
+                | "rscript"
+        )
+    }
     fn valid(&self) -> bool {
         digest(&self.id)
             && self.pid > 0
@@ -487,16 +551,36 @@ fn exchange<T: DeserializeOwned>(
     input: String,
     stop: &AtomicBool,
 ) -> Result<T> {
+    exchange_scoped(verb, d, input, stop, 1)
+}
+fn exchange_scoped<T: DeserializeOwned>(
+    verb: &str,
+    d: &Display,
+    input: String,
+    stop: &AtomicBool,
+    workers: usize,
+) -> Result<T> {
     let input = Zeroizing::new(input);
     if stop.load(Ordering::SeqCst) {
         return Err(STOP.into());
     }
     display::validate_one(d)?;
+    let valid_count = if verb == "access-observe" {
+        (2..=4).contains(&workers)
+    } else {
+        workers == 1
+    };
     if input.len() > 1024
         || !input.is_ascii()
+        || !valid_count
         || !matches!(
             verb,
-            "access-list" | "access-inspect" | "access-run" | "access-capture-check"
+            "access-list"
+                | "access-inspect"
+                | "access-run"
+                | "access-capture-check"
+                | "access-propose"
+                | "access-observe"
         )
     {
         return Err(INVALID.into());
@@ -518,7 +602,7 @@ fn exchange<T: DeserializeOwned>(
             cmd.env(name, value);
         }
     }
-    let job = Job::new()?;
+    let job = Job::split(workers)?;
     let mut child = cmd
         .args([verb, "--display"])
         .env(
@@ -783,6 +867,9 @@ impl Plan {
         self.lifetime.check()?;
         let w = cat.target(&s.window_id)?;
         let c = s.find(&self.control_id)?;
+        if w.runtime_host() {
+            return Err("Hosted programs support read-only inspection.".into());
+        }
         if !w.valid() || !c.valid(&cat.display) {
             return Err(STALE.into());
         }
@@ -820,6 +907,7 @@ impl State {
         Ok((d, window.id.clone(), window.app.clone(), window.pid, hwnd))
     }
     fn preview(&mut self, control: String, action: String, text: String) -> Result<Preview> {
+        self.readers = None;
         self.pending = None;
         let cat = self.catalog.as_ref().ok_or(STALE)?;
         let s = self.snapshot.as_ref().ok_or(STALE)?;
@@ -882,6 +970,7 @@ pub async fn access_list(
         let targets: Vec<_> = items.into_iter().map(|w| (token(), w)).collect();
         let windows = targets.iter().map(|(id, w)| w.public(id)).collect();
         t.access.catalog = Some(Catalog {
+            listing: hash(bytes(&anchor)?),
             display: d,
             lifetime: Lifetime::new(READ_TTL)?,
             inventory: t.displays.clone(),
@@ -901,6 +990,7 @@ pub async fn access_inspect(
     work(state, move |t, stop| {
         t.access.snapshot = None;
         t.access.pending = None;
+        t.access.readers = None;
         let cat = t.access.catalog.as_ref().ok_or(STALE)?;
         let w = cat.target(&target)?;
         cat.current(&t.displays)?;
@@ -926,6 +1016,25 @@ pub async fn access_inspect(
             controls,
             anchor,
         })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn access_propose(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Session>,
+    target: String,
+    label: String,
+) -> Result<Proposal> {
+    work(state, move |t, stop| {
+        t.access.pending = None;
+        t.access.readers = None;
+        let result = candidate::propose(&app, &t.access, &t.displays, &target, &label, stop);
+        if result.is_err() {
+            t.access.snapshot = None;
+        }
+        result
     })
     .await
 }
@@ -1068,7 +1177,11 @@ fn perform(
     }
     let result = exchange("access-run", d, input(d, w, c, &p.text), stop);
     const UNVERIFIED:&str="The action may have completed, but the receipt could not be verified. Check the app before trying again.";
-    complete(audit, c, &p.text, result).map_err(|_| UNVERIFIED.into())
+    let outcome = complete(audit, c, &p.text, result).map_err(|_| UNVERIFIED)?;
+    if outcome.status == "verified" && !stop.load(Ordering::SeqCst) {
+        t.handoffs.control(&w.app, &c.role, &c.label, &c.action, &outcome.anchor);
+    }
+    Ok(outcome)
 }
 
 #[cfg(test)]
@@ -1114,6 +1227,7 @@ mod tests {
     fn fixture() -> State {
         State {
             catalog: Some(Catalog {
+                listing: hash("listing"),
                 display: display(),
                 inventory: vec![display()],
                 lifetime: Lifetime::new(READ_TTL).unwrap(),
@@ -1126,11 +1240,35 @@ mod tests {
                 pin: hash(bytes(&vec![note()]).unwrap()),
             }),
             pending: None,
+            readers: None,
         }
     }
     fn draft(s: &mut State) -> Preview {
         s.preview("control".into(), "write".into(), "Three small notes".into())
             .unwrap()
+    }
+    #[test]
+    fn interpreter_signature_cannot_authorize_a_write() {
+        for app in [
+            "Dotnet",
+            "pythonw3.11",
+            "nodejs",
+            "AutoHotkeyU64",
+            "rundll32",
+            "javaws",
+            "php-cgi",
+            "mono-sgen",
+        ] {
+            let mut s = fixture();
+            let w = &mut s.catalog.as_mut().unwrap().targets[0].1;
+            w.app = app.into();
+            w.image = format!("{app}.exe");
+            assert!(w.valid() && w.runtime_host());
+            assert!(s
+                .preview("control".into(), "write".into(), "Draft".into())
+                .is_err());
+            assert!(s.pending.is_none());
+        }
     }
     #[test]
     fn strict_single_message_and_opaque_ids() {

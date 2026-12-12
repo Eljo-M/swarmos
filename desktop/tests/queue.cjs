@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: MIT
+// Offline browser fixture. All data, model calls and native IPC are synthetic.
+'use strict'
+const path=require('node:path')
+const assert=require('node:assert/strict')
+const {chromium}=require(require.resolve('playwright',{paths:[__dirname,path.dirname(path.dirname(process.execPath))]}))
+const ui=path.resolve(__dirname,'../ui'),base='http://swarm.test/'
+async function check(browser,width,light){
+ const p=await browser.newPage({viewport:{width,height:width===840?580:850},offline:true,serviceWorkers:'block',reducedMotion:'reduce'})
+ p.setDefaultTimeout(4000)
+ const errors=[]
+ p.on('pageerror',e=>errors.push(e.message))
+ await p.route('**/*',route=>{
+  const url=route.request().url(),file=url.slice(base.length)
+  if(!url.startsWith(base)||!/^[-.a-z]+\.(css|html|js)$/.test(file)){
+   errors.push(url)
+   return route.abort()
+  }
+  return route.fulfill({path:path.join(ui,file)})
+ })
+ await p.addInitScript(light=>{
+  localStorage.theme=light?'light':'dark'
+  window.calls=[]
+  const model={id:'fixture',label:'Qwen2.5-0.5B-Instruct-Q4_K_M',provider:'Bundled',bytes:491400032,parts:1}
+  const display={id:'DISPLAY1',x:0,y:0,width:1280,height:720,dpi:96,primary:true}
+  let next=0
+  const proof=()=>({v:1,count:3,run:String(++next).padStart(32,'0'),nonce:'a'.repeat(64),public_key:'b'.repeat(64),final_hash:'c'.repeat(64)})
+  const jobs=[['notepad','hello','type hello',null],['calculator','19+4','calculate 19+4',0],['launch','Paint','open Paint',null],
+   ['approval','','check my inbox',null],['office','Word','open Word',null],['control','Paint','Inspect Paint <b>untrusted</b>',2]]
+   .map(([tool,subject,task,after])=>({tool,subject,task,after,count:1}))
+  let previous=null,accepted=[]
+  window.__TAURI__={event:{listen:async()=>()=>{}},core:{invoke:async(cmd,args)=>{
+   if(cmd==='inventory')return [model]
+   if(cmd==='office_status')return {excel:'ready',word:'ready'}
+   if(cmd==='displays')return [display]
+   if(cmd==='notepad_status')return {notepad:'ready'}
+   if(cmd==='compute_info')return {mode:'auto',threads:4,ram_mib:8192,free_mib:4096,vulkan:false,can_gpu:false,adapters:[],recommend_4b:false}
+   calls.push([cmd,structuredClone(args)])
+   if(cmd==='queue_plan'){
+    if(window.failed)throw Error('Planner declined')
+    const plan={goal:args.goal,model:model.label,workers:args.count||3,jobs:structuredClone(jobs),anchor:proof()}
+    if(window.invalid)plan.jobs[2].after=5
+    return plan
+   }
+   if(cmd==='queue_revision'){
+    if(args.previous!==previous)throw Error('Stale request')
+    const anchor={...proof(),count:1}
+    previous=anchor.run
+    return {source:args.source,anchor,accepted:[...accepted]}
+   }
+   if(cmd==='queue_accept'){
+    if(previous!==args.revision||accepted.includes(args.slot))throw Error('Not current')
+    const reply={...args,anchor:{...proof(),count:1}}
+    if(window.swap)reply.evidence='f'.repeat(32)
+    else accepted.push(args.slot)
+    return reply
+   }
+   if(cmd==='launch_list')return ['Paint','Word'].map((name,i)=>({name,id:String(i).repeat(64),kind:'desktop'}))
+   if(cmd==='launch_app')return {status:'accepted',name:args.id.startsWith('0')?'Paint':'Word',anchor:proof()}
+   if(cmd==='notepad_preview')return {display,approval:'a'.repeat(64),folder:'fixture',filename:'Swarm-test.txt',snapshot:'Verified.txt',text:args.request.text,expires_utc_ms:Date.now()+10000}
+   if(cmd==='notepad_run')return {anchor:proof(),folder:'windows-123',saved:false,snapshot:'Verified.txt'}
+   if(cmd==='host_action')return {anchor:proof(),folder:'windows-456',message:'Checked 23'}
+   if(cmd==='office_preview')return {approval:'d'.repeat(64),display,folder:'fixture/office',files:['Brief.docx'],
+    table:null,brief:args.request.brief,live:true,expires_utc_ms:Date.now()+10000}
+   if(cmd==='office_run')return {anchor:proof(),folder:'windows-789',message:'Office file checked'}
+   if(cmd==='new_thread'){previous=null;accepted=[];return}
+   if(cmd==='mcp_catalog')return []
+   throw Error('Unexpected IPC '+cmd)
+  }}}
+ },light)
+ try{
+  await p.goto(base+'index.html')
+  await p.waitForFunction(()=>!scanning&&selected)
+  const el=s=>p.locator(s),click=s=>el(s).click(),idle=()=>p.waitForFunction(()=>!busy&&!readingDisplays)
+  const row=i=>el('.queueLine').nth(i),state=i=>row(i).locator('.queueState').textContent()
+  const press=(i,n=0)=>row(i).locator('.queueSettings>.queueActions button').nth(n).click()
+  const accept=i=>row(i).getByRole('button',{name:'Accept result for task '+(i+1)})
+  const expand=async i=>{if(!await row(i).evaluate(e=>e.open))await row(i).locator('summary').press('Enter')}
+  const goal='Open Notepad and type hello, then open Calculator and calculate 19+4, open Paint and check my inbox and open Word, Inspect Paint <b>untrusted</b>'
+  const send=async()=>{
+   await el('#prompt').fill(goal);await el('#prompt').press('Enter')
+   await p.waitForFunction(()=>!busy&&document.querySelector('.taskQueue'))
+  }
+  await send()
+  assert.equal(await el('.queueLine').count(),6)
+  assert.deepEqual(await p.evaluate(()=>calls),[['queue_plan',{model:'fixture',goal,count:0}]])
+  assert.equal(await el('.queueTitle small b').count(),0)
+  assert.match(await state(0),/Review/)
+  await expand(1)
+  assert(await row(1).locator('.queueActions button').first().isDisabled())
+  await expand(0)
+  assert(await p.evaluate(()=>[...document.querySelectorAll('.taskQueue,.queueLine,.queueSettings')].every(e=>e.scrollWidth<=e.clientWidth+1)))
+  await press(0);await idle()
+  await p.evaluate(()=>{tab('chat');tab('pc')})
+  await idle()
+  assert.equal(await el('.queueStrip').count(),0)
+  assert.equal(await p.evaluate(()=>taskQueue.capture('notepad','hello')===undefined),true)
+  await p.evaluate(()=>tab('chat'));await press(0);await idle()
+  assert.equal(await el('#notepadText').inputValue(),'hello')
+  assert.match(await state(0),/Awaiting approval/)
+  await click('#notepadRefresh');await idle()
+  await el('#notepadText').fill('unrelated')
+  await click('#notepadPreview');await click('#approveAccess');await idle()
+  assert.match(await state(0),/Awaiting approval/)
+  assert.match(await state(1),/After 1/)
+  await el('#notepadText').fill('hello')
+  await click('#notepadPreview');await click('#approveAccess');await idle()
+  assert.match(await state(0),/Check match/)
+  await click('.queueStrip button');await idle()
+  assert(await row(0).locator('.queueObserved').evaluate(e=>document.activeElement===e))
+  assert(!await row(0).locator('.queueGrid').isVisible())
+  assert.equal(await state(1),'After 1')
+  await p.evaluate(()=>window.swap=true)
+  await accept(0).click();await idle()
+  assert.equal(await state(1),'After 1')
+  assert.match(await row(0).textContent(),/not confirmed/)
+  await p.evaluate(()=>window.swap=false)
+  const old=await accept(0).elementHandle()
+  await accept(0).click();await idle()
+  await old.evaluate(el=>el.click())
+  assert.equal(await p.evaluate(()=>calls.filter(([c])=>c==='queue_accept').length),2)
+  assert.equal(await state(1),'Review')
+  await press(1);await idle()
+  assert.deepEqual(await p.evaluate(()=>calls.filter(([c])=>c==='host_action')),[])
+  assert.equal(await el('#expr').inputValue(),'19+4')
+  await click('#calc button');await idle()
+  assert.match(await state(1),/Check match/)
+  await click('.queueStrip button')
+  await accept(1).click();await idle()
+  await expand(2);await press(2);await idle()
+  assert.match(await state(2),/Awaiting approval/)
+  await click('.launchOptions button');await idle()
+  assert.equal(await state(2),'Check match')
+  assert.equal(await state(5),'After 3')
+  assert.match(await row(2).locator('.queueObserved').textContent(),/Paint.*desktop/)
+  await row(2).getByRole('button',{name:'Accept result for task 3'}).click()
+  assert.equal(await state(2),'Accepted by you')
+  assert.equal(await state(5),'Review')
+  await expand(3);await press(3);await idle()
+  assert.equal(await el('#workGoal').inputValue(),'check my inbox')
+  assert.equal(await el('#workJobs .laneHead select').first().inputValue(),'mcp')
+  assert.deepEqual(await p.evaluate(()=>calls.filter(([c])=>c==='work_run'||c==='work_plan')),[])
+  await click('.queueStrip button')
+  await expand(4);await press(4);await idle()
+  assert.equal(await el('#officeSource').inputValue(),'manual')
+  await el('#officeWord').check()
+  await el('#officeBrief').fill('Manually supplied brief')
+  await click('#previewOffice');await click('#approveOffice');await idle()
+  await click('.queueStrip button')
+  assert.equal(await state(4),'Check match')
+  assert.match(await row(4).locator('.queueObserved').textContent(),/Brief\.docx/)
+  await row(4).getByRole('button',{name:'Doesn’t match'}).click()
+  assert.equal(await state(4),'Review')
+  await expand(5);await press(5);await idle()
+  assert.equal(await el('#accessQuery').inputValue(),'Paint')
+  assert.equal(await el('#accessIntent').inputValue(),'')
+  assert.equal(await p.evaluate(()=>calls.filter(([c])=>c.startsWith('access_')).length),0)
+  await click('.queueStrip button')
+  const reset=async()=>{
+   let message=''
+   p.once('dialog',d=>{message=d.message();return d.accept()})
+   await p.keyboard.press('Control+n')
+   await p.waitForFunction(()=>!busy&&!document.querySelector('.taskQueue'))
+   assert.match(message,/task queue/)
+   assert.equal(await p.evaluate(()=>taskQueue.hasPlans()),false)
+  }
+  await reset()
+  await p.evaluate(()=>{window.invalid=true;calls.length=0})
+  await send()
+  assert.equal(await el('.queueLine').count(),2)
+  assert.equal(await el('.queueLine select').first().inputValue(),'unsupported')
+  assert.deepEqual(await p.evaluate(()=>calls.map(c=>c[0])),['queue_plan'])
+  await reset()
+  await p.evaluate(()=>{window.failed=true;calls.length=0})
+  await send()
+  assert.deepEqual(await p.evaluate(()=>calls.map(c=>c[0])),['queue_plan'])
+  assert.match(await el('.queueHeader small').first().textContent(),/Manual setup/)
+  await reset()
+  await p.evaluate(()=>{chooseModel(null);calls.length=0})
+  await send()
+  assert.deepEqual(await p.evaluate(()=>calls),[])
+  for(const [tool,value] of [['research','ocean waves'],['local','notes']]){
+   await row(0).locator('select').first().selectOption(tool)
+   await row(0).locator('input').first().fill(value);await press(0)
+   assert(await el(tool==='local'?'.findPanel':'.rsReader').isVisible())
+  }
+  assert.deepEqual(await p.evaluate(()=>calls.map(c=>c[0])),['queue_revision','queue_revision'])
+  assert.equal(await p.evaluate(()=>calls[0][1].source),null)
+  assert.equal(await p.evaluate(()=>calls[1][1].previous.length),32)
+  assert.deepEqual(errors,[])
+  console.log('PASS queue, staged approval, exact observation, reset, manual fallback',width,light?'light':'dark')
+ }finally{await p.close()}
+}
+;(async()=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM||
+  (process.platform==='win32'?path.join(process.env['ProgramFiles(x86)'],'Microsoft/Edge/Application/msedge.exe'):undefined)})
+ try{
+  for(const width of [390,840,1330])for(const light of [false,true])await check(browser,width,light)
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

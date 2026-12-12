@@ -100,6 +100,7 @@
    }
    view.append(list)
   }
+  return receipt
  }
  window.prepareLocalSearch=({query='',mode='names'},panel)=>{
   const {node,status}=panel
@@ -185,7 +186,10 @@
      if(!valid(result,request,run)){status.textContent='Could not verify the local search results. Try again.';return}
      latest=result.run
      form.hidden=true
-     render(result,request,view,edit)
+     const record=render(result,request,view,edit)
+     if(request.mode==='names')panel.observe?.(request.query,result.anchor,record,
+      result.truncated?'Limited search':result.total+' matches',!result.truncated&&result.total>0,
+      result.folder+' · '+request.query+'\n'+(request.recursive?'Including subfolders':'Top level only')+' · '+result.scanned+' checked')
      status.textContent='Local files · '+result.total+(result.total===1?' match':' matches')+(result.truncated?' · Limited results':'')
      status.classList.add('complete')
      if(current==='chat'&&status.isConnected)status.scrollIntoView({block:'start'})

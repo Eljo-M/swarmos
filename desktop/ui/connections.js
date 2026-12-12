@@ -107,6 +107,7 @@
  }
  window.openOffice=(from,slot)=>{
   tab('pc')
+  if(from==='manual')$('officeSource').value='manual'
   if(from==='chat'&&hostTurn||from==='work'&&activeWork())$('officeSource').value=from
   if(from==='work'&&Number.isInteger(slot))$('officeProduct').value=String(slot)
   syncOffice()
@@ -188,8 +189,11 @@
      $('runOutputs').append(row);active.set(app,{row,state,ms:-1})
     }
     text('pcResult','Creating Office files · Esc to stop')
+    const observe=active.size===1?window.taskQueue?.capture('office',[...active.keys()][0]):null
     const done=await invoke('office_run',{approval:p.approval})
     const proof=evidence('Microsoft Office · '+[...active.keys()].join(' and '),done.anchor)
+    observe?.(done.anchor,proof,[...active.keys()][0]+' file checked','review',
+     (p.live?'Live':'Background')+' · '+p.display.id+'\n'+p.folder+' / '+p.files[0]+'\n'+done.message)
     for(const file of active.values())fileStatus(file,'Verified',true)
     text('pcResult',done.message)
     $('pcReceipt').hidden=false;$('pcReceipt').onclick=()=>openReceipt(proof)

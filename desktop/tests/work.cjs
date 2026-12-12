@@ -74,6 +74,10 @@ module.exports=async function workTests(page,verify,visible){
    JSON.stringify(window.workCalls[0])===JSON.stringify(['work_plan',{goal:'Prepare a launch package',model:'offline',count:3}])),
   'wrong planner input, count or unexpected execution')
  verify(!await $('notice').isVisible()&&(await lanes.nth(1).innerText()).includes('receives draft'),'stale failure or unclear model dependency')
+ if([840,1330].includes(page.viewportSize().width))verify(await page.evaluate(()=>{
+  const area=$('workEditor').getBoundingClientRect(),jobs=$('workJobs').getBoundingClientRect()
+  return jobs.top>=area.top&&jobs.bottom<=area.bottom+1
+ }),'three-agent plan extends below laptop viewport')
  await page.evaluate(()=>window.planFails=true)
  page.once('dialog',dialog=>dialog.accept())
  await press('workPlan');await idle()
@@ -106,6 +110,8 @@ module.exports=async function workTests(page,verify,visible){
  await press('workPreview');await press('workRun')
  await idle()
  verify(await page.locator('.laneProgress[data-stage=verified]').count()===3,'completion count inaccurate')
+ verify((await $('artifactStatus').innerText()).includes('File integrity checked')&&
+  (await $('artifactStatus').innerText()).includes('Draft · Check content'),'draft content confused with file integrity')
  await page.locator('.laneProgress').last().click()
  verify(await $('artifactText').textContent()==='<b>Product 2</b>'&&!await page.locator('#artifactText b').count(),'artifact ordering or HTML handling failed')
  await press('openWorkOffice')

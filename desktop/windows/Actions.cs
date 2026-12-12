@@ -291,11 +291,19 @@ sealed class Beacon : Form {
     Rectangle clip;
     int badgeOffset;
     Point last,anchor=new Point(32,32);
-    bool applied,tracking;
+    bool applied,tracking,observing;
 
     readonly Stopwatch arrival=new Stopwatch();
 
     public Color Accent { get { return ink; } }
+    // Optional passive reader. The clip is an observed HWND on the
+    // approved display. No change to interactive or editor markers.
+    public void RestrictObserver(Rectangle bounds){
+        if(pane!=null||Visible||bounds.IsEmpty)throw new InvalidOperationException();
+        clip=bounds;observing=true;
+    }
+    public Point ObserverTip {get{return last;}}
+    public int ObserverPaints {get;private set;}
     public Beacon(string name,int index,Panel panel=null,Metrics style=null) {
         pane=panel;
         ink=new[]{Color.FromArgb(121,235,193),Color.FromArgb(186,166,255),Color.FromArgb(132,195,255),Color.FromArgb(255,193,136)}[index];
@@ -334,9 +342,15 @@ sealed class Beacon : Form {
             last=p;
             var target=DisplayTarget.Active;
             var at=target==null?new Point(p.X-32,p.Y-32):MonitorLayout.Overlay(target.Work,p,Size);
+            if(observing){
+                // Leave room for the badge on the other side of the tip
+                // when a measured point lies near the window's edges.
+                if(clip.Right-p.X<135)at.X=Math.Min(target.Work.Right-Width,Math.Max(target.Work.Left,p.X-Width+34));
+                if(clip.Bottom-p.Y<70)at.Y=Math.Min(target.Work.Bottom-Height,Math.Max(target.Work.Top,p.Y-Height+34));
+            }
             var tip=new Point(p.X-at.X,p.Y-at.Y);
             if(tip!=anchor){anchor=tip;Invalidate();}
-            if(pane!=null)Invalidate();
+            if(pane!=null||observing)Invalidate();
             Location=at;
         }
         if(!Visible)Show();
@@ -351,15 +365,16 @@ sealed class Beacon : Form {
     }
     protected override void OnPaint(PaintEventArgs e){
         var g=e.Graphics;
-        if(pane!=null){
+        if(pane!=null||observing){
             var visibleRegion=clip;
             visibleRegion.Offset(-Left,-Top);
             g.SetClip(visibleRegion);
+            if(observing)ObserverPaints++;
         }
         g.TranslateTransform(anchor.X-20,anchor.Y-20);
         Point[] arrow={new Point(20,20),new Point(27,46),new Point(33,35),new Point(47,32)};
-        if(anchor.X>Width-33||(pane!=null&&clip.Right-last.X<32))for(int j=0;j<arrow.Length;j++)arrow[j].X=40-arrow[j].X;
-        if(anchor.Y>Height-33||(pane!=null&&clip.Bottom-last.Y<32))for(int j=0;j<arrow.Length;j++)arrow[j].Y=40-arrow[j].Y;
+        if(anchor.X>Width-33||((pane!=null||observing)&&clip.Right-last.X<32))for(int j=0;j<arrow.Length;j++)arrow[j].X=40-arrow[j].X;
+        if(anchor.Y>Height-33||((pane!=null||observing)&&clip.Bottom-last.Y<32))for(int j=0;j<arrow.Length;j++)arrow[j].Y=40-arrow[j].Y;
         using(var fill=new SolidBrush(ink))
         using(var stroke=new Pen(Color.FromArgb(22,27,36),3))
         using(var ring=new Pen(ink,3)){
@@ -373,17 +388,21 @@ sealed class Beacon : Form {
             var box=new Rectangle(37,43,Math.Min(200,TextRenderer.MeasureText(text,Font).Width+16),height);
             if(badgeOffset>0){box.X=20+badgeOffset;box.Y=20-height/2;}
             int right=Width-anchor.X-4,bottom=Height-anchor.Y-4;
-            if(pane!=null){
+            if(pane!=null||observing){
                 right=Math.Min(right,clip.Right-last.X-6);
                 bottom=Math.Min(bottom,clip.Bottom-last.Y-6);
             }
             if(box.Right-20>right)box.X=20+right-box.Width;
             if(box.Bottom-20>bottom)box.Y=20+bottom-box.Height;
+            if(observing){
+                if(box.Y<42)box.Y=10-height;
+                if(box.X<clip.Left-last.X+24||box.Y<clip.Top-last.Y+24)return;
+            }
             // Never relocate a badge into a sibling workspace, over the
             // checkbox text or directly over the pointer's current operation.
             if(box.X<24-anchor.X||box.Y<24-anchor.Y||
                 (badgeOffset>0&&box.X<20+badgeOffset)||
-                (box.Y<42&&box.X<51&&box.Right>15))return;
+                (box.Y<42&&(!observing||box.Bottom>15)&&box.X<51&&box.Right>15))return;
             using(var badge=new System.Drawing.Drawing2D.GraphicsPath()){
                 badge.AddArc(box.Left,box.Top,14,14,180,90);badge.AddArc(box.Right-14,box.Top,14,14,270,90);
                 badge.AddArc(box.Right-14,box.Bottom-14,14,14,0,90);badge.AddArc(box.Left,box.Bottom-14,14,14,90,90);

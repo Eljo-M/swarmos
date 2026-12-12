@@ -13,8 +13,11 @@
  const extra=/\b(?:then|also|and (?:use|find|show|open|look|start|pull|write|search|download|save|take|post|send|put|delete|copy|rename|attach|create|make|translate|email|upload|share)|(?:send|give|mail|show) (?:it|them)|ignore (?:this|all|the|previous))\b/iu
  const subject=/^[\p{Letter}\p{Number}][\p{Letter}\p{Number} '’\-]{0,87}$/u
  function photo(text){
-  const t=text.replace(/^(?:find|fetch|get|show|display|search(?: the web)? for|look (?:up|for)|pull up|bring up|open|download|grab|collect|retrieve|i (?:want|need|would like))\s+(?:me )?/iu,'')
+  const t=text.replace(/^(?:i (?:want|need|would like) you to |would you mind )?/iu,'')
+   .replace(/^(?:find|fetch|get|show|display|search(?: the web)? for|look (?:up|for)|pull up|bring up|dig up|open|download|grab|collect|retrieve|i (?:want|need|would like))\s+(?:me )?/iu,'')
    .replace(/ (?:for me|on(?:line| the web)|from (?:the (?:internet|web)|wikimedia commons))$/iu,'')
+   .replace(/ (?:to use )?for (?:my|our|a|the) (?:(?:school|class|science|history|art|geography|group) )?(?:class|project|assignment|presentation|slideshow|report|lecture|slides|wallpaper)$/iu,'')
+   .replace(/ (?:that show|showing|of) what (?:an? |the )?([^?!.,]{2,70}) looks? like$/iu,' of $1')
   const lead=front.exec(t),trail=lead?null:back.exec(t)
   if(!lead&&!trail)return null
   const [,n,kind,raw]=lead||[trail[0],trail[1],trail[3],trail[2]]
@@ -29,15 +32,75 @@
   if(count<1||count>12)return {kind:'limit',message:'Choose 1–12 pictures per search. You can split a larger set into several searches.'}
   return {kind:'gallery',query,count}
  }
+ // An instruction to type a quotation (or several lines) has one literal
+ // body. Otherwise check for sibling tasks before matching a greedy editor,
+ // window-action or connection rule. These clauses never grant authority.
+ function mixed(t,note){
+  const lead=/^(?:open|launch|start|run|use|control|inspect|in|check|read|review|summarize|search|find|research|look up|write|type|add|enter|create|prepare|calculate|compute|draft|send|post|pull up|show|collect|update|get|make)\b/iu
+  if(!lead.test(t))return false
+  const content=note?note[1]:t
+  const pieces=content.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|(?:^|\s)'[^']*'(?=\s|$)/gu,' item ')
+    .split(/(?:\s*[,;]\s*|[.!?]\s+|\s+(?:and(?: then)?|then|also|plus|while|next|finally|afterwards|&)\s+|\n+)+/iu)
+    .map(s=>s.trim().replace(/^(?:and |then |also |next |finally |afterwards |please )+/iu,'')).filter(Boolean)
+  if(pieces.length<2)return false
+  const pc=/\b(?:notepad|calculator|paint|word|excel|office|windows|outlook|g-?mail|inbox|slack|teams|calendar|mcp|connector|connected app|apps?|window|vs code|powerpoint|crm|settings|chrome|edge|firefox|visual studio|blender|bambu studio)\b/iu
+  const step=/^(?:open|launch|start|run|use|control|inspect|check|read|search|find|look up|calculate|compute|send|post|share|summarize|research|collect|pull up|show|create|prepare|draft|write|type|enter|switch to|in|review|update|get|download|upload|delete|remove|pay|buy|make|publish|submit|move|copy|rename|save)\b/iu
+  if(!note&&!pc.test(t)&&!/^(?:open|launch|start|run|control|inspect|in|use) /iu.test(t))return false
+  if(!note&&pieces.length===2&&/^(?:open|start|use) (?:my )?(?:microsoft |windows )?calculator$/iu.test(pieces[0])&&
+    /^(?:calculate|compute|work out) \d{1,6}\s*[+*×\-−]\s*\d{1,6}$/iu.test(pieces[1]))return false
+  return pieces.slice(1).some((p,i)=>{
+   if(step.test(p)){
+    if(!note&&!i&&/^(?:open|launch|start|use|control|inspect|in) /iu.test(pieces[0])&&
+       /^(?:type|enter|write|read|check|show|inspect|find|switch to|use) /iu.test(p)&&!pc.test(p))return false
+    return true
+   }
+   return /^(?:open|launch|start|run|use) /iu.test(pieces[0])&&
+    !/^(?:click|press|select|toggle|choose|expand|edit|set|change|turn|enable|disable|calculate|compute)\b/iu.test(p)&&
+    (pc.test(p)||/^[A-Z][\p{L}\p{N} +._-]{0,51}$/u.test(p))
+  })
+ }
+ // A comparison opens an empty read-only picker. Never turn the words
+ // into window handles, press Find windows, or issue a control command.
+ function readers(t){
+  const request=/^(compare|inspect|check) (.+?)(?: in parallel| side by side| at the same time)?$/iu.exec(t)
+  if(!request)return false
+  const body=request[2].replace(/^(?:my |the |these |our )?(?:two |three |four |[2-4] )?/iu,'')
+  if(/^(?:open |running |visible )?(?:app )?(?:windows|apps|applications)$/iu.test(body))
+   return !/^inspect$/iu.test(request[1])||/\b(?:two|three|four|[2-4]|parallel|side by side)\b/iu.test(t)
+  const named=body.replace(/^(?:(?:open |running |visible )?(?:windows|apps|applications)|controls (?:in|for))[: ]+| (?:windows|apps|applications)$/iu,'')
+  const names=named.split(/,\s*(?:and )?| (?:and|&) /iu)
+  if(names.length<2||names.length>4||new Set(names.map(n=>n.toLowerCase())).size!==names.length)return false
+  // Bare names need unambiguous desktop context to avoid diverting ordinary
+  // comparisons of concepts. Explicit window requests allow other app names.
+  const app=/^(?:(?:microsoft |windows )?(?:paint|notepad|calculator|clock|word|excel|powerpoint|onenote|photos)|visual studio(?: code)?|vs code|bambu studio)$/iu
+  return names.every(n=>/^[\p{L}\p{N}][\p{L}\p{N} +_-]{0,51}$/u.test(n)&&
+   !/\b(?:then|also|open|run|send|delete|click|press|read|write|type|change|launch|save|close|enable|disable|switch|select|toggle|upload|publish|post|pay|buy|login)\b/iu.test(n)&&
+   (named!==body||app.test(n)))
+ }
  function parse(input){
   if(typeof input!=='string'||!input.trim()||input.length>2400)return null
   const raw=input.trim()
   if(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/u.test(raw))return null
   const trimmed=raw.replace(/^(?:hey[, ]+)?(?:please[ ,]+)?(?:(?:can|could|will|would) you (?:please )?)?(?:please )?/iu,'')
   const t=trimmed.replace(/[.?!]+$/u,'').replace(/(?:,? please| for me)$/iu,'').trim()
+  // Treat each URL as data. Punctuation and words inside paths are significant.
+  const urls=/^(?:read|review|check|compare|summarize|inspect|open|look at|extract text from)(?: (?:these|this))?(?: (?:websites?|sites?|web pages?|pages?|links?|urls?))?[:\s]+(https:\/\/[\s\S]+)$/iu.exec(trimmed)
+  if(urls){
+   const parts=urls[1].trim().split(/(?:\s+and\s+|,\s+|\s+)/iu)
+   if(parts.length<=4&&parts.every(u=>/^https:\/\/[^\s]+$/i.test(u)))return {kind:'web',urls:parts}
+   return null
+  }
+  const note=/^(?:(?:open|launch|use|start) (?:windows |microsoft )?notepad (?:and |to )?(?:type|write|enter|add)|(?:write|type|enter|add)(?: (?:this|the following))? (?:in|into|to) (?:windows )?notepad)\s*[:,-]?\s+([\s\S]+)$/iu.exec(trimmed)||
+   /^(?:type|write|enter|add)\s+([\s\S]+?)\s+(?:in|into|to) (?:windows |microsoft )?notepad[.!?]?$/iu.exec(trimmed)
+  if(note&&(/[\r\n]/.test(trimmed)||/^(?:"[^"]*"|“[^”]*”|'[^']*'|‘[^’]*’)[.!?]?$/u.test(note[1])))
+   return {kind:'notepad',text:note[1].replace(/^(?:"([^"]*)"|“([^”]*)”|'([^']*)'|‘([^’]*)’)[.!?]?$/u,'$1$2$3$4')}
   if(denied.test(t))return null
-  const note=/^(?:(?:open|launch|use|start) (?:windows |microsoft )?notepad (?:and |to )?(?:type|write|enter|add)|(?:write|type|enter|add)(?: (?:this|the following))? (?:in|into|to) (?:windows )?notepad)\s*[:,-]?\s+([\s\S]+)$/iu.exec(trimmed)
-  if(note)return {kind:'notepad',text:note[1].replace(/^["“]([\s\S]+)["”]$/u,'$1')}
+  if(readers(t))return {kind:'readers'}
+  if(mixed(t,note)){
+   if(/(?:[A-Za-z]:[\\/]|\\\\|https?:|(?:^|\s)[~.]*[\\/]|@|\b(?:password|passphrase|secret|token|api key|credential|example|explain|tutorial|instructions for|how to)\b)/iu.test(t))return null
+   return {kind:'queue'}
+  }
+  if(note)return {kind:'notepad',text:note[1]}
   if(!/[\r\n]/u.test(raw)){
    const dup=/^(?:find|identify|locate|check for|look for) (?:the |all |any )?(?:duplicate files|duplicates)(?: (?:in|under|on) (?:my |a |the |this |local )*(?:files|folder|directory|computer|pc))?$/iu.test(t)
    if(dup)return {kind:'local',mode:'duplicates',query:''}
@@ -46,6 +109,13 @@
    if(/^(?:open|access|check|read|look at|reply to|review) (?:my |our |the )?(?:gmail|e-?mails?|inbox|mailbox|calendar|messages)\b/iu.test(t))return {kind:'connect'}
    const pictures=photo(t)
    if(pictures)return pictures
+   const deep=/^(?:(?:do |run |conduct |start )?(?:a )?deep research(?: on| into| about| for)?|(?:find|collect|review|compare|search for) (?:([0-9]{1,3}) )?(?:research |academic |scientific |scholarly )?(?:papers|publications|studies|articles|journal articles) (?:about|on|for|related to)|(?:search|check) (?:crossref|openalex) for)[:\s]+(.+)$/iu.exec(t)
+   if(deep){
+    const query=deep[2].trim(),count=deep[1]?Number(deep[1]):30
+    if(count<1||count>60)return {kind:'limit',message:'Choose 1–60 research sources per search.'}
+    if(query.length>=2&&subject.test(query)&&!privateWords.test(query)&&!extra.test(query)&&!/\d{6,}/.test(query))return {kind:'research',query,count}
+    return null
+   }
    const wiki=/^(?:(?:search|check|look (?:up|in)|use|query) (?:english )?wikipedia (?:for |about |to find )?|(?:find|look up|research|search for) (.+?) (?:on|in|using) (?:english )?wikipedia$|(?:look up|find sources (?:on|for|about)|research|search for|search the web for|search online for) )(.+)?$/iu.exec(t)
    const query=wiki&&(wiki[1]||wiki[2]||'').trim()
    if(query&&query.length>1&&subject.test(query)&&!privateWords.test(query)&&!extra.test(query)&&!/\d{6,}/.test(query)&&!/\b(?:pictures?|photos?|images?|pics?|files?|videos?|inbox)\b/iu.test(query))return {kind:'sources',query}
@@ -58,7 +128,7 @@
    if(open&&!/\b(?:from|code in|file|files|project|audit|plan|an?|all|every|website|and|or|test|tests|on|with|my|to|windows? (?:for|at)|folder|tab|cmd|powershell|terminal|url|link|search|www|script|model|computer|pictures?|photos?|images?)\b|(?:\.exe|\.\.|\.com)\b/iu.test(open[1]))return {kind:'launch',query:open[1].trim()}
    if(/^(?:(?:audit|organize|sort|review|clean up) (?:my |these |local |the |some )*(?:files|folder)|find (?:duplicate files|duplicates))$/iu.test(t))return {kind:'files'}
   }
-  if(/^(?:send|post|publish|buy|purchase|delete|remove|upload|pay|submit)\b|^(?:read|check|summarize|search|access|manage|reply to|open|check on) (?:my |our |the )?(?:gmail|e?mails?|inbox|calendar|messages|mailbox)\b/iu.test(t))return {kind:'connect'}
+  if(/^(?:send|post|publish|buy|purchase|delete|remove|upload|pay|submit)\b|^(?:settle|pay off|charge|transfer|wire|reimburse)\b.*(?:[$€£]|\b(?:invoice|payment|balance|bill|funds|dollars|account|money)\b)|^(?:read|check|summarize|search|access|manage|reply to|open|check on) (?:my |our |the )?(?:gmail|e?mails?|inbox|calendar|messages|mailbox)\b/iu.test(t))return {kind:'connect'}
   if(/^(?:create|put together|make|build|draft|write|prepare|generate|save|produce)\b/iu.test(t)&&
       (/\b(?:a (?:web page|webpage|website)|html (?:file|page)|(?:markdown|md|text|checklist|draft|csv|report) file|(?:an? )?offline (?:page|website)|\.md\b|unsent (?:mail|email)|set of files)\b/iu.test(t)||
        new Set([...t.matchAll(/\b(checklist|e-?mail|report|web ?page|website|brief|summary|draft|outline)\b/giu)].map(m=>m[0].toLowerCase())).size>=2&&/\b(?:and|plus|along with|as well as)\b|,/iu.test(t)))return {kind:'work'}

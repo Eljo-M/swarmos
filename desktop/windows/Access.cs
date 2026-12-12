@@ -93,6 +93,18 @@ static partial class Host {
                 }finally{Marshal.DestroyStructure(ptr,typeof(TrustFile));}
             }finally{Marshal.FreeHGlobal(ptr);}
         }
+        // Executable provenance does not establish the identity of scripts,
+        // assemblies or other content hosted by a signed interpreter.
+        static bool HostedName(string name){
+            return !String.IsNullOrEmpty(name)&&Regex.IsMatch(name.Trim(),
+                @"\A(?:dotnet|pythonw?|pyw?|pypyw?|node(?:js)?|java(?:w|ws)?|rubyw?|perl|php(?:-cgi)?|lua(?:jit)?|wscript|cscript|powershell(?:_ise)?|pwsh|deno|bun|mshta|rundll32|autohotkey(?:u|a)?|autoit|msbuild|mono(?:-sgen)?|julia|cmd|conhost|electron|csi|fsi|tclsh|wish|rscript)[0-9._-]*(?:\.exe)?\z",
+                RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        }
+        static void CheckNotHosted(Window target){
+            Check(!HostedName(target.Image));
+            var version=FileVersionInfo.GetVersionInfo(target.PathName);
+            Check(!HostedName(version.OriginalFilename)&&!HostedName(version.InternalName));
+        }
         static bool SameUser(Process p,IntPtr handle){
             using(var self=Process.GetCurrentProcess())
                 if(p.Id==self.Id||p.SessionId!=self.SessionId)return false;
@@ -424,20 +436,40 @@ static partial class Host {
                 throw new Refusal(14);
             }
         }
+        // A proposal is an observation, never an action. Only plain captions
+        // already exposed by inspection can be bound. More permissive folding
+        // is used solely to veto confusing duplicates, never to grant a match.
+        static bool ExactCaption(string name){
+            return name!=null&&name.Length<=48&&Regex.IsMatch(name,@"\A[A-Za-z]+(?: [A-Za-z]+)*\z");
+        }
+        static string Shadow(string name){
+            var folded=name.Normalize(NormalizationForm.FormKD);
+            return Regex.Replace(folded,@"[\s\p{Cf}\p{Cc}\p{Mn}\p{Me}]","");
+        }
         sealed class Scan {
             readonly Window window;
             readonly Stopwatch time=Stopwatch.StartNew();
             readonly List<AutomationElement> items=new List<AutomationElement>();
             int count,zooms;
+            int similar;
+            bool partial;
+            string query;
             AutomationElement zoom;
             public Scan(Window w){window=w;}
             void Browse(AutomationElement root,int depth){
-                if(depth>=14||count>=480||time.ElapsedMilliseconds>5000)return;
+                if(depth>=14||count>=480||time.ElapsedMilliseconds>5000){partial=true;return;}
                 var walker=TreeWalker.ControlViewWalker;
                 var e=walker.GetFirstChild(root);
                 while(e!=null&&count<480&&time.ElapsedMilliseconds<=5000){
                     count++;
                     var info=e.Current;
+                    // Count visible peers before enabled-state, pattern and
+                    // hit-test filtering. A disabled twin remains ambiguous.
+                    if(query!=null&&info.ProcessId==window.PidValue&&!info.IsOffscreen&&!info.IsPassword&&Role(info.ControlType)!=null){
+                        var name=info.Name;
+                        if(name==null||name.Length>128)partial=true;
+                        else if(Same(Shadow(name),Shadow(query)))similar++;
+                    }
                     if(info.ProcessId==window.PidValue&&info.IsEnabled&&!info.IsOffscreen&&!info.IsPassword&&
                         info.ControlType!=ControlType.Document&&info.ControlType!=ControlType.Window&&
                         info.ControlType!=ControlType.Menu&&info.ControlType!=ControlType.MenuItem){
@@ -448,6 +480,23 @@ static partial class Host {
                     }
                     e=walker.GetNextSibling(e);
                 }
+                if(e!=null)partial=true;
+            }
+            public string Propose(string label){
+                Check(ExactCaption(label),6);
+                var foreground=GetForegroundWindow();
+                Check(foreground!=IntPtr.Zero,10);
+                query=label;
+                var controls=Read();
+                Check(GetForegroundWindow()==foreground,10);
+                Check(!partial&&time.ElapsedMilliseconds<=6400,12);
+                var hit=similar==1?controls.SingleOrDefault(c=>ExactCaption(c.Label)&&Same(c.Label,label)):null;
+                if(hit!=null){
+                    Check(Control.Describe(window,hit.Element,hit.Zoom).Id==hit.Id,12);
+                    window.Confirm(true);
+                    Check(GetForegroundWindow()==foreground,10);
+                }
+                return "{\"controls\":["+String.Join(",",controls.Select(c=>c.Json()))+"],\"matched\":"+(hit==null?"null":Q(hit.Id))+"}";
             }
             public List<Control> Read(){
                 window.Confirm(true);
@@ -456,13 +505,132 @@ static partial class Host {
                 Browse(root,0);
                 var list=new List<Control>();
                 foreach(var item in items){
-                    if(time.ElapsedMilliseconds>6400||list.Count>=64)break;
+                    if(time.ElapsedMilliseconds>6400||list.Count>=64){partial=true;break;}
                     try{list.Add(Control.Describe(window,item,zooms==1?zoom:null));}
                     catch(Refusal){}catch(ElementNotAvailableException){}catch(InvalidOperationException){}catch(COMException){}
                 }
                 window.Confirm(true);
                 return list.Where(a=>list.Count(b=>a.Id==b.Id)==1).ToList();
             }
+        }
+        // UIA runs on the worker MTA. The passive layered form belongs to
+        // a different STA and receives only measured points from that MTA.
+        // Any changed HWND, display, foreground, or hit ends the overlay.
+        sealed class Observer:IDisposable {
+            readonly Window target;
+            readonly int slot;
+            readonly IntPtr foreground;
+            readonly AutoResetEvent move=new AutoResetEvent(false),arrived=new AutoResetEvent(false);
+            readonly Thread thread;
+            volatile bool quit;
+            Point goal;
+            int purpose;
+            long painted;
+            public Observer(Window w,int lane,IntPtr original){
+                target=w;slot=lane;foreground=original;
+                thread=new Thread(Render);
+                thread.SetApartmentState(ApartmentState.STA);
+                thread.IsBackground=true;thread.Start();
+            }
+            bool VisiblePoint(Point point){
+                if(quit||GetAsyncKeyState(27)<0||GetForegroundWindow()!=foreground||
+                   !target.Area.Contains(point)||!DisplayTarget.Active.Work.Contains(point)||
+                   Pid(target.H)!=target.PidValue||Visible(target.H)!=target.Area)return false;
+                var hit=WindowFromPoint(point);
+                return GetAncestor(hit,2)==target.H&&Pid(hit)==target.PidValue;
+            }
+            void Render(){
+                try{
+                    using(var marker=new Beacon("Reader "+(slot+1).ToString(Inv),slot)){
+                        marker.RestrictObserver(Rectangle.Intersect(target.Area,DisplayTarget.Active.Work));
+                        // WinForms can raise Activated for a window shown
+                        // within its own GUI thread without making it the
+                        // foreground window. Check the OS foreground handle.
+                        marker.Activated+=delegate{if(GetForegroundWindow()!=foreground)quit=true;};
+                        var life=Stopwatch.StartNew();
+                        while(!quit&&life.ElapsedMilliseconds<2700){
+                            if(!move.WaitOne(marker.Visible?0:10)){
+                                if(marker.Visible){
+                                    if(!VisiblePoint(marker.ObserverTip))break;
+                                    Host.Frame();
+                                }
+                                continue;
+                            }
+                            Point destination=goal;
+                            if(!VisiblePoint(destination))break;
+                            int previous=marker.ObserverPaints;
+                            long start=life.ElapsedMilliseconds;
+                            int duration=marker.Aim(destination,start,purpose);
+                            while(life.ElapsedMilliseconds-start<duration){
+                                if(!VisiblePoint(marker.ObserverTip)||!VisiblePoint(destination))return;
+                                Host.Frame();
+                                if(quit||life.ElapsedMilliseconds>=2700)return;
+                                marker.Tick(life.ElapsedMilliseconds);
+                            }
+                            marker.Tick(start+duration);
+                            marker.Refresh();Host.Frame();
+                            if(!marker.Visible||marker.ObserverTip!=destination||marker.ObserverPaints<=previous||
+                               !IsWindowVisible(marker.Handle)||!VisiblePoint(destination))break;
+                            // A painted destination is an observation, never
+                            // a click. No Checked ripple or physical input.
+                            Interlocked.Exchange(ref painted,Stopwatch.GetTimestamp());
+                            arrived.Set();
+                        }
+                        marker.ClearTarget();
+                    }
+                }catch(Exception){
+                    // A visual failure never upgrades a read into an action.
+                }finally{quit=true;arrived.Set();}
+            }
+            public long Present(Control c){
+                if(quit)return 0;
+                Interlocked.Exchange(ref painted,0);
+                goal=c.Point;
+                purpose=c.Action=="write"?PointerMotion.Inspect:c.Action=="invoke"?PointerMotion.Quick:PointerMotion.Review;
+                move.Set();
+                return arrived.WaitOne(1300)?Interlocked.Read(ref painted):0;
+            }
+            public void FinishFrame(){
+                // Keep the last observed point legible for at most 120 ms.
+                // This is presentation only, outside the measured scan.
+                long stamp=Interlocked.Read(ref painted);
+                while(stamp>0&&!quit&&GetAsyncKeyState(27)>=0&&GetForegroundWindow()==foreground&&
+                      Stopwatch.GetTimestamp()-stamp<Stopwatch.Frequency*120/1000)Thread.Sleep(6);
+            }
+            public void Dispose(){
+                quit=true;move.Set();
+                Check(thread.Join(1000),15);
+                arrived.Dispose();move.Dispose();
+            }
+        }
+        static string Observe(Window target,int slot,bool show){
+            Check(slot>=0&&slot<4,6);
+            var foreground=GetForegroundWindow();
+            long start=Stopwatch.GetTimestamp();
+            var controls=new Scan(target).Read();
+            long end=Stopwatch.GetTimestamp();
+            var marks=new List<string>();
+            if(show&&controls.Count>0&&foreground!=IntPtr.Zero&&foreground==GetForegroundWindow()){
+                using(var marker=new Observer(target,slot,foreground)){
+                    foreach(var c in controls.Take(6)){
+                        if(GetForegroundWindow()!=foreground||GetAsyncKeyState(27)<0)break;
+                        target.Confirm(true);
+                        Check(Control.Describe(target,c.Element,c.Zoom).Id==c.Id,12);
+                        long stamp=marker.Present(c);
+                        if(stamp<=0)break;
+                        Check(Control.Describe(target,c.Element,c.Zoom).Id==c.Id,12);
+                        long elapsed=(stamp-start)*1000/Stopwatch.Frequency;
+                        Check(elapsed>=0&&elapsed<=14500,15);
+                        marks.Add("{\"id\":"+Q(c.Id)+",\"elapsed_ms\":"+elapsed+"}");
+                    }
+                    marker.FinishFrame();
+                }
+            }
+            target.Confirm(true);
+            return "{\"target\":"+Q(target.Id)+",\"slot\":"+slot+",\"overlay\":"+(show?"true":"false")+
+                ",\"controls\":["+String.Join(",",controls.Select(c=>c.Json()))+
+                "],\"marked\":["+String.Join(",",marks)+"],\"start_tick\":"+start+
+                ",\"end_tick\":"+end+",\"hz\":"+Stopwatch.Frequency+"}";
         }
         static string Line(){
             var s=Console.ReadLine();Check(s!=null&&s.Length<=1024,6);return s;
@@ -472,6 +640,9 @@ static partial class Host {
         }
         static string Body(string action,string data){
             if(action!="write"){Check(data=="-",6);return "";}
+            return Literal(data);
+        }
+        static string Literal(string data){
             var bytes=Convert.FromBase64String(data);
             var value=WorkUtf8.GetString(bytes);
             Check(Convert.ToBase64String(bytes)==data&&Plain(value),6);return value;
@@ -587,9 +758,14 @@ static partial class Host {
             return "{\"id\":"+Q(id)+"}";
         }
         static string Request(string mode){
-            bool list=mode=="access-list",run=mode=="access-run";
-            Check(list||run||mode=="access-inspect"||mode=="access-capture-check",6);
+            bool list=mode=="access-list",run=mode=="access-run",propose=mode=="access-propose";
+            bool observe=mode=="access-observe";
+            Check(list||run||propose||observe||mode=="access-inspect"||mode=="access-capture-check",6);
             string id=list?null:Key(),control=run?Key():null,action=run?Line():null,data=run?Body(action,Line()):null;
+            string lane=observe?Line():null,show=observe?Line():null;
+            Check(!observe||(lane.Length==1&&lane[0]>='0'&&lane[0]<='3'&&(show=="0"||show=="1")),6);
+            string label=propose?Literal(Line()):null;
+            Check(!propose||ExactCaption(label),6);
             Check(!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("SWARM_APPROVED_DISPLAY")),11);
             DisplayTarget.Select(true);
             var cancel=new Thread(delegate(){
@@ -602,7 +778,9 @@ static partial class Host {
             var target=windows.SingleOrDefault(w=>w.Id==id);
             Check(target!=null,12);
             Check(Family(target.Image)!=null?CaptureIdentity(target):Trusted(target.PathName));
-            if(run)Handoff(target);
+            if(observe)return Observe(target,lane[0]-'0',show=="1");
+            if(propose)return new Scan(target).Propose(label);
+            if(run){CheckNotHosted(target);Handoff(target);}
             var controls=new Scan(target).Read();
             if(!run)return "["+String.Join(",",controls.Select(c=>c.Json()))+"]";
             var selected=controls.SingleOrDefault(c=>c.Id==control&&c.Action==action);

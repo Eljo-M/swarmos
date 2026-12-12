@@ -14,7 +14,7 @@ function extract(from,to){
   assert(a>=0&&b>a,'Review UI boundaries at '+from)
   return source.slice(a,b)
 }
-const code=extract('let displays=', 'window.syncChat=')+
+const code=read('intents.js')+'\n'+extract('let displays=', 'window.syncChat=')+
   extract('function projectReady(', 'const hostEvents=')+
   extract('function hostRun(', "sizing();inventory('scan')")
 function make(tag,textContent='',className=''){

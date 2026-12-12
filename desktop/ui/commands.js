@@ -4,7 +4,7 @@
 // requests and host approvals stay behind their original controls.
 {
  const dialog=$('commands'),input=$('actionSearch'),list=$('actionList')
- let commands=[],matches=[],selectedIndex=-1
+ let commands=[],matches=[],selectedIndex=-1,appsOnly=false
  function visit(node){
   if(!node?.isConnected)return
   if(node.tabIndex<0)node.tabIndex=-1
@@ -17,7 +17,7 @@
  }
  function context(){
   const choices=[]
-  const add=(name,group,run)=>choices.push({name,group,run})
+  const add=(name,group,run,aliases='')=>choices.push({name,group,run,aliases})
   const selection=window.getSelection()
   const selectedNode=selection&&!selection.isCollapsed?selection.anchorNode?.parentElement:null
   const source=selectedNode?.closest('.turn,.screen,.row')||document.activeElement
@@ -60,9 +60,20 @@
    })
   }
   add('Continue in Chat','Workspace',()=>view('chat'))
-  add('Plan and review work','Workspace',()=>view('work'))
+  add('Plan and review work','Workspace',()=>view('work'),'agents swarm files deliverables jobs')
+  add('Manage MCP connections','Work',()=>window.openMcpConnections($('prompt').value),'connected apps connectors tools')
   if(!scanning)add('Choose a model','Workspace',()=>$('library').click())
-  add('Review Windows controls','Use this PC',()=>view('pc'))
+  // These shortcuts only focus existing review screens or prepare a draft.
+  const app=(label,fn,aliases='')=>add(label,'Windows apps',fn,'use this pc '+aliases)
+  app('Inspect an open window',()=>window.openAccess(),'controls UI automation')
+  app('Prepare a Notepad draft',()=>window.openNotepad(),'write text editor')
+  app('Create files in Excel or Word',()=>window.openOffice(),'office spreadsheet document')
+  app('Set up Calculator',()=>{tab('pc');visit($('expr'))},'calculate arithmetic')
+  app('Draft a request to open Paint',()=>window.draftTask('Open Paint',true),'launch')
+  add('Deep research','Draft in Chat',()=>window.draftTask('Deep research on '),'papers Crossref OpenAlex study sources')
+  add('Read public websites','Draft in Chat',()=>window.draftTask('Read '),'pages url https links')
+  add('Search Wikipedia','Draft in Chat',()=>window.draftTask('Search Wikipedia for '),'encyclopedia')
+  add('Find pictures','Draft in Chat',()=>window.draftTask('Find pictures of '),'images gallery photos')
   add('Review in SwarmOS panels','Workspace',()=>view('panels'))
   add('View agent computers','Workspace',()=>view('seats'))
   add('Check app availability','Computers',()=>{
@@ -90,7 +101,14 @@
  }
  function filter(){
   const words=input.value.toLowerCase().trim().split(/\s+/)
-  matches=commands.filter(c=>words.every(q=>(c.name+' '+c.group).toLowerCase().includes(q)))
+  matches=commands.filter(c=>(!appsOnly||c.group==='Windows apps')&&
+   words.every(q=>(c.name+' '+c.group+' '+c.aliases).toLowerCase().includes(q)))
+  if(appsOnly&&input.value.trim()){
+   const target=input.value.trim().replace(/^(?:open|launch|start)\s+/i,'')
+   const draft='Open '+target,route=window.taskIntent.parse(draft)
+   if(route?.kind==='launch'&&route.query===target&&!matches.some(m=>m.name.toLowerCase().endsWith('open '+target.toLowerCase())))
+    matches.push({name:'Draft “'+draft+'”',group:'In Chat',run:()=>window.draftTask(draft,true)})
+  }
   list.replaceChildren()
   for(const [i,c] of matches.entries()){
    const option=line('')
@@ -104,14 +122,20 @@
   $('noActions').hidden=!!matches.length
   highlight(0)
  }
- function open(){
+ function open(windows=false){
   if(busy||document.querySelector('dialog[open]'))return
+  appsOnly=windows===true
+  input.placeholder=appsOnly?'Type an app name or choose a task…':'Find an action…'
+  input.setAttribute('aria-label',appsOnly?'Find a Windows task or draft an app request':'Find an action')
+  dialog.setAttribute('aria-label',appsOnly?'Windows apps':'Actions')
+  $('appChoiceHelp').hidden=!appsOnly
   commands=context()
   input.value=''
   dialog.showModal()
   input.focus();filter()
  }
  $('actionsMenu').onclick=open
+ $('windowsActions').onclick=()=>open(true)
  $('dismissActions').onclick=()=>dialog.close()
  input.oninput=filter
  input.onkeydown=e=>{

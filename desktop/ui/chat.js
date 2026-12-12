@@ -20,7 +20,11 @@ function listModels(){
  $('choices').replaceChildren()
  for(const m of catalog.values()){
  if(onlineModel(m))continue
- const b=addButton($('choices'),'',()=>{chooseModel(m);$('picker').close();$(current==='work'?'workGoal':'prompt').focus()})
+ const b=addButton($('choices'),'',()=>{
+  chooseModel(m);$('picker').close()
+  const field=$('revisionEditor').hidden?'workGoal':'revisionFeedback'
+  $(current==='work'?field:'prompt').focus()
+ })
  b.append(line(m.label),make('small',info(m)))
  b.setAttribute('aria-pressed',String(m.id===selected?.id))
  }
@@ -121,14 +125,18 @@ $('refreshDisplays').onclick=()=>refreshDisplays()
 function intentLabel(route){
  if(!route)return ''
  switch(route.kind){
+  case 'queue':return selected?'Plan several tasks · Review each action separately':'Arrange tasks manually · Review each action separately'
   case 'gallery':{
    const n=window.taskIntent.workers(route,$('mode').value,$('recommend').checked,$('size').value)
    return n+(n===1?' image worker':' image workers')+' · Wikimedia Commons · Review search before sharing the subject'
   }
+  case 'web':return 'Review exact public links · WSL reads text without running page scripts'
+  case 'research':return 'Research library · Review the topic before searching public indexes'
   case 'local':return 'Local search · Pick a folder before reading any files'
   case 'sources':return 'English Wikipedia · Review the search before sharing the subject'
   case 'launch':return 'Installed Windows apps · Choose one and approve before launch'
   case 'connect':return 'Choose a connection and review permissions first'
+  case 'readers':return 'Compare visible controls · Choose two to four windows and approve one read-only scan'
   case 'notepad':case 'calculator':case 'access':return 'Use this PC · Review before making any change'
   case 'work':return 'Plan files in Work · Review tasks before saving'
   case 'files':return 'Review selected files · Keep originals in place'
@@ -159,7 +167,7 @@ function syncRoute(route){
  }
  if(!$('welcome').hidden){
   const description=solo?'Chat directly with your selected model.':
-      $('mode').value==='auto'?'Give a task to your model or use a connected tool.':'Your model assigns roles and divides the work.'
+      $('mode').value==='auto'?'Type your own task or choose a tool. Plan work for multiple deliverables.':'Your model assigns roles and divides the work.'
   text('explain',!selected&&!scanning?'Choose a model to chat, or try a search or a Windows action.':description)
  }
 }
@@ -170,10 +178,7 @@ function toolCard(panel,route,prompt){
  body.append(make('p',title))
  if(route.kind==='connect'){
   body.append(make('p','No account was opened and nothing was sent or changed. Choose an app and tool for this task, or inspect a window that’s already open.'))
-  addButton(actions,'Choose connection',()=>{
-   tab('work')
-   if($('workConnections').hidden)$('manageMcp').click()
-  })
+  addButton(actions,'Choose connection',()=>window.openMcpConnections(prompt))
   addButton(actions,'Inspect an open app',()=>window.openAccess({action:prompt}))
  }
  addButton(actions,'Edit request',()=>{
@@ -183,6 +188,8 @@ function toolCard(panel,route,prompt){
  panel.node.append(body,actions);scrollEnd()
 }
 async function directTask(route,prompt,panel,workerCount){
+ if(route.kind==='web'){window.prepareWebReader(route,panel);syncChat();return}
+ if(route.kind==='research'){window.prepareResearch(route,panel);syncChat();return}
  if(route.kind==='local'){window.prepareLocalSearch(route,panel);syncChat();return}
  if(route.kind==='limit'||route.kind==='connect'){toolCard(panel,route,prompt);return}
  const label={gallery:'Finding pictures',sources:'Finding sources',launch:'Looking up apps'}[route.kind]
@@ -224,6 +231,7 @@ function stageTask(route){
   case 'notepad':window.openNotepad({text:route.text});return true
   case 'calculator':tab('pc');$('expr').value=route.expr;$('expr').scrollIntoView({block:'center'});$('expr').focus();return true
   case 'access':window.openAccess({query:route.query,action:route.action});return true
+  case 'readers':window.openAccess({compare:true});return true
   default:return false
  }
 }
@@ -250,7 +258,7 @@ function syncChat(){
  const desks=$('mode').value==='desks'
  const api=selected?.provider.endsWith('API'),cloud=selected&&onlineModel(selected)
  const scope=[cloud?'Cloud · '+selected.provider+' receives the current request without chat history. Charges may apply.':api?'Prompts go to your server and may leave this device.':'',desks?'Send writes agent contributions to WSL editors and saves copies on Windows.':''].filter(Boolean).join(' ')
- text('scope',scope||'Text only. You decide which replies to save on this PC.')
+ text('scope',scope||($('mode').value==='auto'?'Ask a question or give a task. Review actions before they run.':'Local chat · Choose which replies to save on this PC.'))
  $('send').title='Send · Enter'+(scope?' · '+scope:'')
  const destinations=desks?(api?'Send to your server · Save in WSL and on Windows':'Send also saves WSL and Windows copies via '+guest().distro):api?'Send to your server · Prompts may leave this device':'Enter to send   ·   Shift + Enter for a new line'
  $('hint').dataset.busy=String(!!busy)
@@ -262,6 +270,7 @@ function syncChat(){
  window.syncStudioReview?.()
  window.syncWork?.()
  window.syncConnections?.()
+ window.taskQueue?.sync()
 }
 window.syncChat=syncChat
 $('cancel').onclick=()=>$('stop').click()
@@ -297,13 +306,19 @@ $('size').oninput=()=>{$('recommend').checked=false;sizing()}
 $('recommend').onchange=sizing
 $('mode').onchange=sizing
 $('prompt').oninput=syncChat
-for(const b of document.querySelectorAll('[data-prompt]'))b.onclick=()=>{
+window.draftTask=(prefix,fixed=false)=>{
+ if(busy||scanning)return
  const input=$('prompt')
- if(b.hasAttribute('data-fixed')&&input.value.trim()){notice('Finish or clear your draft before choosing this task.');input.focus();return}
- const next=b.dataset.prompt+input.value
+ tab('chat')
+ if(fixed&&input.value.trim()&&input.value.trim()!==prefix.trim()){
+  notice('Your draft is still here. Send or clear it before choosing another task.');input.focus();return
+ }
+ const next=fixed||!input.value.startsWith(prefix)?prefix+(fixed?'':input.value):input.value
  if(next.length>input.maxLength){notice('Your draft is too long to add this starter.');input.focus();return}
  input.value=next;input.focus();syncChat()
 }
+for(const b of document.querySelectorAll('[data-prompt]'))b.onclick=()=>window.draftTask(b.dataset.prompt,b.hasAttribute('data-fixed'))
+$('homeConnections').onclick=()=>window.openMcpConnections($('prompt').value)
 function scrollEnd(){$('stream').scrollTop=$('stream').scrollHeight}
 function evidence(name,anchor){
  const d=make('details')
@@ -317,9 +332,14 @@ function openReceipt(d){
  d.scrollIntoView({block:'start'})
 }
 function resetChat(){
- if((turns||$('prompt').value)&&!confirm('Clear the conversation from this window? Saved files and signed records stay on this PC.'))return
+ const workDrafts=window.hasWorkDrafts?.()
+ const queued=window.taskQueue?.hasPlans()
+ if((turns||$('prompt').value||workDrafts||queued)&&!confirm('Start a new chat and clear this conversation'+
+  (queued?', task queue and unsaved task edits':'')+
+  (workDrafts?', Work plan, unsaved draft revisions, feedback, file selections, tool suggestions and task arguments':'')+
+  '? Saved files and signed records stay on this PC.'))return
  action('New chat',async()=>{
- await invoke('new_thread');turns=0;clearHost();window.setWorkFigures?.('');$('messages').replaceChildren()
+ await invoke('new_thread');turns=0;clearHost();window.taskQueue?.reset();window.resetWorkSession?.();window.setWorkFigures?.('');$('messages').replaceChildren()
  $('welcome').hidden=$('starters').hidden=false
  $('prompt').value='';$('mode').value='auto';team();tab('chat')
  }).then(()=>$('prompt').focus())
@@ -333,6 +353,17 @@ $('prompt').onkeydown=e=>{
 }
 const agentEvents=window.__TAURI__.event.listen('agent-progress',({payload:{role,stage:state,text:body}})=>{
  if(!activeTurn||busy!=='Thinking')return
+ if(role==='Runtime'&&state==='ready'){
+  activeTurn.runtime=body
+  text('modelInfo',info(selected)+' · '+body)
+  return
+ }
+ if(state==='routing'){
+  activeTurn.status.textContent='Checking which tools fit your request…'
+  text('hint','Choosing between a reply and a task proposal')
+  return
+ }
+ if(state==='proposal'){if($('statusCoordinator'))text('statusCoordinator','Review');return}
  if(state==='assigned'){
  assignments=JSON.parse(body)
  const n=assignments.length
@@ -429,6 +460,82 @@ function showTurn(turn,panel){
  panel.node.append(controls)
  scrollEnd()
 }
+function confirmSelected(m){
+ if(!m)return false
+ if(onlineModel(m)||m.provider==='Bundled')return true
+ return confirm('Send to '+m.label+' ('+info(m)+')? '+(m.provider.endsWith('API')?'The server can forward your messages.':'Only load files you trust. Large models may use substantial RAM.'))
+}
+async function modelTurn(panel,prompt,mode,discussOnly=false){
+ const choice=selected
+ if(!choice||busy)throw Error('Choose a model to continue.')
+ let result,failed=false
+ const {status}=panel
+ await action('Thinking',async()=>{
+  clearHost()
+  activeTurn=panel
+  try{
+   await agentEvents
+   result=await invoke('converse',{model:choice.id,prompt,mode,count:mode==='single'||$('recommend').checked?0:Number($('size').value),...(discussOnly?{discussOnly:true}:{})})
+   if(result?.proposal){
+    if(mode!=='auto'||discussOnly||result.proposal.goal!==prompt||result.proposal.model!==choice.label)throw Error('Proposal does not match this request.')
+    presentTask(result.proposal,panel,choice)
+   }else showTurn(result,panel)
+  }catch(err){
+   failed=true
+   status.textContent='No final answer'
+   if(!$('prompt').value)$('prompt').value=prompt
+   for(const el of document.querySelectorAll('.member>small'))if(el.textContent==='Working')el.textContent='Stopped'
+   throw err
+  }finally{activeTurn=null}
+ })
+ if(failed)return false
+ if(result&&!result.proposal&&mode==='desks')await desktops(result)
+ else if(current==='chat')$('prompt').focus({preventScroll:true})
+ return !!result
+}
+function presentTask(proposal,panel,model){
+ const {goal}=proposal
+ const currentModel=()=>{
+  if(selected?.id!==model.id){
+   notice('The model changed. Select '+modelTitle(model)+' or send a new request.')
+   throw Error('Model changed')
+  }
+ }
+ const handlers={
+  async chat(){
+   currentModel()
+   if(!confirmSelected(model))throw Error('Declined')
+   team()
+   if(!await modelTurn(panel,goal,'single',true))throw Error('No reply')
+  },
+  async review({tool,subject,count}){
+   if(busy||scanning||tool!==proposal.tool||!panel.node.isConnected)throw Error('Request is no longer active.')
+   switch(tool){
+    case 'photos':{
+     const route={kind:'gallery',query:subject,count}
+     const num=window.taskIntent.workers(route,$('mode').value,$('recommend').checked,$('size').value)
+     await directTask(route,goal,panel,num);break
+    }
+    case 'research':await directTask({kind:'sources',query:subject},goal,panel);break
+    case 'local':window.prepareLocalSearch({mode:'names',query:subject},panel);break
+    case 'launch':await directTask({kind:'launch',query:subject},goal,panel);break
+    case 'control':window.openAccess({query:subject,action:goal});break
+    case 'notepad':window.openNotepad({text:subject});break
+    case 'office':window.openOffice('manual');break
+    case 'calculator':stageTask({kind:'calculator',expr:subject});break
+    case 'files':{
+     currentModel()
+     if($('prompt').value.trim()&&$('prompt').value!==goal&&!confirm('Replace the draft with this task to review a work plan?'))throw Error('Kept draft')
+     $('prompt').value=goal;syncChat();stageTask({kind:'work'});break
+    }
+    case 'audit':stageTask({kind:'files'});break
+    case 'approval':toolCard(panel,{kind:'connect'},goal);break
+    default:throw Error('Unknown tool proposal.')
+   }
+  }
+ }
+ window.presentProposal(proposal,panel,handlers)
+}
 $('composer').onsubmit=async e=>{
  e.preventDefault()
  const prompt=$('prompt').value.trim(),mode=$('mode').value
@@ -437,35 +544,27 @@ $('composer').onsubmit=async e=>{
  if(stageTask(route))return
  if(!route&&!selected)return
  const workerCount=route?.kind==='gallery'?window.taskIntent.workers(route,mode,$('recommend').checked,$('size').value):0
- if(!route&&!onlineModel(selected)&&selected.provider!=='Bundled'&&!confirm('Send to '+selected.label+' ('+info(selected)+')? '+(selected.provider.endsWith('API')?'The server can forward your messages.':'Only load files you trust. Large models may use substantial RAM.')))return
+ if(!route&&!confirmSelected(selected))return
  team()
  const node=line('','turn'),work=line('','contributions'),status=line('Connecting…','status')
  const panel={node,work,status}
  node.append(line(prompt,'question'),work,status)
  $('welcome').hidden=$('starters').hidden=true
  $('messages').append(node);$('prompt').value='';scrollEnd()
+ if(route?.kind==='queue'){
+  turns++
+  const count=mode==='single'?1:$('recommend').checked?0:Number($('size').value)
+  const model=selected&&confirmSelected(selected)?selected:null
+  if(window.prepareQueue)await window.prepareQueue({goal:prompt,model,count},panel)
+  else {status.textContent='The task planner is unavailable. No action started.';$('prompt').value=prompt}
+  syncChat();return
+ }
  if(route){
   turns++
   await directTask(route,prompt,panel,workerCount)
   return
  }
- let result
- await action('Thinking',async()=>{
- clearHost()
- activeTurn=panel
- try{
- await agentEvents
- result=await invoke('converse',{model:selected.id,prompt,mode,count:mode==='single'||$('recommend').checked?0:Number($('size').value)})
- showTurn(result,panel);turns++
- }catch(err){
- status.textContent='No final answer'
- $('prompt').value=prompt
- for(const el of document.querySelectorAll('.member>small'))if(el.textContent==='Working')el.textContent='Stopped'
- throw err
- }finally{activeTurn=null}
- })
- if(result&&mode==='desks')await desktops(result)
- else if(current==='chat')$('prompt').focus()
+ if(await modelTurn(panel,prompt,mode))turns++
 }
 
 let figures=''
@@ -634,11 +733,13 @@ function hostRun(id,expr,project=false){
  if(project)for(const row of $('nativePreview').querySelectorAll('details'))row.open=false
  text('pcResult',project?'Building CSV report · Esc to stop':'Running · Esc to stop')
  try{
+ const observe=!id&&!project?window.taskQueue?.capture('calculator',expr):null
  const done=await invoke('host_action',{id,expr,project,display:targetDisplay})
  text('pcResult',done.message)
  for(const file of hostOutputs)fileStatus(file,'Verified',true)
  if(id&&!project&&hostTurn?.id===id){for(const row of $('nativePreview').querySelectorAll('details'))row.open=true}
  const receipt=evidence('Windows · '+(project?'CSV report':id?'Notes':'Calculator'),done.anchor)
+ observe?.(done.anchor,receipt,'Calculation checked',true,'Calculator · '+expr+'\n'+done.message)
  window.attachWindowsReplay?.(receipt,done.anchor)
  $('pcReceipt').hidden=false;$('pcReceipt').onclick=()=>openReceipt(receipt)
  text('pcOpen',id?'Open files ↗':'Open receipts ↗')

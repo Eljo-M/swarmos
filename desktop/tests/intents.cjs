@@ -3,6 +3,31 @@
 'use strict'
 const assert=require('node:assert/strict')
 const {parse,workers}=require('../ui/intents.js')
+for(const text of ['Compare open windows','Inspect Paint and Calculator','Compare Word, Excel and PowerPoint',
+ 'Please inspect my two open apps','Check these apps: Trace Desk and CAD Editor',
+ 'Compare controls in Bambu Studio and VS Code side by side','Compare my running applications in parallel']){
+ assert.deepEqual(parse(text),{kind:'readers'},text)
+}
+for(const text of ['Compare cats and dogs','Compare Windows and Linux','Compare open windows and send screenshots',
+ 'Compare apps: Paint and change colors','Inspect Paint and open Calculator','Inspect Paint and Paint',
+ 'Inspect two apps and type hello','Do not inspect Paint and Calculator','Compare five windows',
+ 'Explain how to inspect Paint and Calculator','Check my calendar and send an email','Compare apps: file.exe and Paint']){
+ assert.notEqual(parse(text)?.kind,'readers',text)
+}
+assert.equal(parse('Inspect open windows').kind,'access')
+assert.deepEqual(parse('Deep research on solar photovoltaic energy'),{kind:'research',query:'solar photovoltaic energy',count:30})
+assert.deepEqual(parse('Find 30 papers about wind energy'),{kind:'research',query:'wind energy',count:30})
+assert.deepEqual(parse('Compare 8 scientific articles on star formation'),{kind:'research',query:'star formation',count:8})
+assert.equal(parse('Find 61 journal articles about wind energy').kind,'limit')
+assert.equal(parse('Do deep research into my passwords'),null)
+assert.equal(parse('Conduct deep research on cats and then post it'),null)
+for(const address of ['https://example.org','https://docs.python.org/how-to','https://docs.python.org/never.html.','https://docs.python.org/path!','https://docs.python.org/read?']){
+ assert.deepEqual(parse('Please read '+address),{kind:'web',urls:[address]})
+}
+assert.deepEqual(parse('Read this page: https://example.org/a and https://example.org/b'),{kind:'web',urls:['https://example.org/a','https://example.org/b']})
+for(const input of ['Do not read https://example.org/','Read https://example.org/ then send an email','Read https://example.org/a for me','Compare https://a.co https://b.co https://c.co https://d.co https://e.co']){
+ assert.equal(parse(input),null,input)
+}
 for(const text of ['pull up seven pictures of bunnies','Find 7 pictures of bunnies.',
  'Can you get me seven different photos of bunnies?', 'Seven pictures of bunnies',
  'please show me 7 distinct pics of bunnies','7 bunnies photos']){
@@ -17,6 +42,12 @@ assert.deepEqual(parse('Find twelve images of red pandas'),{kind:'gallery',query
 assert.deepEqual(parse('Show me a photo of Mount Everest'),{kind:'gallery',query:'Mount Everest',count:1})
 assert.deepEqual(parse('Find 3 flower pictures'),{kind:'gallery',query:'flower',count:3})
 assert.equal(parse('Find 20 photos of cats').kind,'limit')
+assert.deepEqual(parse('Could you dig up a few photos that show what a red panda looks like?'),{kind:'gallery',count:3,query:'red panda'})
+assert.deepEqual(parse('I need you to get three pictures showing Norwegian fjords for my geography class.'),{kind:'gallery',count:3,query:'Norwegian fjords'})
+assert.deepEqual(parse('Find five photos of garden paths for our presentation'),{kind:'gallery',count:5,query:'garden paths'})
+assert.equal(parse('Find four photos of my relatives for a school project'),null)
+assert.equal(parse('Settle a $200 invoice for our team.').kind,'connect')
+assert.equal(parse('Settle a debate about cats'),null)
 for(const text of ['Do not pull up 7 photos of bunnies','What if I want to find seven pictures of bunnies?',
  'Can you describe seven bunny pictures?','How do I search for pictures of cats?', 'We have seven pictures of bunnies.',
  'Translate "find seven pictures of bunnies" into Spanish', 'Write a poem about bunny pictures',
@@ -44,4 +75,23 @@ assert.deepEqual(parse('Search the contents of my files for quarterly results'),
 assert.deepEqual(parse('Find local files named invoice'),{kind:'local',mode:'names',query:'invoice'})
 assert.deepEqual(parse('Find duplicates in my folder'),{kind:'local',mode:'duplicates',query:''})
 assert.equal(parse('Open Notepad and type "North star"').text,'North star')
+for(const input of ['Open Paint and Notepad','Open Notepad and type hello, then open Calculator and calculate 19+4',
+ 'Type hello in Notepad, then open Calculator','Open paint and chrome','Run Calculator and open Notepad',
+ 'Open Chrome, Firefox and Edge','Please open the following apps: Word, Paint and Excel',
+ 'Open Notepad and type hello then delete the file','Launch Paint and use Calculator',
+ 'Open Paint and click File then open Calculator','Check my inbox and summarize it in Word',
+ 'Open Word, calculate 23+7 in Calculator and post a summary to Slack','Find 3 pictures of geese and open Paint',
+ 'Open Notepad and type "hello", then open Paint','Use Calculator and calculate 43 + 12, then open Paint']){
+ assert.deepEqual(parse(input),{kind:'queue'},input)
+}
+for(const input of ['Open Notepad and type “hello and open Paint”',"Open Notepad and type 'hello and open Paint'",
+ 'Open Notepad and type "hello and open Paint".'])assert.deepEqual(parse(input),{kind:'notepad',text:'hello and open Paint'})
+assert.deepEqual(parse('Open Notepad and type:\nhello\nthen open Paint'),{kind:'notepad',text:'hello\nthen open Paint'})
+assert.deepEqual(parse('Open Notepad and type “Do not open Paint and close Word”'),{kind:'notepad',text:'Do not open Paint and close Word'})
+assert.deepEqual(parse('Type hello in Notepad'),{kind:'notepad',text:'hello'})
+assert.deepEqual(parse('Write “hello and open Paint” in Notepad.'),{kind:'notepad',text:'hello and open Paint'})
+assert.deepEqual(parse('Use Calculator and calculate 43 + 12'),{kind:'calculator',expr:'43 + 12'})
+for(const input of ['Explain how to open Paint and Notepad','Open C:\\Private then open Paint',
+ 'Translate "Open Paint and Notepad"','Open Notepad and type hello, then open C:\\Users\\me',
+ 'Open Paint and then open https://example.test','What if I open Notepad then open Paint?'])assert.equal(parse(input),null,input)
 console.log('PASS explicit tool routes, count and safety boundaries')

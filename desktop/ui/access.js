@@ -12,7 +12,12 @@
  const normalized=s=>s.replace(/\r\n?/g,'\n')
  const plain=s=>typeof s==='string'?s.replace(/[\u0000-\u001f\u007f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g,'�'):''
  const name=w=>plain(w.app)+(w.title?' · '+plain(w.title):'')
+ const hosted=w=>/^(?:dotnet|pythonw?|pyw?|pypyw?|node(?:js)?|java(?:w|ws)?|rubyw?|perl|php(?:-cgi)?|lua(?:jit)?|wscript|cscript|powershell(?:_ise)?|pwsh|deno|bun|mshta|rundll32|autohotkey(?:u|a)?|autoit|msbuild|mono(?:-sgen)?|julia|cmd|conhost|electron|csi|fsi|tclsh|wish|rscript)[0-9._-]*$/i.test(w?.app||'')
  const sameWindow=(a,b)=>a&&b&&a.id===b.id&&a.app===b.app&&(a.title||'')===(b.title||'')
+ const readers=window.bindParallelAccess?.({windowsTask,resetList,proof,name,sameWindow})
+ let compareRequested=false
+ const readAnchor=a=>a?.v===1&&a.count===2&&/^[a-f0-9]{32}$/.test(a.run||'')&&
+  [a.nonce,a.public_key,a.final_hash].every(s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s))
  const position=c=>[c.x,c.y].every(Number.isSafeInteger)?'('+c.x+', '+c.y+')':''
  const limit=180000
  let windows=[],inspection=null,choice=null,screen='',due=0,expiry=0,approval=null,revision=0,listUntil=0
@@ -26,6 +31,18 @@
  frameButton.id='checkFrame'
  frameButton.setAttribute('aria-describedby','frameScope')
  $('accessTitleText').after(diagnostic)
+ const exact=make('div','','accessHead')
+ exact.hidden=true
+ const hint=make('small','Check for one exact control name in this window. Read-only.')
+ hint.id='exactScope'
+ exact.append(hint)
+ const exactButton=addButton(exact,'Check exact match',checkExact)
+ exactButton.id='checkExact'
+ exactButton.setAttribute('aria-describedby','exactScope')
+ $('accessIntent').after(exact)
+ const exactLabel=s=>typeof s==='string'&&s.length<=48&&/^[A-Za-z]+(?: [A-Za-z]+)*$/.test(s)&&!/[^A-Za-z ]/.test(s)
+ const exactEntries=(scope,s)=>scope&&exactLabel(s)?scope.controls.filter(c=>
+  exactLabel(c.label)&&c.label.toLowerCase()===s.toLowerCase()):[]
  let npStatus='',npChecking=false,npActive=false,npLast=-1
  const draft=()=>$('notepadText').value
  const safeDraft=()=>draft().trim()&&draft().length<=16000&&!/[\u0000-\u0008\u000b-\u001f\u007f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/.test(draft())
@@ -46,7 +63,9 @@
   for(const b of $('accessControls').children)b.setAttribute('aria-pressed','false')
  }
  function resetWindow(){
+  readers?.clear()
   deselect();inspection=null
+  exact.hidden=true;exactButton.disabled=true
   diagnostic.hidden=true;frameButton.disabled=true
   $('accessInspection').hidden=true
   $('accessQuery').parentElement.hidden=$('accessWindows').hidden=false
@@ -68,6 +87,8 @@
   if(screen&&!waiting&&Date.now()>=listUntil)resetList('Window list expired. Find windows again.')
   for(const el of document.querySelectorAll('#access button,#access input,#notepad button,#notepad textarea'))el.disabled=waiting
   diagnostic.hidden=!eligibleFrame(inspection?.window)
+  exact.hidden=!exactEntries(inspection,$('accessIntent').value).length||!!choice
+  exactButton.disabled=exact.hidden||waiting||readingDisplays||!d||Date.now()>=listUntil||!!approval
   frameButton.disabled=diagnostic.hidden||waiting||readingDisplays||!d||Date.now()>=listUntil||!!approval
   $('findWindows').disabled=waiting||!d
   if(!d&&!readingDisplays&&!windows.length)status('Choose a display to find open windows.')
@@ -77,15 +98,18 @@
   $('notepadPreview').disabled=waiting||npChecking||npStatus!=='ready'||!d||!safeDraft()
   text('notepadStatus',npChecking?'Checking…':npStatus==='ready'&&!d?'Choose a display':npStates[npStatus]||'Check Notepad before reviewing the draft.')
   $('approveAccess').disabled=waiting||!approval||!d||approval.expires_utc_ms<=Date.now()
+  readers?.lock(waiting||readingDisplays||!d||!!inspection||Date.now()>=listUntil)
  }
  const baseSync=window.syncConnections,baseLeave=window.leaveOffice,baseOffice=window.openOffice
  window.syncConnections=()=>{baseSync?.();sync()}
- window.leaveOffice=()=>{baseLeave?.();resetList();$('accessIntent').value='';$('accessQuery').value=''}
+ window.leaveOffice=()=>{baseLeave?.();compareRequested=false;resetList();$('accessIntent').value='';$('accessQuery').value=''}
  const goto=id=>{$(id).scrollIntoView({block:'nearest'});$(id).focus({preventScroll:true})}
  window.openOffice=(...args)=>{baseOffice(...args);goto('officeRefresh')}
- window.openAccess=({query='',action=''}={})=>{
+ window.openAccess=({query='',action='',compare=false}={})=>{
   if(busy)return
   tab('pc');resetList()
+  compareRequested=compare===true
+  if(compareRequested)status('Choose Find windows, then select two to four windows for a read-only comparison.')
   $('accessQuery').value=plain(query).slice(0,140)
   $('accessIntent').value=plain(action).slice(0,140)
   sync();goto($('findWindows').disabled?'display':'findWindows')
@@ -113,22 +137,41 @@
   const box=$('accessWindows')
   box.replaceChildren()
   const matches=windows.filter(w=>search('accessQuery',name(w)))
-  for(const w of matches)row(box,plain(w.app),plain(w.title)||'Title hidden',()=>inspect(w),'Inspect')
+  readers?.list(windows,matches)
+  for(const w of matches)row(box,plain(w.app),plain(w.title)||'Title hidden',()=>inspect(w),hosted(w)?'Read only':'Inspect')
   status(!windows.length?'No eligible windows found. Open an app on this display and try again.':
    matches.length?matches.length+' available · Inspect reads visible control names locally.':'No matches. Try a shorter app name.')
+  if(compareRequested){
+   if(windows.length>=2){readers?.open();compareRequested=false}
+   else status('Keep two or more different apps visible on this display, then refresh windows.')
+  }
   text('findWindows','Refresh windows');sync()
  }
- function showControls(){
+ function showControls(verified=null){
   deselect()
   const box=$('accessControls')
   box.replaceChildren()
   if(!inspection)return
   const w=inspection.window
   text('accessName',plain(w.app));text('accessTitleText',plain(w.title)||'Title hidden')
+  if(hosted(w)){
+   text('accessTitleText','Read only · The signature identifies the host executable. It does not authenticate the code running inside.')
+   for(const c of inspection.controls){
+    if(verified&&c!==verified)continue
+    if(!verified&&!search('accessIntent',[c.label,c.role,c.state].join(' ')))continue
+    const item=make('div','','accessRow')
+    item.append(make('b',plain(c.label)),make('small',[plain(c.role),plain(c.state),position(c)].filter(Boolean).join(' · ')))
+    box.append(item)
+   }
+   status(box.childElementCount+' visible · No actions available for this host.')
+   sync()
+   return
+  }
   for(const c of inspection.controls){
+   if(verified&&c!==verified)continue
    for(const op of c.actions){
-    if(!Object.hasOwn(verbs,op)||!search('accessIntent',[c.label,c.role,c.state,op,verbs[op]].join(' ')))continue
-    const b=row(box,plain(c.label),[plain(c.role),plain(c.state),position(c)].filter(Boolean).join(' · '),()=>{
+    if(!Object.hasOwn(verbs,op)||(!verified&&!search('accessIntent',[c.label,c.role,c.state,op,verbs[op]].join(' '))))continue
+    const b=row(box,plain(c.label),[verified?'Exact match':'',plain(c.role),plain(c.state),position(c)].filter(Boolean).join(' · '),()=>{
      deselect();choice={control:c,action:op};b.setAttribute('aria-pressed','true')
      $('accessSelection').hidden=false
      text('accessSelected',verbs[op]+' · '+plain(c.label))
@@ -145,10 +188,44 @@
     eligibleFrame(w)?'No supported actions. You can still request a local frame check.':'No supported controls. Choose another window or refresh the list.')
   sync()
  }
+ async function checkExact(){
+  if(exactButton.disabled||busy||readingDisplays||scanning||current!=='pc'||!inspection||approval||choice)return
+  const scope=inspection,w=scope.window,label=$('accessIntent').value,rev=revision,generation=stopGeneration
+  const matches=exactEntries(scope,label)
+  if(!matches.length)return
+  const fresh=()=>scope===inspection&&rev===revision&&current==='pc'&&generation===stopGeneration&&
+   screen&&screen===screenId(selectedScreen())&&windows.some(item=>sameWindow(item,w))&&
+   label===$('accessIntent').value&&Date.now()<listUntil&&!choice&&!approval
+  await action('Checking the control name',async()=>{
+   resetActivity()
+   try{
+    if(!await refreshDisplays(true)||!fresh())throw Error('Selection changed')
+    const p=await invoke('access_propose',{target:w.id,label})
+    if(!fresh()||!sameWindow(w,p?.window)||!readAnchor(p.anchor))throw Error('Window changed')
+    const c=matches[0],v=p.control
+    if(v!==null&&(matches.length!==1||!v||!['id','role','label','state','x','y'].every(k=>c[k]===v[k])||
+       !position(c)||c.actions.length!==1||!Object.hasOwn(verbs,c.actions[0])||
+       !Array.isArray(v.actions)||v.actions.length!==1||v.actions[0]!==c.actions[0]))throw Error('Control changed')
+    proof('Check exact Windows control',p.anchor)
+    // The observed match narrows the list. Deliberate row selection,
+    // review, native confirmation and foreground handoff remain separate.
+    showControls(v?c:null)
+    if(!hosted(w))status(v?'One exact match. Select it to review the action.':
+     'No unique match. Check the control names in the app before selecting one.')
+    text('pcResult',v?'Exact match · '+plain(c.label)+' · No action taken':'No unique match · No action taken')
+   }catch{
+    if(current==='pc'&&rev===revision){
+     resetList('Could not verify this control. Find windows again.')
+     text('pcResult','Control check stopped · No action taken')
+    }
+   }
+  })
+ }
  function proof(title,anchor){
   if(!anchor?.run)throw Error('Missing Windows receipt. Check the app directly.')
   const record=evidence(title,anchor)
   $('pcReceipt').hidden=false;$('pcReceipt').onclick=()=>openReceipt(record)
+  return record
  }
  function frameError(err){
   const message=String(err)
@@ -180,8 +257,7 @@
     const digest=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s)
     if(app!==w.app||!Number.isInteger(width)||!Number.isInteger(height)||width<100||height<60||
      width>4096||height>4096||width*height>4194304||!digest(sha256)||
-     anchor?.v!==1||anchor.count!==2||!/^[a-f0-9]{32}$/.test(anchor.run||'')||
-     ![anchor.nonce,anchor.public_key,anchor.final_hash].every(digest))throw Error('Missing evidence')
+     !readAnchor(anchor))throw Error('Missing evidence')
     proof('Local frame check · '+plain(w.app),anchor)
     $('hostDetails').hidden=false
     $('hostLog').prepend(line('RGBA frame · SHA-256 '+sha256,'entry'))
@@ -209,7 +285,7 @@
   })
  }
  $('accessQuery').oninput=()=>{if(windows.length)showWindows()}
- $('accessIntent').oninput=showControls
+ $('accessIntent').oninput=()=>showControls()
  $('accessText').oninput=$('notepadText').oninput=()=>{clearApproval();sync()}
  $('accessBack').onclick=()=>{resetWindow();showWindows();goto('accessQuery')}
  $('findWindows').onclick=()=>{
@@ -323,15 +399,21 @@
      throw Error('Selection changed or expired. Review again.')
     npActive=note;npLast=-1
     if(!note)text('pcResult','After Windows approval, switch to '+plain(p.window.app)+' within 10 seconds. Keep it in front.')
+    const observe=window.taskQueue?.capture(note?'notepad':'control',note?p.text:p.window.app)
     const result=await invoke(note?'notepad_run':'access_run',{approval:p.approval})
     if(note){
      if(result?.saved!==false||result.snapshot!=='Verified.txt'||!result.folder)throw Error('Check the Notepad draft directly.')
-     proof('Notepad · Verified copy',result.anchor)
+     const receipt=proof('Notepad · Verified copy',result.anchor)
+     observe?.(result.anchor,receipt,'Draft checked · Unsaved',true,'Notepad · '+p.filename+'\n'+p.folder+' / '+result.snapshot)
      text('pcResult','Verified.txt saved · Notepad draft unsaved')
      $('pcOpen').hidden=false;text('pcOpen','Open verified copy ↗');$('pcOpen').onclick=()=>reveal(result.folder)
     }else{
      if(!Object.hasOwn(labels,result?.status))throw Error('Check the app to confirm the outcome.')
-     proof('Windows action · '+verbs[p.action],result.anchor)
+     const receipt=proof('Windows action · '+verbs[p.action],result.anchor)
+     observe?.(result.anchor,receipt,verbs[p.action]+' · '+labels[result.status],
+      result.status==='verified'?'review':false,
+      name(p.window)+'\n'+plain(p.control.role)+' · '+plain(p.control.label)+' '+position(p.control)+'\n'+
+       (p.action==='write'?'Text · '+plain(p.text)+'\n':'')+plain(result.message))
      text('pcResult',labels[result.status]+' · '+plain(result.message))
     }
    })

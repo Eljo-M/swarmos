@@ -2,6 +2,8 @@
 //! One public Commons lookup, then bounded independent image workers. A worker
 //! cannot begin a download until the UI consumes its current one-shot ticket.
 mod commons;
+mod replay;
+pub use replay::{ReplayPin, Recording};
 #[cfg(test)]
 mod tests;
 use crate::{
@@ -70,6 +72,9 @@ struct Photo {
 }
 #[derive(Serialize)]
 pub struct Done {
+    timeline_version: u8,
+    #[serde(skip)]
+    pin: ReplayPin,
     anchor: Anchor,
     photos: Vec<Photo>,
     folder: String,
@@ -256,7 +261,7 @@ impl Pool<'_> {
                             running(self.stop)?;
                             audit::directory(self.dir)?;
                             create(&path, &pic.data)?;
-                            if fs::read(&path).map_err(|_| "Could not check the saved photo.")?
+                            if replay::read(&path, 4 * 1024 * 1024)?
                                 != pic.data
                             {
                                 return Err("Photo changed during save.".into());
@@ -329,7 +334,7 @@ fn write_checked(dir: &Path, name: &str, data: &[u8]) -> Result<String> {
     audit::directory(dir)?;
     let path = dir.join(name);
     create(&path, data)?;
-    if fs::read(&path).map_err(|_| "Cannot read back the record.")? != data {
+    if replay::read(&path, data.len())? != data {
         return Err("Saved record changed.".into());
     }
     Ok(hash(data))
@@ -356,7 +361,9 @@ fn execute(
     )?;
     let ph = write_checked(&dir, "plan.json", &plan)?;
     let receipts = dir.join("receipts.jsonl");
-    let chain = Chain::new(&receipts, &run, &hash(audit::token()), key)?;
+    let chain = Chain::new(&receipts, &run, &hash(audit::token()), key.clone())?;
+    let recorder = replay::Recorder::new();
+    let emit = |step: Step| recorder.emit(step, &emit);
     let log = Log {
         plan: ph.clone(),
         policy: hash(POLICY),
@@ -457,11 +464,10 @@ fn execute(
         .into_inner()
         .map_err(|_| "Could not finalize the gallery.")?
         .anchor;
-    proof::verify(
-        &fs::read(&receipts).map_err(|_| "Could not read the gallery evidence.")?,
-        &anchor,
-    )?;
+    let original = replay::read(&receipts, 1024 * 1024)?;
+    proof::verify(&original, &anchor)?;
     write_checked(&dir, "anchor.json", &bytes(&anchor)?)?;
+    let pin = recorder.seal(base, r, &photos, complete, &anchor, key, &ph, &original)?;
     let status = failure.unwrap_or_else(|| {
         if complete {
             "Saved with sources in this workspace.".into()
@@ -471,6 +477,8 @@ fn execute(
     });
     let message = format!("{} of {} pictures · {}", photos.len(), r.count, status);
     Ok(Done {
+        timeline_version: 1,
+        pin,
         anchor,
         photos,
         folder,
@@ -499,8 +507,20 @@ pub async fn gallery_run(
         for photo in &done.photos{
             t.gallery_links.insert((done.anchor.run.clone(),photo.meta.slot),photo.meta.source.clone());
         }
+        t.gallery_replays.insert(done.anchor.run.clone(),done.pin.clone());
+        if done.photos.len()==request.count && !stop.load(Ordering::SeqCst){
+            t.handoffs.photos(&request.query,request.count,&done.anchor);
+        }
         t.chat.exports.insert(done.folder.clone(),base.join(&done.folder));
         Ok(done)
+    }).await
+}
+
+#[tauri::command]
+pub async fn gallery_replay(app: tauri::AppHandle, state: State<'_, Session>, run: String) -> Result<Recording> {
+    work(state,move |t,stop|{
+        let pin=t.gallery_replays.get(&run).ok_or("This gallery is no longer available in this session.")?;
+        pin.open(&root(&app)?,&run,stop)
     }).await
 }
 

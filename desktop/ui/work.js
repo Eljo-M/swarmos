@@ -29,6 +29,9 @@
  let jobs=[],source=null,table='',pending=null,result=null,chosen=0,active=false,receipt=null
  let reviewing=false,reviewActive=false,runPlan=null,started=false,planningNote=''
  let planError=''
+ let revision=null
+ const writing=tool=>['page','mail','checklist','report'].includes(tool)
+ const modelStamp=()=>JSON.stringify([selected?.id,selected?.provider,selected?.label])
  window.availableOfficeWork=()=>result?.complete?result:null
  const workFields=['workGoal','workFind','workReplace']
  const bytesOf=value=>new TextEncoder().encode(value).length
@@ -56,6 +59,20 @@
   $('workEdit').disabled=frozen
   $('openWorkOffice').hidden=!delivery||!result?.complete
   $('openWorkOffice').disabled=frozen
+  $('reviseDraft').disabled=frozen
+  $('cancelRevision').hidden=!revision
+  $('cancelRevision').disabled=frozen
+  for(const node of $('revisionEditor').querySelectorAll('input,textarea,button'))node.disabled=frozen
+  if(revision){
+   text('revisionModel',summarize())
+   const length=Array.from(revisionGoal()).length
+   const scope=onlineModel(selected)?'Online model · Windows will ask before sending. Charges may apply.':
+    selected?.provider.endsWith('API')?'Your model server may send requests off this PC.':
+    selected?'The model runs locally.':'Select a model to continue.'
+   text('revisionScope',length.toLocaleString()+' / 2,400 characters including feedback. '+scope)
+   $('revisionScope').classList.toggle('overLimit',length>2400)
+   $('workPreview').disabled=frozen
+  }
   for(const id of ['workOpen','workReceipt','reviewWork']){
    $(id).hidden=!delivery||!result||(id==='reviewWork'&&(!result.complete||result.results.length>4))
    $(id).disabled=frozen
@@ -200,7 +217,7 @@
    typeof j.tool==='string'&&Object.hasOwn(tools,j.tool)&&(j.after===null||Number.isInteger(j.after)&&j.after>=0&&j.after<i))
  }
  async function propose(){
-  if(busy||scanning||!selected||!goal())return
+  if(revision||busy||scanning||!selected||!goal())return
   if(jobs.length&&!confirm('Replace the current task list with a new model proposal?'))return
   if(!onlineModel(selected)&&selected.provider!=='Bundled'&&!confirm('Request a plan from '+summarize()+'? '+describe()+' Source files are excluded.'))return
   const data={goal:goal(),model:modelId(),count:Number($('workCount').value)}
@@ -230,6 +247,12 @@
    }
   })
   if(planError&&current==='work')$('workPlan').focus()
+  else if(current==='work'&&jobs.length&&$('workJobs').getBoundingClientRect().bottom>$('workEditor').getBoundingClientRect().bottom){
+   const heading=$('teamPlan')
+   heading.tabIndex=-1
+   heading.focus({preventScroll:true})
+   heading.closest('.workHeading').scrollIntoView({block:'start'})
+  }
  }
  $('workPlan').onclick=propose
  function editPlan(){
@@ -249,8 +272,48 @@
   if(!started)begin()
   sync()
  }
+ window.stageQueueWork=(task,mcp)=>{
+  if(busy||scanning||active||revision||!task)return false
+  if(result?.complete&&!$('workDelivery').hidden){
+   if(!confirm('Start the next task in Work? This replaces the current plan and draft history in this view. Saved files and receipts remain available.'))return false
+   const figures=table
+   window.resetWorkSession()
+   table=figures;text('tableSummary',table)
+  }
+  if(window.hasWorkDrafts()){
+   if(goal()!==task||!$('workDelivery').hidden||mcp!==uses('mcp'))return false
+  }else{
+   started=true
+   $('workGoal').value=task
+   $('workCount').value='1'
+   if(mcp)jobs=[{role:'Operator',task,tool:'mcp',after:null}]
+   redraw();changed()
+  }
+  tab('work')
+  if(mcp&&$('workConnections').hidden)$('manageMcp').click()
+  else $('workGoal').focus()
+  return true
+ }
+ window.openMcpConnections=(request='')=>{
+  if(busy||scanning||active)return
+  if(revision){tab('work');workStatus('Go back to the original draft before managing connections.');return}
+  if(!$('workDelivery').hidden){
+   if(!confirm('Return to the editable plan to manage connections? Saved files and receipts stay on this PC.'))return
+   editPlan()
+  }
+  tab('work')
+  if(request.trim()&&!jobs.length&&!goal()){
+   $('workGoal').value=request
+   changed()
+  }
+  if(request.trim()&&goal()!==request.trim())workStatus('Your existing plan is unchanged. The new request stays in Chat.')
+  const panel=$('workConnections')
+  if(panel.hidden)$('manageMcp').click()
+  else $('mcpName')?.focus()
+ }
  $('planWork').onclick=()=>{
   if(scanning||busy)return
+  if(revision){tab('work');workStatus('Finish or cancel the revision first. Your request stays in Chat.');return}
   const target=$('prompt').value.trim()
   if(target&&(jobs.length||goal())&&target!==goal()){
    if(!confirm('Use this chat request for a new plan? Any unsaved plan edits will be cleared.'))return
@@ -265,7 +328,15 @@
   if(target&&selected)propose()
   else if(!goal())$('workGoal').focus()
  }
+ // This is a fresh request. Never clone a previous model assignment, rendered
+ // text, upstream task, connection, file selection, warning or old feedback.
+ function revisionGoal(){
+  return $('revisionBrief').value.trim()+'\n\nRevision feedback:\n'+$('revisionFeedback').value.trim()
+ }
  function payload(){
+  if(revision)return {goal:revisionGoal(),model:modelId(),jobs:[{
+   role:$('revisionRole').value.trim(),tool:revision.tool,task:$('revisionTitle').value.trim(),after:null
+  }],bindings:[],find:'',replace:''}
   return {goal:goal(),model:modelId(),jobs:jobs.map(({role,task,tool,after})=>({role,task:task.trim(),tool,after})),
     bindings:jobs.flatMap((job,slot)=>job.tool==='mcp'&&job.binding?[{...job.binding,slot}]:[]),
     find:uses('edit')?$('workFind').value:'',replace:uses('edit')?$('workReplace').value:''}
@@ -278,7 +349,10 @@
  function reviewPlan(p){
   const box=$('workApprovals')
   box.replaceChildren()
-  box.append(make('b',goal()),line(p.note||'One-time approval for this plan.'))
+  const uses=key=>p.jobs.some(j=>j.tool===key)
+  if(revision)box.append(make('b','New file · Brief and feedback'),make('pre',revisionGoal()),line('The old draft and prior instructions are excluded. Your original file stays unchanged.'))
+  else box.append(make('b',goal()))
+  box.append(line(p.note||'One-time approval for this plan.'))
   for(const [i,job] of p.jobs.entries()){
    const row=line('','reviewJob')
    row.append(make('b',(i+1)+' · '+job.role+' → '+tools[job.tool][0]),
@@ -286,7 +360,8 @@
    box.append(row)
   }
   if(p.jobs.some(job=>!local(job))){
-   box.append(make('b','Model · '+p.model_label),line('Model tasks receive the goal, their assigned role and task, and any linked draft or numeric TSV. Local file inspections and edits share no source data.'))
+   box.append(make('b','Model · '+p.model_label),line(revision?'This model receives the brief, feedback, role and new title shown above.':
+     'Model tasks receive the goal, their assigned role and task, and any linked draft or numeric TSV. Local file inspections and edits share no source data.'))
    if(onlineModel(selected))box.append(line('Cloud writing tasks go to '+selected.provider+' after Windows confirmation. Provider charges may apply.','risk'))
    else if(selected?.provider.endsWith('API'))box.append(line('This endpoint can send prompts beyond your computer.','risk'))
   }
@@ -307,6 +382,7 @@
   digest.append(make('summary','Plan SHA-256'),make('pre',p.plan_hash));box.append(digest)
  }
  $('workPreview').onclick=async()=>{
+  if(revision)return previewRevision()
   if(busy||!jobs.length)return
   if(!goal())return problem('Enter a goal for the team.',$('workGoal'))
   for(const [i,j] of jobs.entries()){
@@ -329,17 +405,24 @@
   const data=payload()
   if(uses('edit')&&(!data.find||data.find===data.replace||bytesOf(data.find)>8192||bytesOf(data.replace)>8192))
    return problem('Supply one literal change. Each field must fit within 8 KiB.',$('workFind'))
+  await requestPreview(data)
+ }
+ async function requestPreview(data){
+  const stamp=modelStamp(),context=revision
   pending=null
   await action('Checking plan',async()=>{
    workStatus('Checking the plan and file destinations…')
    try{
     const p=await invoke('work_preview',data)
-    if(!p?.plan_hash||!p.folder||!validateJobs(p.jobs)||p.jobs.length!==jobs.length||p.files?.length!==jobs.length||
+    if(!p?.plan_hash||!p.folder||!validateJobs(p.jobs)||p.jobs.length!==data.jobs.length||p.files?.length!==data.jobs.length||
       p.jobs.some((job,i)=>['role','tool','task','after'].some(key=>job[key]!==data.jobs[i][key])))
      throw Error('The proposed file plan is incomplete.')
-    if(current!=='work'||JSON.stringify(payload())!==JSON.stringify(data))return
+    if(current!=='work'||revision!==context||stamp!==modelStamp()||JSON.stringify(payload())!==JSON.stringify(data)){
+     workStatus('The request changed. Review the plan again.');return
+    }
+    if(revision&&p.folder===result.folder)throw Error('The new draft needs a separate folder.')
     reviewPlan(p)
-    pending={...p,request:JSON.stringify(data)}
+    pending={...p,request:JSON.stringify(data),stamp,brief:revision?$('revisionBrief').value.trim():data.goal}
    }catch(e){workStatus('Check the plan before continuing.');throw e}
   })
   if(pending&&current==='work'){
@@ -349,8 +432,81 @@
  $('reviseWork').onclick=()=>{pending=null;$('workConfirm').close();sync()}
  $('workConfirm').oncancel=()=>{pending=null;sync()}
 
+ const revisionFields=['revisionBrief','revisionRole','revisionTitle','revisionFeedback']
+ for(const id of revisionFields)$(id).oninput=changed
+ $('revisionModel').onclick=()=>$('library').click()
+ $('originalFolder').onclick=()=>{if(revision&&!busy)reveal('work-'+revision.run)}
+ $('originalReceipt').onclick=()=>{if(revision&&!busy)openReceipt(revision.proof)}
+ $('jumpOriginal').onclick=()=>$('revisionText').focus()
+ $('jumpFeedback').onclick=()=>$('revisionFeedback').focus()
+ $('reviseDraft').onclick=()=>{
+  if(busy||active||revision||current!=='work'||$('workDelivery').hidden||!receipt||!runPlan?.brief)return
+  const product=result?.results.find(r=>r.slot===chosen)
+  if(!product||!writing(product.tool))return
+  revision={run:result.anchor.run,proof:receipt,tool:product.tool,product,brief:runPlan.brief}
+  pending=null
+  $('workDelivery').hidden=true
+  $('revisionEditor').hidden=false
+  $('revisionEditor').scrollTop=0
+  $('revisionBrief').value=revision.brief
+  $('revisionRole').value='Writer'
+  $('revisionTitle').value=$('revisionFeedback').value=''
+  text('revisionTitleLabel',product.tool==='mail'?'New email subject':'New title')
+  text('revisionFormat','One agent · '+tools[product.tool][0])
+  text('revisionFile',product.file)
+  text('revisionText',product.text)
+  $('revisionText').scrollTop=0
+  workStatus('Enter a title and feedback, then review the new file request.')
+  sync();$('revisionTitle').focus()
+ }
+ function clearRevision(){
+  revision=null;$('revisionEditor').hidden=true
+  for(const id of revisionFields)$(id).value=''
+  for(const id of ['revisionFile','revisionText','revisionScope','revisionFormat','revisionModel'])text(id,'')
+ }
+ $('cancelRevision').onclick=()=>{
+  if(busy||!revision)return
+  if(($('revisionTitle').value||$('revisionFeedback').value||$('revisionBrief').value!==revision.brief||
+     $('revisionRole').value!=='Writer')&&!confirm('Discard your unsaved revision title, brief edits and feedback? The original file will stay unchanged.'))return
+  pending=null;clearRevision()
+  $('workDelivery').hidden=false
+  sync();showArtifact(chosen)
+  workStatus('Original files unchanged.')
+  $('reviseDraft').focus()
+ }
+ async function previewRevision(){
+  if(busy||scanning||current!=='work'||!revision||revision.run!==result?.anchor.run||!writing(revision.tool))return
+  const data=payload(),job=data.jobs[0]
+  if(!$('revisionBrief').value.trim())return problem('Describe the original goal.',$('revisionBrief'))
+  if(!/^[a-zA-Z]{1,24}$/.test(job.role))return problem('Use a role with 1–24 letters and no spaces.',$('revisionRole'))
+  if(!validateJobs(data.jobs)||/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/.test(job.task))
+   return problem('Use 3–240 characters on one line for the new title or subject.',$('revisionTitle'))
+  if(!$('revisionFeedback').value.trim())return problem('Describe what should change.',$('revisionFeedback'))
+  if(Array.from(data.goal).length>2400)return problem('Shorten the brief or feedback to fit 2,400 characters together.',$('revisionFeedback'))
+  if(!selected)return problem('Choose the model for the new draft.',$('revisionModel'))
+  await requestPreview(data)
+ }
+ function commitRevision(plan){
+  const {run,proof,product}=revision
+  const item=make('details')
+  item.append(make('summary',product.file),make('p','Original draft · Untrusted model output'),make('pre',product.text))
+  const links=line('','revLinks')
+  addButton(links,'Original folder ↗',()=>{if(!busy)reveal('work-'+run)})
+  addButton(links,'Original receipt',()=>{if(!busy)openReceipt(proof)})
+  item.append(links)
+  $('revisionList').prepend(item);$('revisionHistory').hidden=false
+  const data=JSON.parse(plan.request)
+  clearRevision()
+  $('workGoal').value=data.goal
+  $('workCount').value='1'
+  jobs=data.jobs;planError=''
+  window.clearMcpOffers?.()
+  $('workConnections').hidden=true;$('manageMcp').setAttribute('aria-expanded','false')
+  redraw()
+ }
+
  let lanes=[]
- const progressSteps={waiting:'Waiting',working:'Working',verified:'File verified',failed:'Failed',blocked:'Blocked'}
+ const progressSteps={waiting:'Waiting',working:'Working',verified:'File integrity checked',failed:'Failed',blocked:'Blocked'}
  function progress(e){
   if(!active||!e||!Number.isInteger(e.slot)||!lanes[e.slot]||!Object.hasOwn(progressSteps,e.stage))return
   const lane=lanes[e.slot]
@@ -360,7 +516,7 @@
   lane.detail.textContent=e.message||lane.job.task
   if(e.slot===chosen)showArtifact(chosen)
   const finished=lanes.filter(l=>l.stage==='verified').length
-  workStatus(finished+' of '+lanes.length+' files verified · Esc to stop')
+  workStatus('File integrity checked · '+finished+' of '+lanes.length+' · Esc to stop')
  }
  const eventsReady=window.__TAURI__.event.listen('work-step',({payload:e})=>progress(e)).then(()=>true,()=>false)
  function showArtifact(i){
@@ -368,6 +524,20 @@
   const lane=lanes[i]
   for(const [n,l] of lanes.entries())l.button.setAttribute('aria-pressed',String(i===n))
   const product=result?.results.find(r=>r.slot===i)
+  const draft=product&&!local(lane.job)
+  $('reviseDraft').hidden=!draft||!writing(product.tool)||revision!==null
+  const state=$('artifactStatus')
+  state.hidden=!product
+  state.replaceChildren()
+  if(product){
+   state.append(make('span','File integrity checked'))
+   if(draft)state.append(make('span','Draft · Check content','artifactDraft'))
+  }
+  const notes=Array.isArray(product?.review)?product.review.filter(n=>typeof n==='string'):[]
+  const warnings=$('artifactReview')
+  warnings.hidden=!notes.length
+  warnings.replaceChildren()
+  if(notes.length)warnings.append(make('strong','Check before sharing'),...notes.map(note=>make('div',note)))
   text('artifactName',product?.file||lane.path)
   text('artifactText',product?.text??(lane.job.task+'\n\n'+lane.state.textContent+' · '+lane.detail.textContent))
   $('artifactText').scrollTop=0
@@ -393,13 +563,18 @@
  $('workRun').onclick=async()=>{
   if(!pending||busy||!$('workConfirm').open)return
   $('workConfirm').close()
-  if(pending.request!==JSON.stringify(payload())){changed();return}
+  if(current!=='work'||pending.stamp!==modelStamp()||pending.request!==JSON.stringify(payload())){
+   changed();workStatus('The request or model changed. Review the plan again.');return
+  }
+  if(revision)commitRevision(pending)
   runPlan=pending;pending=null;result=null;receipt=null
   const stopAt=stopGeneration
   active=true;startWork(runPlan)
   await action('Running work',async()=>{
    try{
     if(!await eventsReady||stopAt!==stopGeneration)throw Error('Stopped before starting work.')
+    const kind=uses('mcp')?'approval':jobs.some(j=>writing(j.tool))?'files':''
+    const observe=kind?window.taskQueue?.capture(kind,goal()):null
     const done=await invoke('work_run',{approval:runPlan.plan_hash})
     if(!done?.anchor?.run||done.folder!==runPlan.folder||!Array.isArray(done.results)||
      (done.complete!==false&&done.results.length!==lanes.length)||new Set(done.results.map(r=>r.slot)).size!==done.results.length||
@@ -410,6 +585,10 @@
     for(const r of result.results){
      progress({slot:r.slot,stage:'verified',message:r.file})
      lanes[r.slot].detail.textContent=r.file
+     if(!local(lanes[r.slot].job)||r.review?.length){
+      lanes[r.slot].state.textContent='Draft · Check content'
+      lanes[r.slot].state.classList.add('artifactDraft')
+     }
     }
     if(!result.complete){
      for(const [slot,lane] of lanes.entries()){
@@ -423,6 +602,14 @@
      chosen=result.results[0]?.slot??0
     }
     receipt=evidence('Work · '+goal().slice(0,70),done.anchor)
+    if(observe&&done.plan_hash===runPlan.plan_hash){
+     const scopes=(runPlan.mcp||[]).map(c=>c.label+' · '+c.tool+' → '+c.destination)
+     const files=done.results.map(r=>r.file+' · SHA-256 '+r.hash)
+     observe(done.anchor,receipt,result.complete?
+       (kind==='approval'?'Tool response recorded':'Files checked · Draft'):'Partial output',
+       result.complete?'review':false,[...scopes,done.folder,...files,
+        kind==='approval'?'Review the response in Work. A response alone cannot establish an external change.':'Review each draft in Work.'].join('\n'))
+    }
     workStatus((result.complete?'':'Incomplete · ')+done.message+(lanes.length>4?' Windows review supports up to four agents.':''))
     showArtifact(chosen)
    }catch(err){
@@ -448,6 +635,23 @@
   $('pcMain').classList.remove('workOnly')
  }
  window.leaveWorkReview=leaveReview
+ window.hasWorkDrafts=()=>!!(jobs.length||revision||result||source||goal()||$('workFind').value||$('workReplace').value||
+  window.mcpOfferCount?.()||$('offerTool')?.value||$('offerKind')?.value)
+ window.resetWorkSession=()=>{
+  leaveReview()
+  clearRevision()
+  jobs=[];lanes=[];source=null;table='';pending=null;result=null;receipt=null;runPlan=null
+  chosen=0;started=false;planError='';planningNote=''
+  $('workEditor').hidden=false;$('workDelivery').hidden=true
+  $('workInputs').open=$('sourceDetails').open=$('workFigures').open=false
+  $('revisionHistory').hidden=true;$('revisionHistory').open=false
+  for(const id of workFields)$(id).value=''
+  for(const id of ['runGoal','workProgress','workApprovals','artifactName','artifactStatus','artifactReview','artifactText',
+    'artifactHash','sourceName','sourceExcerpt','tableSummary','revisionList','reviewWorkFiles','reviewWorkScope'])$(id).replaceChildren()
+  text('workSource','Choose source file')
+  window.clearMcpOffers?.()
+  redraw();workStatus('')
+ }
  $('backWork').onclick=()=>tab('work')
  $('reviewWork').onclick=()=>{
   if(!result?.complete||result.results.length>4||busy)return
@@ -464,7 +668,9 @@
    const type={checklist:'Checklist',mail:'Unsent draft',table:'Table',inspect:'File details'}[r.tool]||'Plain text'
    const copy=' → Agent-'+(r.slot+1)+'.txt'
    const extra=['mail','checklist'].includes(r.tool)?' · Keep changes → Reviewed-'+(r.slot+1)+'.txt':''
-   item.append(make('summary',r.role+' · '+type+' · '+r.file+copy+extra),make('pre',r.text))
+   item.append(make('summary',r.role+' · '+type+' · '+r.file+copy+extra))
+   if(Array.isArray(r.review)&&r.review.length)item.append(make('p',r.review.join(' ')))
+   item.append(make('pre',r.text))
    $('reviewWorkFiles').append(item)
   }
   resetActivity();tab('panels');sync()

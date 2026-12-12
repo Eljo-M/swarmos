@@ -1,0 +1,83 @@
+/* SPDX-License-Identifier: MIT */
+.rsReader{
+ container-type:inline-size;padding:18px;margin:8px 0;border-radius:16px;
+ border:1px solid var(--edge);background:var(--panel);overflow-wrap:anywhere;user-select:text
+}
+.rsReader h3,.rsReader h4{color:var(--fg);font-weight:600;letter-spacing:-.35px;margin:0;line-height:1.4;unicode-bidi:plaintext}
+.rsScope{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:1px 10px}
+.rsScope details[open]{flex-basis:100%}
+.rsReader h3{font-size:18px}
+.rsReader h4{font-size:17px}
+.rsReader .rsNote{color:var(--dim);font-size:13px;margin:9px 0 0;line-height:1.55;unicode-bidi:plaintext}
+.rsReader .rsBar,.rsLine,.rsProgress{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.rsBar:not(:first-child),.rsProgress:not(:empty){margin-top:13px}
+.rsActions:empty{display:none}
+.rsBar h3{flex:1;min-width:min(182px,100%)}
+.rsBar .rsBack{margin-left:auto}
+.rsReader .rsBar button{white-space:normal;font-size:12px;line-height:1.4;min-height:33px;padding:6px 10px}
+.rsBar [aria-pressed=true]{background:var(--shade);color:var(--accent)}
+.rsBar [aria-pressed=true]:focus-visible,.rsBar [aria-pressed=true]:hover{border-color:currentColor}
+.rsReader :is(label,small),.rsCount,.rsOrigin,.rsBar span{font-size:12px;color:var(--dim);line-height:1.5}
+.rsProgress small+small{border-left:1px solid var(--edge);padding-left:8px}
+.rsFields,.rsTools{display:grid;grid-template-columns:minmax(0,1fr) 108px;gap:9px;margin-top:15px}
+.rsFields label{min-width:0}
+.rsFields input{margin-top:4px}
+.rsTools{grid-template-columns:minmax(0,1fr) 155px}
+.rsReader :is(input,select){
+ width:100%;display:block;min-width:0;font:14px/1.5 'Segoe UI Variable Text','Segoe UI',sans-serif;
+ border-radius:8px;border:1px solid var(--edge);background:var(--base);color:var(--fg);padding:8px 10px
+}
+.rsReader select{font-size:13px;cursor:pointer}
+.rsReader select.rsHistory{margin-bottom:14px}
+.rsReader .rsFeedback:not(:empty){color:var(--warn);margin-top:11px;font-size:13px}
+.rsReader .rsPartial{color:var(--fg)}
+.rsStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:14px;padding-block:12px;border-block:1px solid var(--edge)}
+.rsStats>div+div{border-left:1px solid var(--edge);padding-left:16px}
+.rsStats b{display:block;font-size:24px;line-height:1.2;letter-spacing:-.5px;font-weight:550;font-variant-numeric:tabular-nums}
+.rsStats>div:nth-child(2) b,.rsLine .rsKind{color:var(--accent)}
+.rsCount{margin-top:9px;font-variant-numeric:tabular-nums}
+.rsList{
+ list-style:none;margin:12px 0 0;padding:0;border-radius:12px;
+ background:var(--base);border:1px solid var(--edge)
+}
+.rsList li{padding:17px 18px}
+.rsList li+li{border-top:1px solid var(--edge)}
+.rsLine{justify-content:space-between;gap:6px;margin-bottom:7px}
+.rsList li .rsNote{margin-top:4px}
+.rsList blockquote{font-size:15px;line-height:1.6;margin:13px 0;padding-left:13px;border-left:2px solid var(--accent);unicode-bidi:plaintext}
+.rsReader code{display:block;margin-top:6px;font:12px/1.55 Consolas,monospace;color:var(--dim);unicode-bidi:isolate}
+.rsReader .rsDoi{user-select:all;margin-top:10px}
+.rsCopyStatus:not(:empty){display:block;margin-top:9px}
+.turn .rsReader details{margin-top:9px;padding:0;min-width:0}
+.turn .rsReader summary{cursor:pointer;font-size:12px;line-height:1.5}
+.turn .rsReader summary:is(:hover,:focus-visible){color:var(--fg)}
+.rsOrigin p{margin-top:8px}
+@container(max-width:440px){
+ .rsBar h3{flex-basis:100%}
+ .rsTools{grid-template-columns:minmax(0,1fr) 118px;margin-top:10px}
+ .rsTools :is(input,select){padding:7px;font-size:12px}
+ .rsFields{grid-template-columns:minmax(0,1fr) 90px}
+ .rsReader label,.rsReader small{font-size:11px}
+ .rsStats{padding-block:7px;margin-top:9px}
+ .rsStats>div+div{padding-left:8px}
+ .rsReader .rsScope details{margin-top:3px}
+ .rsReader .rsNote,.rsCount{font-size:12px;margin-top:6px}
+ .rsReader .rsCount{font-size:11px}
+ .rsStats b{font-size:21px}
+ .rsList li{padding:13px 12px}
+ .rsList blockquote{font-size:14px;padding-left:10px}
+ .rsReader h4{font-size:16px}
+ .rsReader .rsBar{gap:6px}
+ .rsReader .rsBar button{padding:6px 8px}
+}
+@media(max-height:680px){
+ .rsReader{padding-block:10px}
+ .rsStats{padding-block:5px;margin-top:7px}
+ .rsStats b{display:inline;font-size:18px;margin-right:7px}
+ .rsStats small,.rsReader .rsNote,.rsBar span,.rsCount{font-size:12px}
+ .rsReader .rsNote,.rsReader .rsOrigin,.rsList,.rsCount,.rsTools{margin-top:5px}
+ .rsReader :is(input,select){padding-block:6px}
+ .rsList li{padding-block:10px}
+}
+@media(max-width:480px){.rsReader{padding:13px}}
+.rsLocators pre{max-height:15rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}

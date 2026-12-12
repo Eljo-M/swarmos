@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: MIT
+//! Only trusted Rust success paths publish observations. The webview can
+//! reference these by run ID but cannot create or modify them.
+use super::*;
+
+#[derive(Clone)]
+pub(super) struct Observation {
+    pub(super) anchor: Anchor,
+    pub(super) seq: u64,
+    pub(super) scope: String,
+    pub(super) summary: String,
+    tool: &'static str,
+}
+fn canonical(tool: &str, subject: &str, count: usize) -> String {
+    let text = match tool {
+        "office" | "control" | "launch" => {
+            let s = subject.trim().to_ascii_lowercase();
+            s.strip_prefix("microsoft ").unwrap_or(&s).to_string()
+        }
+        "calculator" => subject.replace(' ', "").replace('×', "*").replace('−', "-"),
+        _ => subject.to_owned(),
+    };
+    hash(format!("queue.result.v1/{tool}/{count}/{text}"))
+}
+
+impl Journal {
+    fn observed(
+        &mut self,
+        a: &Anchor,
+        tool: &'static str,
+        subject: &str,
+        count: usize,
+        summary: String,
+    ) {
+        if self.revisions.is_empty()
+            || subject.trim().is_empty()
+            || self.results.contains_key(&a.run)
+            || self.revisions.values().any(|v| {
+                v.accepted
+                    .values()
+                    .any(|item| item.observation.anchor.run == a.run)
+            })
+        {
+            return;
+        }
+        let scope = canonical(tool, subject, count);
+        if !self.revisions.values().any(|r| {
+            r.jobs.iter().enumerate().any(|(i, job)| {
+                !r.accepted.contains_key(&i)
+                    && job.after.is_none_or(|p| r.accepted.contains_key(&p))
+                    && job.tool == tool
+                    && canonical(tool, &job.subject, job.count) == scope
+            })
+        }) {
+            return;
+        }
+        if self.results.len() >= LIMIT {
+            if let Some(id) = self
+                .results
+                .iter()
+                .min_by_key(|(_, s)| s.seq)
+                .map(|(k, _)| k.clone())
+            {
+                self.results.remove(&id);
+            }
+        }
+        let seq = self.next();
+        self.results.insert(
+            a.run.clone(),
+            Observation {
+                anchor: a.clone(),
+                seq,
+                scope,
+                tool,
+                summary,
+            },
+        );
+    }
+    pub(crate) fn launch(&mut self, name: &str, a: &Anchor) {
+        self.observed(
+            a,
+            "launch",
+            name,
+            1,
+            "Windows accepted a launch request. No visible window or app action was confirmed."
+                .into(),
+        )
+    }
+    pub(crate) fn control(
+        &mut self,
+        name: &str,
+        role: &str,
+        label: &str,
+        action: &str,
+        a: &Anchor,
+    ) {
+        self.observed(a,"control",name,1,format!("{name} · {action} on {label} ({role}) returned a verified state. Confirm this is the intended control."))
+    }
+    pub(crate) fn calculator(&mut self, expr: &str, a: &Anchor) {
+        self.observed(
+            a,
+            "calculator",
+            expr,
+            1,
+            "Calculator returned the expected value for the expression.".into(),
+        )
+    }
+    pub(crate) fn notepad(&mut self, text: &str, a: &Anchor) {
+        self.observed(
+            a,
+            "notepad",
+            text,
+            1,
+            "The verified copy matches the draft. Notepad remains unsaved.".into(),
+        )
+    }
+    pub(crate) fn office(&mut self, files: &[String], a: &Anchor) {
+        let [name] = files else { return };
+        let app = match name.as_str() {
+            "Brief.docx" => "Word",
+            "Table.xlsx" => "Excel",
+            _ => return,
+        };
+        self.observed(
+            a,
+            "office",
+            app,
+            1,
+            format!("{name} was saved and verified. Check that its contents meet the task."),
+        )
+    }
+    pub(crate) fn work(&mut self, (goal, external): (String, bool), done: &crate::dispatch::Done) {
+        if !done.complete
+            || !done.issues.is_empty()
+            || done.results.is_empty()
+            || external != done.results.iter().any(|r| r.tool == "mcp")
+        {
+            return;
+        }
+        let summary = if external {
+            "A connected tool returned a response. Confirm its actual effect separately."
+        } else {
+            "The local files match their signed hashes. Check the contents before accepting."
+        };
+        self.observed(
+            &done.anchor,
+            if external { "approval" } else { "files" },
+            &goal,
+            1,
+            summary.into(),
+        )
+    }
+    pub(crate) fn photos(&mut self, query: &str, count: usize, a: &Anchor) {
+        self.observed(
+            a,
+            "photos",
+            query,
+            count,
+            format!(
+                "{count} image previews were saved with source records. Check their relevance."
+            ),
+        )
+    }
+    pub(crate) fn research(&mut self, query: &str, count: usize, a: &Anchor) {
+        self.observed(a,"research",query,1,format!("{count} indexed abstracts were collected. Full articles and factual claims were not verified."))
+    }
+    pub(crate) fn local(&mut self, query: &str, count: usize, a: &Anchor) {
+        if count > 0 {
+            self.observed(a,"local",query,1,format!("{count} filename matches were observed at search time. No file contents are transferred."))
+        }
+    }
+}
+
+impl Observation {
+    pub(super) fn matches(&self, j: &Row) -> bool {
+        self.tool == j.tool && self.scope == canonical(&j.tool, &j.subject, j.count)
+    }
+    pub(super) fn verify(&self, base: &Path, t: &Task, stop: &AtomicBool) -> Result<()> {
+        running(stop)?;
+        let (prefix, last, status) = match self.tool {
+            "launch" => ("launch", "launch.request", "observed"),
+            "control" => ("access", "access.readback", "verified"),
+            "notepad" => ("windows", "notepad.snapshot", "verified"),
+            "calculator" => ("windows", "windows.0.Calculator.equalButton", "verified"),
+            "office" => ("windows", "office.complete", "verified"),
+            "files" | "approval" => ("work", "work.complete", "verified"),
+            "photos" => ("photos", "gallery.finish", "verified"),
+            "research" => ("research", "research.collection", "observed"),
+            "local" => ("find", "local.find", "observed"),
+            _ => return Err(SCOPE.into()),
+        };
+        let a = &self.anchor;
+        let rows = ledger(base, prefix, a)?;
+        let r = rows.last().ok_or(BAD)?;
+        check(r.tool_invocations == [last] && r.status == status)?;
+        let dir = base.join(format!("{prefix}-{}", a.run));
+        match self.tool {
+            "files" | "approval" => {
+                let done = t.desk.finished.get(&a.run).ok_or(BAD)?;
+                check(bytes(&done.anchor)? == bytes(a)?)?;
+                done.validated_outputs(base)?;
+            }
+            "research" => {
+                let entry = t.research.get(&a.run)?;
+                check(entry.complete && bytes(&entry.anchor)? == bytes(a)?)?;
+            }
+            "photos" => {
+                t.gallery_replays
+                    .get(&a.run)
+                    .ok_or(BAD)?
+                    .open(base, &a.run, stop)?;
+            }
+            "calculator" => {
+                crate::windows::replay::load(&dir, a)?;
+            }
+            "launch" | "control" | "notepad" | "office" => {
+                check(hash(read_output(&dir.join("plan.json"), 65536)?) == r.plan_hash)?;
+                if self.tool == "notepad" {
+                    check(
+                        hash(read_output(&dir.join("Verified.txt"), 65536)?) == r.post_state_hash,
+                    )?;
+                } else if self.tool == "office" {
+                    let (app, name) = if self.scope == canonical("office", "Word", 1) {
+                        ("Word", "Brief.docx")
+                    } else {
+                        ("Excel", "Table.xlsx")
+                    };
+                    let saved = rows
+                        .iter()
+                        .find(|s| {
+                            s.tool_invocations == [format!("office.{app}.save")]
+                                && s.status == "verified"
+                        })
+                        .ok_or(BAD)?;
+                    check(
+                        hash(read_output(&dir.join(name), 8 * 1024 * 1024)?)
+                            == saved.post_state_hash,
+                    )?;
+                }
+            }
+            _ => {}
+        }
+        running(stop)
+    }
+}

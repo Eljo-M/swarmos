@@ -17,12 +17,17 @@ mod online;
 mod permissions;
 mod planner;
 mod proof;
+mod queue;
+mod research;
+mod research_export;
+mod router;
 mod seats;
 mod source_tool;
 mod sources;
 mod studio;
 #[cfg(test)]
 mod tests;
+mod web_reader;
 mod windows;
 mod work_products;
 use audit::{Job, Outcome, Plan, Preview};
@@ -45,11 +50,15 @@ struct Task {
     reports: Option<PathBuf>,
     displays: Vec<windows::Display>,
     desk: dispatch::Workspace,
+    handoffs: queue::handoff::Journal,
     connections: mcp::Catalog,
     access: windows::access::State,
     local_search: local_search::State,
+    research: research::Cache,
+    research_pending: Option<research_export::Pending>,
     source_revisions: std::collections::HashSet<u64>,
     gallery_links: std::collections::HashMap<(String, usize), String>,
+    gallery_replays: std::collections::HashMap<String, gallery::ReplayPin>,
     notepad_pending: Option<windows::notepad::Plan>,
     office_pending: Option<windows::office::Plan>,
     project_pending: Option<studio::Plan>,
@@ -90,7 +99,11 @@ fn root(app: &tauri::AppHandle) -> Result<PathBuf> {
 }
 #[tauri::command]
 fn halt(state: State<Session>) {
-    state.stop.store(true, Ordering::SeqCst)
+    state.stop.store(true, Ordering::SeqCst);
+    if let Ok(mut t) = state.task.try_lock() {
+        t.access = Default::default();
+        t.research_pending = None;
+    };
 }
 #[tauri::command]
 async fn choose(state: State<'_, Session>, sample: bool) -> Result<Option<Preview>> {
@@ -234,6 +247,7 @@ async fn reveal(app: tauri::AppHandle, state: State<'_, Session>, kind: String) 
             key if key.starts_with("notes-")
                 || key.starts_with("windows-")
                 || key.starts_with("photos-")
+                || key.starts_with("research-")
                 || key.starts_with("work-") =>
             {
                 t.chat
@@ -356,11 +370,18 @@ async fn converse(
     prompt: String,
     mode: String,
     count: usize,
-) -> Result<chat::Turn> {
+    discuss_only: Option<bool>,
+) -> Result<router::Reply> {
     work(state, move |t, stop| {
         if count>4 || prompt.trim().is_empty() || prompt.chars().count()>2400 || !matches!(mode.as_str(),"auto"|"swarm"|"desks"|"single"){return Err("Check the message and selected team.".into())}
-        let max=if mode=="single"{2}else{4+if count==0{4}else{count}};
-        permissions::selected(&app,t,&model,"Send the current message, any figures included in it and contributions from this turn to prepare a reply.",max,stop)?;
+        let consider=mode=="auto"&&!discuss_only.unwrap_or(false)&&router::candidate(&prompt);
+        let max=if mode=="single"{2}else{4+if count==0{4}else{count}}+usize::from(consider);
+        let purpose=if consider{
+            "Send the current message and any included figures to suggest a tool or team, and contributions from this turn to prepare a reply. A suggestion does not authorize any tool."
+        }else{
+            "Send the current message, any figures included in it and contributions from this turn to prepare a reply."
+        };
+        permissions::selected(&app,t,&model,purpose,max,stop)?;
         chat::ask(
             &app,
             &root(&app)?,
@@ -369,6 +390,7 @@ async fn converse(
             &prompt,
             &mode,
             count,
+            consider,
             stop,
         )
     })
@@ -377,14 +399,18 @@ async fn converse(
 #[tauri::command]
 async fn new_thread(state: State<'_, Session>) -> Result<()> {
     work(state, move |t, _| {
+        t.handoffs = Default::default();
         t.desk.pending = None;
         t.desk.source = None;
         t.office_pending = None;
         t.notepad_pending = None;
         t.access = Default::default();
         t.local_search = Default::default();
+        t.research = Default::default();
+        t.research_pending = None;
         t.source_revisions.clear();
         t.gallery_links.clear();
+        t.gallery_replays.clear();
         t.chat.turns.clear();
         t.chat.analysis = None;
         Ok(())
@@ -471,6 +497,9 @@ async fn host_action(
                 let _ = app.emit("host-step", event);
             },
         )?;
+        if turn.is_none() && !stop.load(Ordering::SeqCst) {
+            t.handoffs.calculator(&expr, &done.anchor);
+        }
         t.windows_runs
             .insert(done.anchor.run.clone(), done.anchor.clone());
         t.chat.exports.insert(done.folder.clone(), dir);
@@ -526,9 +555,13 @@ async fn office_run(
             .office_pending
             .take()
             .ok_or("Review the Office plan again.")?;
+        let apps = plan.preview.files.clone();
         let (done, path) = windows::office::run(&root(&app)?, t, plan, &approval, stop, |event| {
             let _ = app.emit("office-step", event);
         })?;
+        if !stop.load(Ordering::SeqCst) {
+            t.handoffs.office(&apps, &done.anchor);
+        }
         t.chat.exports.insert(done.folder.clone(), path);
         Ok(done)
     })
@@ -704,9 +737,13 @@ async fn work_run(
         if let Some((model,limit))=plan.model_use(){
             permissions::confirm_model(&app,model,"Send the approved project goal and model assignments, including any linked draft or aggregate table.",limit,stop)?;
         }
+        let scope = plan.handoff_scope();
         let done = dispatch::run(&root(&app)?, plan, &approval, stop, |event| {
             let _ = app.emit("work-step", event);
         })?;
+        if !stop.load(Ordering::SeqCst) {
+            t.handoffs.work(scope, &done);
+        }
         t.chat.exports.insert(
             format!("work-{}", done.anchor.run),
             PathBuf::from(&done.folder),
@@ -768,6 +805,10 @@ fn main() {
             launch::launch_app,
             local_search::local_find,
             local_search::local_reveal,
+            research::research_collect,
+            research_export::research_preview,
+            research_export::research_export,
+            web_reader::web_read,
             permissions::online_saved,
             permissions::online_connect,
             permissions::online_models,
@@ -778,6 +819,7 @@ fn main() {
             gallery::gallery_run,
             gallery::gallery_pick,
             gallery::gallery_source,
+            gallery::gallery_replay,
             profile_csv,
             host_action,
             windows_replay,
@@ -793,6 +835,9 @@ fn main() {
             windows::capture::capture_once,
             windows::access::access_list,
             windows::access::access_inspect,
+            windows::access::access_propose,
+            windows::access::parallel::parallel_preview,
+            windows::access::parallel::parallel_run,
             windows::access::access_preview,
             windows::access::access_run,
             windows::notepad::notepad_status,
@@ -807,6 +852,9 @@ fn main() {
             displays,
             inventory,
             converse,
+            queue::queue_plan,
+            queue::handoff::queue_revision,
+            queue::handoff::queue_accept,
             new_thread,
             save_turn,
             write_desks,

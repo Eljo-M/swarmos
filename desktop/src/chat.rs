@@ -851,8 +851,9 @@ pub fn ask(
     prompt: &str,
     mode: &str,
     count: usize,
+    consider: bool,
     stop: &AtomicBool,
-) -> Result<Turn> {
+) -> Result<crate::router::Reply> {
     let bounds = team_bounds(mode, count)?;
     let swarm = bounds.is_some();
     let source = c
@@ -923,7 +924,10 @@ pub fn ask(
         let _ = app.emit("agent-progress", Progress { role, stage, text });
     };
     emit("Model", "connecting", &source.label);
-    let (conn, _guard) = connect(source, swarm, stop)?;
+    let (conn, guard) = connect(source, swarm, stop)?;
+    if let Some(host)=&guard{
+        emit("Runtime","ready",host.device.as_deref().unwrap_or("CPU"));
+    }
     let messages = |role: &str, system: &str, extra: &str, limit: usize| {
         let m = [
             json!({"role":"system","content":format!("{system} Only produce text. Do not claim to have used tools, verified facts, or changed the computer. Follow the current request's language and output format. Otherwise respond in the user's language.")}),
@@ -941,6 +945,18 @@ pub fn ask(
         state = next;
         Ok(())
     };
+    // No quoted material, previous chat, files or tool output is a source of
+    // authority for a proposal. Reuse the loaded model for a plain reply.
+    if consider && analysis.is_none() && checked.is_none() && !translate && !continuation(goal) {
+        emit("Coordinator","routing","");
+        let choice=crate::router::consider(&conn,goal,source,stop,&mut log)?;
+        if let Some(choice)=choice{
+            verify(&fs::read(dir.join("receipts.jsonl")).map_err(|e|e.to_string())?,&chain.anchor)?;
+            create(&dir.join("anchor.json"),&bytes(&chain.anchor)?)?;
+            emit("Coordinator","proposal","");
+            return Ok(choice.finish(goal,source,chain.anchor))
+        }
+    }
     let mut agents = vec![];
     let mut checked_parts = Vec::new();
     let mut omitted = false;
@@ -1146,7 +1162,7 @@ pub fn ask(
     if c.turns.len() > 24 {
         c.turns.remove(0);
     }
-    Ok(turn)
+    Ok(crate::router::Reply::Text(turn))
 }
 pub fn save(base: &Path, c: &mut Conversation, id: &str) -> Result<Anchor> {
     let t = c

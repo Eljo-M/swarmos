@@ -127,6 +127,9 @@
      throw Error('Could not confirm this launch. Check the desktop before trying again.')
     accepted=true
     const receipt=evidence('Launch request · '+app.name,done.anchor)
+    const exact=s=>aliases.get(normalized(s))||normalized(s)
+    if(exact(query)===exact(app.name))panel.observe?.(query,done.anchor,receipt,'Launch accepted','review',
+     app.name+' · '+app.kind+' · ID '+app.id.slice(0,12)+'\nWindows accepted the launch request. Check that the intended app opened.')
     status.textContent='Windows · Launch request accepted'
     status.classList.add('complete')
     root.replaceChildren(make('h3',app.name),summary,scope,alternatives)

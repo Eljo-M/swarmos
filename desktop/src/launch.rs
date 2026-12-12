@@ -619,7 +619,13 @@ pub async fn launch_app(
     state: State<'_, Session>,
     id: String,
 ) -> Result<Outcome> {
-    work(state, move |_, stop| run(&app, stop, id)).await
+    work(state, move |t, stop| {
+        let result=run(&app,stop,id)?;
+        if result.status=="accepted" && !stop.load(Ordering::SeqCst){
+            t.handoffs.launch(&result.name,&result.anchor);
+        }
+        Ok(result)
+    }).await
 }
 
 #[cfg(test)]

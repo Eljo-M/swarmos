@@ -4,6 +4,7 @@
 mod execute;
 mod formats;
 mod planning;
+mod review;
 #[cfg(test)]
 mod tests;
 use crate::{
@@ -135,6 +136,8 @@ pub struct Workspace {
 }
 #[derive(Serialize, Clone)]
 pub struct Product {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub review: Vec<&'static str>,
     pub slot: usize,
     pub role: String,
     pub tool: String,
@@ -409,6 +412,9 @@ fn commitment(slot: usize, lane: &Lane, file: &str, call: &mcp::Bound) -> Result
     ))?))
 }
 impl Plan {
+    pub(crate) fn handoff_scope(&self) -> (String, bool) {
+        (self.goal.clone(), !self.calls.is_empty())
+    }
     // Recompute before using the private execution inputs, including fields
     // deliberately omitted from the values returned to the renderer.
     fn digest(&self) -> Result<String> {

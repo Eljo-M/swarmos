@@ -332,6 +332,28 @@ strong{font-size:.9rem;margin-right:.65rem}pre{white-space:pre-wrap;font: .94rem
 @media print{:root{--ink:#000;--bg:#fff;--accent:#222;--line:#aaa;--card:#fff;color-scheme:light}main{padding:0}body{font-size:11pt}h1{font-size:25pt}}
 "#;
 
+// Pair a single layer of bold markers while escaping every byte of content.
+// Unmatched markers stay literal. No HTML, images or links come from the model.
+fn emphasis(mut s: &str) -> String {
+    let mut html = String::with_capacity(s.len());
+    while let Some((plain, rest)) = s.split_once("**") {
+        html.push_str(&escape(plain));
+        let Some((bold, tail)) = rest.split_once("**") else {
+            html.push_str("**");
+            s = rest;
+            break;
+        };
+        if bold.trim().is_empty() {
+            html.push_str(&format!("**{}**", escape(bold)));
+        } else {
+            html.push_str(&format!("<strong>{}</strong>", escape(bold)));
+        }
+        s = tail;
+    }
+    html.push_str(&escape(s));
+    html
+}
+
 fn page(title: &str, blocks: &[Block<'_>]) -> String {
     let title = escape(title);
     let hash = STANDARD.encode(Sha256::digest(CSS.as_bytes()));
@@ -345,15 +367,20 @@ fn page(title: &str, blocks: &[Block<'_>]) -> String {
 "#
     );
     let mut in_list = false;
-    for block in blocks {
+    for (index, block) in blocks.iter().enumerate() {
+        if index == 0
+            && matches!(block,Block::Heading(label) if escape(label).eq_ignore_ascii_case(&title))
+        {
+            continue;
+        }
         let item = matches!(block, Block::Item(..));
         if item != in_list {
             html.push_str(if item { "<ul>\n" } else { "</ul>\n" });
         }
         in_list = item;
         match block {
-            Block::Heading(label) => html.push_str(&format!("<h2>{}</h2>\n", escape(label))),
-            Block::Line(label) => html.push_str(&format!("<p>{}</p>\n", escape(label))),
+            Block::Heading(label) => html.push_str(&format!("<h2>{}</h2>\n", emphasis(label))),
+            Block::Line(label) => html.push_str(&format!("<p>{}</p>\n", emphasis(label))),
             Block::Code(code) => {
                 html.push_str(&format!("<pre><code>{}</code></pre>\n", escape(code)))
             }
@@ -363,7 +390,7 @@ fn page(title: &str, blocks: &[Block<'_>]) -> String {
                     Some(false) => "<strong>To do</strong> ",
                     None => "",
                 };
-                html.push_str(&format!("<li>{status}{}</li>\n", escape(label)));
+                html.push_str(&format!("<li>{status}{}</li>\n", emphasis(label)));
             }
         }
     }
@@ -376,6 +403,20 @@ fn page(title: &str, blocks: &[Block<'_>]) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn page_emphasis_escapes_raw_text_and_keeps_the_approved_title_once() {
+        let p = render(
+            "page",
+            "邀请 & News",
+            "# 邀请 & News\nBring **gloves**, **<img src=x>**.\n- **未完成",
+        )
+        .unwrap();
+        let text = file(&p);
+        assert_eq!(text.matches("邀请 &amp; News").count(), 2); // metadata and h1
+        assert!(text.contains("Bring <strong>gloves</strong>, <strong>&lt;img src=x&gt;</strong>."));
+        assert!(!text.contains("<img"));
+        assert!(text.contains("<li>**未完成</li>"));
+    }
     use super::*;
 
     fn file(p: &Product) -> &str {

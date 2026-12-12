@@ -25,6 +25,8 @@ async function check(browser,width,light){
   window.__TAURI__={event:{listen:async()=>()=>{}},core:{invoke:async(cmd,args)=>{
    if(cmd==='inventory')return [{id:'fixture',label:'Qwen2.5-0.5B-Instruct-Q4_K_M',provider:'Bundled',bytes:491400032,parts:1}]
    if(cmd==='displays')return []
+   if(cmd==='mcp_catalog')return []
+   if(cmd==='notepad_status')return {notepad:'missing'}
    if(cmd==='office_status')return {excel:'missing',word:'missing'}
    if(cmd==='compute_info'&&JSON.stringify(args)==='{}')return {mode:'auto',threads:4,ram_mib:8192,free_mib:4096,vulkan:false,can_gpu:false,adapters:[],recommend_4b:false}
    unexpected.push(cmd)
@@ -40,6 +42,20 @@ async function check(browser,width,light){
  try{
   await p.goto(root+'index.html')
   await p.waitForFunction(()=>!scanning&&selected)
+  await el('#prompt').fill('solar panels')
+  await el('[data-prompt="Deep research on "]').press('Enter')
+  assert.equal(await el('#prompt').inputValue(),'Deep research on solar panels')
+  await el('#homeConnections').press('Enter')
+  assert(await p.evaluate(()=>current==='work'&&!$('workConnections').hidden&&document.activeElement.id==='mcpName'&&
+   $('workGoal').value===$('prompt').value&&!unexpected.length))
+  await p.keyboard.press('Control+k')
+  for(const q of ['MCP','connections','Excel','research','website','agents','Paint','Notepad']){
+   await el('#actionSearch').fill(q)
+   assert(await el('#actionList [role=option]').count()>0,'Missing action for '+q)
+  }
+  await p.keyboard.press('Enter')
+  assert(await p.evaluate(()=>current==='pc'&&$('notepad').open&&!unexpected.length))
+  await p.evaluate(()=>{tab('chat');$('prompt').value='';syncChat()})
   await p.evaluate(()=>{
    window.proposeFixture=(tool,subject,count)=>{
     tab('chat')

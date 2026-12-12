@@ -377,6 +377,11 @@ fn schedule(
                     step(emit, i, "verified", format!("{file} saved and read back."));
                     states[i] = Status::Done;
                     results.push(Product {
+                        review: if job.inference() {
+                            review::scan(&plan.goal, &job.tool, &text)
+                        } else {
+                            vec![]
+                        },
                         slot: i,
                         role: job.role.clone(),
                         tool: job.tool.clone(),
@@ -498,7 +503,7 @@ pub fn run(
     if read(&plan.dir.join("anchor.json"), 4096)? != bytes(&anchor)? {
         return Err("Stored receipt anchor changed. Inspect the workspace.".into());
     }
-    let message = if !plan.calls.is_empty() {
+    let mut message = if !plan.calls.is_empty() {
         format!("{} of {} files verified. Tool results are server reports. Confirm external changes in the connected apps.",results.len(),plan.preview.jobs.len())
     } else if plan
         .model
@@ -522,6 +527,18 @@ pub fn run(
             plan.preview.jobs.len()
         )
     };
+    let flagged = results.iter().filter(|p| !p.review.is_empty()).count();
+    if flagged != 0 {
+        message.push_str(&format!(
+            " Review details in {flagged} draft{}.",
+            if flagged == 1 { "" } else { "s" }
+        ));
+    } else if results
+        .iter()
+        .any(|p| plan.preview.jobs[p.slot].inference())
+    {
+        message.push_str(" Check draft facts before sharing.");
+    }
     let mut done = Done {
         seal: String::new(),
         complete,

@@ -490,6 +490,7 @@ pub async fn notepad_run(
 ) -> Result<Completed> {
     work(state, move |t, stop| {
         let plan = t.notepad_pending.take().ok_or(CHANGED)?;
+        let text = plan.preview.text.clone();
         let base = root(&app)?;
         let done = run(&base, t, plan, &approval, stop, |step| {
             let _ = app.emit("notepad-step", step);
@@ -497,6 +498,9 @@ pub async fn notepad_run(
         t.chat
             .exports
             .insert(done.folder.clone(), base.join(&done.folder));
+        if !stop.load(Ordering::SeqCst) {
+            t.handoffs.notepad(&text, &done.anchor);
+        }
         Ok(done)
     })
     .await

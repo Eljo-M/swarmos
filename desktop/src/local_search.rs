@@ -915,6 +915,9 @@ pub async fn local_find(
             let _ = app.emit("local-find-step", step);
         })?;
         t.local_search.current = Some(selection);
+        if request.mode == Mode::Names && !results.findings.truncated && !stop.load(Ordering::SeqCst) {
+            t.handoffs.local(&request.query, results.findings.total, &results.anchor);
+        }
         Ok(Some(results))
     })
     .await

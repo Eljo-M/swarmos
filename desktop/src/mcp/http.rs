@@ -35,7 +35,7 @@ const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", MODERN];
 
 // Limit HTTPS to public addresses. Treat special-use and transition prefixes
 // conservatively, including IPv4 mappings, NAT64, Teredo and 6to4.
-fn public(ip: IpAddr) -> bool {
+pub(crate) fn public(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v) => !matches!(
             v.octets(),
@@ -60,7 +60,7 @@ fn public(ip: IpAddr) -> bool {
         }
     }
 }
-fn safe_domain(host: &str) -> bool {
+pub(crate) fn safe_domain(host: &str) -> bool {
     let suffix = host.rsplit('.').next().unwrap_or("");
     host.len() <= 253
         && host.contains('.')
