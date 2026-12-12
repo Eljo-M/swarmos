@@ -19,6 +19,24 @@
   buttons[mode]=button
  }
  const desc=line('For this session only. Server and cloud models use their own settings.','computeHelp')
+ const budget=line('','computeBudget'),cap=make('input'),value=make('output')
+ const label=make('label','CPU limit')
+ const hint=line('Applies to the next local model launch, including GPU mode. VRAM is managed separately.','computeHelp')
+ cap.type='range';cap.min='10';cap.max='90';cap.step='5';cap.id='computeCap'
+ label.htmlFor=cap.id;value.setAttribute('for',cap.id);value.id='computePercent'
+ hint.id='computeBudgetHint';cap.setAttribute('aria-describedby',hint.id)
+ budget.append(label,cap,value,hint)
+ const validCap=n=>Number.isSafeInteger(n)&&n>=10&&n<=90&&n%5===0
+ function showCap(n){
+  cap.value=String(n);value.textContent=n+'%'
+  cap.setAttribute('aria-valuetext',n+' percent CPU limit')
+ }
+ cap.oninput=()=>showCap(cap.valueAsNumber)
+ cap.onchange=()=>{
+  const n=cap.valueAsNumber
+  if(request||!last||cap.disabled||!picker.open||local.hidden||!validCap(n)||last.cpu_percent===n)return
+  update(last.mode,n)
+ }
  const status=line('','computeStatus')
  status.id='computeStatus';status.setAttribute('role','status')
  const details=make('details','','computeDetails')
@@ -29,12 +47,13 @@
  refresh.id='computeRefresh';refresh.setAttribute('aria-label','Refresh local hardware information')
  head.append(make('b','GGUF runner'),switches)
  toolbar.prepend(details)
- card.append(head,desc,toolbar,status)
+ card.append(head,desc,budget,toolbar,status)
  $('choices').before(card)
  let last=null,request=null
  const size=n=>Number.isSafeInteger(n)&&n>=0
  function verified(info){
   if(!info||!Object.hasOwn(modes,info.mode)||!size(info.threads)||!info.threads||
+     info.cpu_percent!==undefined&&!validCap(info.cpu_percent)||
      !size(info.ram_mib)||!size(info.free_mib)||info.free_mib>info.ram_mib||
      ['vulkan','can_gpu','recommend_4b'].some(k=>typeof info[k]!=='boolean')||
      !Array.isArray(info.adapters)||info.adapters.some(a=>typeof a?.name!=='string'||
@@ -50,6 +69,9 @@
    button.disabled=!!request||!last||key==='gpu'&&!last.can_gpu
   }
   refresh.disabled=!!request
+  budget.hidden=!validCap(last?.cpu_percent)
+  cap.disabled=!!request||budget.hidden||last?.mode==='gpu'&&!last.can_gpu
+  if(!budget.hidden&&!request)showCap(last.cpu_percent)
   details.hidden=!last
   card.setAttribute('aria-busy',String(!!request))
   if(!last)return
@@ -73,15 +95,16 @@
   if(!last.can_gpu)return !last.vulkan?'GPU unavailable · No supported Vulkan runtime.':'GPU unavailable · Insufficient dedicated memory budget.'
   return last.mode==='auto'?'Auto can fall back to CPU if the model does not fit.':'CPU selected for this session.'
  }
- function update(mode){
+ function update(mode,cpuPercent){
   if(request)return request
   const active=document.activeElement
   const read=async()=>verified(await invoke('compute_info',{}))
   status.textContent=mode?'Updating preference…':'Checking local hardware…'
   request=(async()=>{
    try{
-    last=mode?verified(await invoke('compute_set',{mode})):await read()
+    last=mode?verified(await invoke('compute_set',cpuPercent===undefined?{mode}:{mode,cpuPercent})):await read()
     if(mode&&last.mode!==mode)throw Error()
+    if(cpuPercent!==undefined&&last.cpu_percent!==cpuPercent)throw Error()
     status.textContent=description()
    }catch{
     // A set might have succeeded before the reply was interrupted. Read

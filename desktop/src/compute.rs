@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: MIT
 //! Local runtime selection. A recommendation is a preflight estimate based
 //! on live OS budgets, not a hardware guarantee or a model permission.
-use crate::{audit::directory, proof::Result, Session};
+use crate::{
+    audit::directory,
+    proof::Result,
+    windows::{job::Job, worker::Worker},
+    Session,
+};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, OpenOptions},
     io::Read,
-    os::windows::{
-        fs::{MetadataExt, OpenOptionsExt},
-        process::CommandExt,
-    },
+    os::windows::fs::{MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::atomic::{AtomicU8, Ordering},
+    sync::{
+        atomic::{AtomicBool, AtomicU8, Ordering},
+        mpsc, OnceLock,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -25,6 +30,32 @@ const GPU_MIN: u64 = 1536;
 const SMALL: u64 = 491400032;
 const LARGE: u64 = 2740937888;
 static MODE: AtomicU8 = AtomicU8::new(0);
+static CPU_PERCENT: OnceLock<AtomicU8> = OnceLock::new();
+
+fn percentage(n: u8) -> Result<u8> {
+    if (10..=90).contains(&n) && n % 5 == 0 {
+        Ok(n)
+    } else {
+        Err("Choose a local CPU cap from 10% to 90% in 5% increments.".into())
+    }
+}
+fn initial_percent(value: Option<&str>) -> u8 {
+    value
+        .filter(|s| s.len() == 2 && s.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|s| s.parse::<u8>().ok())
+        .and_then(|n| percentage(n).ok())
+        .unwrap_or(60)
+}
+fn session_percent() -> &'static AtomicU8 {
+    CPU_PERCENT.get_or_init(|| {
+        AtomicU8::new(initial_percent(
+            std::env::var("SWARM_MODEL_CPU_PERCENT").ok().as_deref(),
+        ))
+    })
+}
+pub(crate) fn cpu_percent() -> u8 {
+    session_percent().load(Ordering::SeqCst)
+}
 
 #[derive(Serialize, Clone, Debug)]
 pub struct Adapter {
@@ -36,6 +67,7 @@ pub struct Adapter {
 #[derive(Serialize)]
 pub struct Info {
     mode: &'static str,
+    cpu_percent: u8,
     threads: usize,
     ram_mib: u64,
     free_mib: u64,
@@ -321,6 +353,7 @@ fn hardware(here: &Path) -> Info {
             && adapters.iter().any(|a| a.available_mib >= budget(LARGE)));
     Info {
         mode,
+        cpu_percent: cpu_percent(),
         threads,
         ram_mib,
         free_mib,
@@ -343,7 +376,11 @@ pub async fn compute_info() -> Result<Info> {
         .map_err(|_| "Cannot read hardware.")?
 }
 #[tauri::command]
-pub async fn compute_set(state: tauri::State<'_, Session>, mode: String) -> Result<Info> {
+pub async fn compute_set(
+    state: tauri::State<'_, Session>,
+    mode: String,
+    cpu_percent: Option<u8>,
+) -> Result<Info> {
     crate::work(state, move |_, _| {
         let n = match mode.as_str() {
             "auto" => 0,
@@ -351,9 +388,13 @@ pub async fn compute_set(state: tauri::State<'_, Session>, mode: String) -> Resu
             "gpu" => 2,
             _ => return Err("Unknown runtime preference.".into()),
         };
+        let budget = cpu_percent.map(percentage).transpose()?;
         let folder = home()?;
         if n == 2 && !hardware(&folder).can_gpu {
             return Err("No supported GPU with sufficient dedicated memory is available.".into());
+        }
+        if let Some(percent) = budget {
+            session_percent().store(percent, Ordering::SeqCst);
         }
         MODE.store(n, Ordering::SeqCst);
         Ok(hardware(&folder))
@@ -406,50 +447,68 @@ fn select(list: &str, adapters: &[Adapter], needed: u64) -> Option<String> {
     }
     None
 }
-fn probe(runtime: &Path) -> Result<String> {
-    let mut child = Command::new(runtime.join("llama-server.exe"))
-        .current_dir(runtime)
+fn drain(pipe: impl Read + Send + 'static) -> Result<mpsc::Receiver<Result<String>>> {
+    let (tx, rx) = mpsc::sync_channel(1);
+    thread::Builder::new()
+        .spawn(move || {
+            let mut data = Vec::new();
+            let result = if pipe.take(65537).read_to_end(&mut data).is_ok() && data.len() <= 65536 {
+                Ok(String::from_utf8_lossy(&data).into_owned())
+            } else {
+                Err("Invalid device probe output.".into())
+            };
+            let _ = tx.send(result);
+        })
+        .map_err(|_| "Cannot read GPU device information.")?;
+    Ok(rx)
+}
+
+fn probe(runtime: &Path, stop: &AtomicBool) -> Result<String> {
+    let mut cmd = Command::new(runtime.join("llama-server.exe"));
+    cmd.current_dir(runtime)
         .env_clear()
         .env(
             "SystemRoot",
             std::env::var_os("SystemRoot").unwrap_or_default(),
         )
         .args(["--list-devices"])
-        .creation_flags(0x08000000)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|_| "Graphics probe unavailable.")?;
+        .stderr(Stdio::piped());
+    let mut child = Worker::start_suspended(&mut cmd, Job::probe()?)?;
+    let stdout = drain(child.take_stdout()?)?;
+    let stderr = drain(child.take_stderr()?)?;
+    child.resume(stop)?;
     let t = Instant::now();
     loop {
         match child.try_wait() {
             Ok(Some(code)) if code.success() => break,
-            Ok(None) if t.elapsed() < Duration::from_secs(6) => {
+            Ok(None) if t.elapsed() < Duration::from_secs(6) && !stop.load(Ordering::SeqCst) => {
                 thread::sleep(Duration::from_millis(30))
             }
             _ => {
-                let _ = child.kill();
-                let _ = child.wait();
                 return Err("Graphics probe failed.".into());
             }
         }
     }
-    let output = child
-        .wait_with_output()
-        .map_err(|_| "Graphics information unavailable.")?;
-    Ok(format!(
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    ))
+    drop(child);
+    let read = |rx: mpsc::Receiver<Result<String>>| -> Result<String> {
+        rx.recv_timeout(Duration::from_millis(500))
+            .map_err(|_| "Graphics probe timed out.")?
+    };
+    Ok(format!("{}\n{}", read(stdout)?, read(stderr)?))
 }
 pub(crate) struct Engine {
     pub dir: PathBuf,
     pub device: Option<String>,
     pub pins: Vec<File>,
 }
-pub(crate) fn resolve(home: &Path, file: &Path, model_bytes: u64) -> Result<Engine> {
+pub(crate) fn resolve(
+    home: &Path,
+    file: &Path,
+    model_bytes: u64,
+    stop: &AtomicBool,
+) -> Result<Engine> {
     let mode = setting();
     let mut pins: Vec<File> = bundled_model(home, file)?.into_iter().collect();
     let needed = budget(model_bytes);
@@ -458,7 +517,7 @@ pub(crate) fn resolve(home: &Path, file: &Path, model_bytes: u64) -> Result<Engi
         let adapters = video();
         if adapters.iter().any(|a| a.available_mib >= needed) {
             if let Ok(vk) = gpu_files(&dir) {
-                if let Some(device) = probe(&dir)
+                if let Some(device) = probe(&dir, stop)
                     .ok()
                     .and_then(|list| select(&list, &adapters, needed))
                 {
@@ -490,6 +549,39 @@ pub(crate) fn resolve(home: &Path, file: &Path, model_bytes: u64) -> Result<Engi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_cpu_session_limit_is_bounded_and_optional() {
+        assert_eq!(initial_percent(None), 60);
+        for text in ["5", "11", "+5", " 30", "0", "100", "60%", "90 "] {
+            assert_eq!(initial_percent(Some(text)), 60);
+        }
+        for n in (10..=90).step_by(5) {
+            assert_eq!(initial_percent(Some(&n.to_string())), n);
+            assert_eq!(percentage(n), Ok(n));
+        }
+        for n in [0, 9, 11, 91, 255] {
+            assert!(percentage(n).is_err());
+        }
+    }
+
+    #[test]
+    fn device_readers_are_bounded_and_drain_independently() {
+        let stdout = drain(std::io::Cursor::new(vec![b'x'; 65536])).unwrap();
+        let stderr = drain(std::io::Cursor::new(vec![b'y'; 65537])).unwrap();
+        assert!(stderr
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+            .is_err());
+        assert_eq!(
+            stdout
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap()
+                .unwrap()
+                .len(),
+            65536
+        );
+    }
     fn adapter(name: &str, amount: u64) -> Adapter {
         Adapter {
             name: name.into(),

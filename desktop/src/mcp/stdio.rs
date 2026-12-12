@@ -1,7 +1,7 @@
 //! One approved local MCP server, one agent, one request at a time.
 //! A process job limits lifetime and resources. This is not a sandbox. Only
 //! run trusted installed applications, whose supporting DLLs are not pinned.
-use crate::windows::job::Job;
+use crate::windows::{job::Job, worker::Worker};
 use anyhow::{anyhow, bail, ensure, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -10,13 +10,9 @@ use std::{
     collections::HashSet,
     fs::{self, File, OpenOptions},
     io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
-    os::windows::{
-        fs::{MetadataExt, OpenOptionsExt},
-        io::AsRawHandle,
-        process::{ChildExt, CommandExt},
-    },
+    os::windows::fs::{MetadataExt, OpenOptionsExt},
     path::{Component, Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Command, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, SyncSender},
@@ -24,10 +20,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use windows_sys::Win32::System::{
-    SystemInformation::GetSystemWindowsDirectoryW,
-    Threading::{ResumeThread, CREATE_NO_WINDOW, CREATE_SUSPENDED},
-};
+use windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
 
 const LIMIT: usize = 512 * 1024;
 const IMAGE_LIMIT: u64 = 256 * 1024 * 1024;
@@ -342,8 +335,7 @@ fn wait<T>(rx: &Receiver<T>, stop: &AtomicBool, until: Instant) -> Result<T> {
 }
 type WriteJob = (Vec<u8>, SyncSender<bool>);
 pub struct Transport {
-    child: Child,
-    job: Option<Job>,
+    child: Worker,
     writes: Option<SyncSender<WriteJob>>,
     responses: Receiver<Value>,
     ids: HashSet<i64>,
@@ -366,26 +358,21 @@ impl Transport {
         let root = root()?;
         let job = Job::new().map_err(|_| anyhow!("MCP resource controls unavailable."))?;
         tick(stop, until)?;
-        let mut child = Command::new(&spec.program)
-            .args(&spec.args)
+        let mut cmd = Command::new(&spec.program);
+        cmd.args(&spec.args)
             .current_dir(folder)
             .env_clear()
             .env("SystemRoot", root)
-            .creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|_| anyhow!("Could not start the approved MCP executable."))?;
-        job.bind(&mut child)
-            .map_err(|_| anyhow!("Could not constrain the MCP process."))?;
-        let mut input = child.stdin.take().ok_or_else(|| anyhow!(CLOSED))?;
-        let mut output = BufReader::new(child.stdout.take().ok_or_else(|| anyhow!(CLOSED))?);
+            .stderr(Stdio::null());
+        let mut child = Worker::start_suspended(&mut cmd, job).map_err(anyhow::Error::msg)?;
+        let mut input = child.take_stdin().map_err(anyhow::Error::msg)?;
+        let mut output = BufReader::new(child.take_stdout().map_err(anyhow::Error::msg)?);
         let (tx, responses) = mpsc::sync_channel(4);
         let (writes, rx) = mpsc::sync_channel::<WriteJob>(1);
-        let transport = Transport {
+        let mut transport = Transport {
             child,
-            job: Some(job),
             writes: Some(writes),
             responses,
             ids: HashSet::new(),
@@ -411,24 +398,13 @@ impl Transport {
             })
             .map_err(|_| anyhow!(CLOSED))?;
         tick(stop, until)?;
-        // SAFETY: The borrowed primary thread belongs to this suspended child.
-        // No server code can run before its job and pipes are established.
-        let count = unsafe { ResumeThread(transport.child.main_thread_handle().as_raw_handle()) };
-        ensure!(count == 1, "MCP process did not start cleanly.");
+        transport.child.resume(stop).map_err(anyhow::Error::msg)?;
         Ok(transport)
     }
 
     fn shutdown(&mut self) {
         self.writes.take();
-        if self.job.take().is_none() {
-            return;
-        }
-        // Closing the job terminates all members even if a pipe thread blocks.
-        let _ = self.child.kill();
-        let until = Instant::now() + Duration::from_millis(500);
-        while Instant::now() < until && matches!(self.child.try_wait(), Ok(None)) {
-            thread::sleep(Duration::from_millis(5));
-        }
+        self.child.shutdown();
     }
 
     pub fn exchange(&mut self, req: &Value, stop: &AtomicBool) -> Result<Option<Value>> {

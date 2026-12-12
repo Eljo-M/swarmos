@@ -15,6 +15,7 @@ const CPU_FLAGS: u32 = JOB_OBJECT_CPU_RATE_CONTROL_ENABLE | JOB_OBJECT_CPU_RATE_
 pub(crate) struct Job {
     handle: HANDLE,
     rate: u32,
+    memory: usize,
 }
 impl Drop for Job {
     fn drop(&mut self) {
@@ -54,17 +55,46 @@ impl Job {
         if !(1..=4).contains(&workers) {
             return Err("Invalid Windows worker count.".into());
         }
+        // Windows expresses a child job's rate relative to a capped parent.
+        let cpus = std::thread::available_parallelism().map_or(1, |n| n.get() as u32);
+        let rate = (10_000 / cpus).clamp(2500, 6000) / workers as u32;
+        Self::bounded(rate, MEMORY)
+    }
+
+    pub(crate) fn probe() -> Result<Self> {
+        Self::bounded(5000, 1024 * 1024 * 1024)
+    }
+
+    /// Host commit only. Model weights can be mapped, and the runtime also
+    /// needs scratch, KV cache, staging and driver allocations.
+    pub(crate) fn model(bytes: u64, dual: bool, gpu: bool, percent: u8) -> Result<Self> {
+        if bytes == 0 || !(10..=90).contains(&percent) || percent % 5 != 0 {
+            return Err("Invalid local model resource budget.".into());
+        }
+        const MIB: u64 = 1024 * 1024;
+        let weights = bytes.div_ceil(MIB);
+        let overhead = 2048 + if dual { 1024 } else { 0 } + if gpu { 1024 } else { 0 };
+        let memory = weights
+            .checked_add((weights / 2).max(overhead))
+            .and_then(|mib| mib.checked_mul(MIB))
+            .and_then(|cap| usize::try_from(cap).ok())
+            .ok_or("Unsupported local model size.")?;
+        Self::bounded(u32::from(percent) * 100, memory)
+    }
+
+    fn bounded(rate: u32, memory: usize) -> Result<Self> {
         let raw = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
         if raw.is_null() {
             return Err("Could not create a Windows job.".into());
         }
-        // Windows expresses a child job's rate relative to a capped parent.
-        let cpus = std::thread::available_parallelism().map_or(1, |n| n.get() as u32);
-        let rate = (10_000 / cpus).clamp(2500, 6000) / workers as u32;
-        let job = Job { handle: raw, rate };
+        let job = Job {
+            handle: raw,
+            rate,
+            memory,
+        };
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         limits.BasicLimitInformation.LimitFlags = FLAGS;
-        limits.JobMemoryLimit = MEMORY;
+        limits.JobMemoryLimit = memory;
         job.set(JobObjectExtendedLimitInformation, &limits)?;
         let cpu = JOBOBJECT_CPU_RATE_CONTROL_INFORMATION {
             ControlFlags: CPU_FLAGS,
@@ -117,7 +147,7 @@ impl Job {
         } == 0
             || length != size
             || limits.BasicLimitInformation.LimitFlags != FLAGS
-            || limits.JobMemoryLimit != MEMORY
+            || limits.JobMemoryLimit != self.memory
         {
             return Err("Windows did not confirm the worker memory cap and kill-on-close.".into());
         }
@@ -144,6 +174,28 @@ impl Job {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn model_and_probe_budgets_are_separate_from_tools() {
+        let tool = Job::new().unwrap();
+        let probe = Job::probe().unwrap();
+        let small = Job::model(491400032, false, false, 60).unwrap();
+        let dual = Job::model(491400032, true, false, 10).unwrap();
+        let gpu = Job::model(2740937888, true, true, 90).unwrap();
+        assert_eq!(tool.memory, 512 * 1024 * 1024);
+        assert_eq!(probe.memory, 1024 * 1024 * 1024);
+        assert_eq!((small.rate, dual.rate, gpu.rate), (6000, 1000, 9000));
+        assert_eq!(small.memory, (469 + 2048) * 1024 * 1024);
+        assert!(small.memory < dual.memory && dual.memory < gpu.memory);
+        for job in [tool, probe, small, dual, gpu] {
+            job.verify_limits().unwrap();
+        }
+        for invalid in [0, 9, 11, 91, 100, 255] {
+            assert!(Job::model(491400032, false, false, invalid).is_err());
+        }
+        assert!(Job::model(0, false, false, 60).is_err());
+        assert!(Job::model(u64::MAX, false, false, 60).is_err());
+    }
 
     #[test]
     fn changed_memory_or_lifetime_policy_is_refused() {

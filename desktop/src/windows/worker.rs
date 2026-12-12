@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! The sole launch path for the pinned Windows companion. This helper does
-//! not own the app the user is inspecting or a retained editor/document.
+//! Suspended Windows startup for the pinned companion, approved local MCP
+//! tools and built-in inference. Never assign an existing user application.
 use super::job::Job;
 use crate::proof::Result;
 use std::{
@@ -10,7 +10,7 @@ use std::{
         io::AsRawHandle,
         process::{ChildExt, CommandExt},
     },
-    process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio},
+    process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, ExitStatus, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc,
@@ -25,7 +25,7 @@ use windows_sys::Win32::System::Threading::{
 pub(crate) struct Worker {
     job: Option<Job>,
     child: Child,
-    _pin: File,
+    _pin: Option<File>,
     started: bool,
 }
 
@@ -46,32 +46,53 @@ impl Worker {
         workers: usize,
         pin: File,
     ) -> Result<(Self, ChildStdin, ChildStdout)> {
-        let job = Job::split(workers)?;
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        let mut worker = Self::start_suspended(cmd, Job::split(workers)?)?;
+        worker._pin = Some(pin);
+        let stdin = worker.take_stdin()?;
+        let stdout = worker.take_stdout()?;
+        Ok((worker, stdin, stdout))
+    }
+
+    // Callers outside the companion retain their own validated executable
+    // handles. They also choose all three standard handles explicitly.
+    pub(crate) fn start_suspended(cmd: &mut Command, job: Job) -> Result<Self> {
         let mut child = cmd
             .creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
             .spawn()
-            .map_err(|_| "Could not start the suspended Windows companion.")?;
+            .map_err(|_| "Could not start the suspended Windows worker.")?;
         job.bind(&mut child)?;
-        let mut worker = Self {
+        Ok(Self {
             job: Some(job),
             child,
-            _pin: pin,
+            _pin: None,
             started: false,
-        };
-        let stdin = worker
-            .child
+        })
+    }
+
+    pub(crate) fn take_stdin(&mut self) -> Result<ChildStdin> {
+        self.child
             .stdin
             .take()
-            .ok_or("Missing Windows worker input.")?;
-        let stdout = worker
-            .child
+            .ok_or_else(|| "Missing Windows worker input.".into())
+    }
+    pub(crate) fn take_stdout(&mut self) -> Result<ChildStdout> {
+        self.child
             .stdout
             .take()
-            .ok_or("Missing Windows worker output.")?;
-        Ok((worker, stdin, stdout))
+            .ok_or_else(|| "Missing Windows worker output.".into())
+    }
+    pub(crate) fn take_stderr(&mut self) -> Result<ChildStderr> {
+        self.child
+            .stderr
+            .take()
+            .ok_or_else(|| "Missing Windows worker diagnostic pipe.".into())
+    }
+    #[cfg(test)]
+    pub(crate) fn id(&self) -> u32 {
+        self.child.id()
     }
 
     pub(crate) fn resume(&mut self, stop: &AtomicBool) -> Result<()> {
@@ -97,13 +118,11 @@ impl Worker {
     pub(crate) fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
         self.child.try_wait()
     }
-}
-
-impl Drop for Worker {
-    fn drop(&mut self) {
+    pub(crate) fn shutdown(&mut self) {
         // Release the last, non-inheritable job handle first, including on
         // IPC errors or unwinding. Bound the wait even if a driver stalls.
-        drop(self.job.take());
+        let Some(job) = self.job.take() else { return };
+        drop(job);
         if unsafe { WaitForSingleObject(self.child.as_raw_handle(), 100) } != 0 {
             // A failed recheck may have found that kill-on-close itself
             // changed. Target the held child handle only, never a recycled PID.
@@ -112,6 +131,12 @@ impl Drop for Worker {
                 WaitForSingleObject(self.child.as_raw_handle(), 900);
             }
         }
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.shutdown();
     }
 }
 

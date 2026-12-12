@@ -22,7 +22,7 @@ async function check(browser,width,light){
  })
  await page.addInitScript(light=>{
   localStorage.theme=light?'light':'dark'
-  window.runtime={mode:'auto',threads:8,ram_mib:16384,free_mib:8192,vulkan:false,can_gpu:false,adapters:[],recommend_4b:false}
+  window.runtime={mode:'auto',cpu_percent:60,threads:8,ram_mib:16384,free_mib:8192,vulkan:false,can_gpu:false,adapters:[],recommend_4b:false}
   window.calls=[]
   window.__TAURI__={event:{listen:async()=>()=>{}},core:{invoke:async(cmd,args)=>{
    if(cmd==='inventory')return [{id:'fixture',label:'Qwen2.5-0.5B-Instruct-Q4_K_M',provider:'Bundled',bytes:491400032,parts:1}]
@@ -34,9 +34,10 @@ async function check(browser,width,light){
     if(window.absent)throw Error('No command')
     return structuredClone(runtime)
    }
-   if(cmd==='compute_set'&&Object.keys(args).join()==='mode'){
+   if(cmd==='compute_set'&&['mode','mode,cpuPercent'].includes(Object.keys(args).join())){
     if(window.rejectSet)throw Error('Insufficient headroom')
     runtime.mode=args.mode
+    if(args.cpuPercent!==undefined)runtime.cpu_percent=args.cpuPercent
     return structuredClone(runtime)
    }
    throw Error('Unexpected IPC '+cmd)
@@ -56,6 +57,11 @@ async function check(browser,width,light){
   await $('computeCPU').press('Enter');await sync()
   assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['compute_set',{mode:'cpu'}])
   assert.equal(await active(),'CPU')
+  assert.equal(await $('computePercent').textContent(),'60%')
+  await $('computeCap').press('ArrowLeft');await sync()
+  assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['compute_set',{mode:'cpu',cpuPercent:55}])
+  assert.equal(await $('computePercent').textContent(),'55%')
+  assert.match(await $('computeBudgetHint').textContent(),/VRAM/)
   await page.evaluate(()=>{
    runtime.vulkan=true
    runtime.adapters=[{name:'<img src=x> \u202e GPU '+('a'.repeat(80)),dedicated_mib:4096,budget_mib:2048,available_mib:500}]
@@ -70,6 +76,9 @@ async function check(browser,width,light){
   assert(!/\u202e/.test(await $('computePanel').innerText()))
   assert(await page.evaluate(()=>['computePanel','picker','localModels'].every(id=>$(id).scrollWidth<=$(id).clientWidth+1)))
   await page.evaluate(()=>{runtime.adapters[0].available_mib=1550;runtime.can_gpu=true;window.rejectSet=true;return refreshCompute()})
+  await $('computeCap').press('End');await sync()
+  assert.equal(await $('computePercent').textContent(),'55%')
+  assert.match(await $('computeStatus').textContent(),/unconfirmed/)
   await $('computeGPU').click();await sync()
   assert.equal(await active(),'CPU')
   assert.match(await $('computeStatus').textContent(),/unconfirmed/)
@@ -77,11 +86,20 @@ async function check(browser,width,light){
   await $('computeGPU').press('Space');await sync()
   assert.equal(await active(),'GPU')
   assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['compute_set',{mode:'gpu'}])
+  await $('computeCap').press('Home');await sync()
+  assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['compute_set',{mode:'gpu',cpuPercent:10}])
+  assert.equal(await $('computePercent').textContent(),'10%')
   await page.evaluate(()=>{runtime.can_gpu=false;runtime.adapters[0].available_mib=800;return refreshCompute()})
   assert(await $('computeGPU').isDisabled())
   assert.match(await $('computeStatus').textContent(),/required but unavailable/)
   await $('computeAuto').click();await sync()
   assert.equal(await active(),'Auto')
+  await page.evaluate(()=>{runtime.cpu_percent=105;return refreshCompute()})
+  assert.equal(await page.evaluate(()=>currentCompute()),null)
+  assert(!await $('computeCap').isVisible())
+  await page.evaluate(()=>{delete runtime.cpu_percent;return refreshCompute()})
+  assert.equal(await active(),'Auto')
+  assert(!await $('computeCap').isVisible())
   await page.evaluate(()=>window.absent=true)
   await $('computeRefresh').click();await sync()
   assert.equal(await page.evaluate(()=>currentCompute()),null)
@@ -95,7 +113,8 @@ async function check(browser,width,light){
   assert.equal(await active(),'Auto')
   assert(await page.evaluate(()=>selected.id==='fixture'&&calls.every(([cmd,args])=>
    cmd==='compute_info'&&Object.keys(args).length===0||
-   cmd==='compute_set'&&Object.keys(args).join()==='mode'&&['auto','cpu','gpu'].includes(args.mode))))
+   cmd==='compute_set'&&['mode','mode,cpuPercent'].includes(Object.keys(args).join())&&
+    (args.cpuPercent===undefined||[10,55,90].includes(args.cpuPercent))&&['auto','cpu','gpu'].includes(args.mode))))
   assert.deepEqual(errors,[])
   console.log('PASS local runtime settings',width,light?'light':'dark')
  }finally{await page.close()}

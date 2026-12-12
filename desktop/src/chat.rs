@@ -130,7 +130,7 @@ pub(crate) fn connect(
         .map_err(|e| e.to_string())?
         .port();
     let key = hash(rand::random::<[u8; 32]>());
-    let mut server = planner::start(&home, file, port, &key, dual, source.bytes)?;
+    let mut server = planner::start(&home, file, port, &key, dual, source.bytes, stop)?;
     let t = Instant::now();
     let client = planner::client()?;
     loop {

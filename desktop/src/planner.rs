@@ -3,6 +3,7 @@
 use crate::{
     audit::{directory, token, Preview},
     proof::*,
+    windows::{job::Job, worker::Worker},
 };
 use reqwest::blocking::{Client, Response};
 use serde::Serialize;
@@ -11,31 +12,17 @@ use std::{
     fs,
     io::Read,
     net::TcpListener,
-    os::windows::{io::AsRawHandle, process::CommandExt},
+    os::windows::fs::{MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Command, Stdio},
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
-use windows_sys::Win32::{
-    Foundation::{CloseHandle, HANDLE},
-    System::JobObjects::*,
-};
 
 pub(crate) struct Host {
-    pub(crate) process: Child,
-    handle: HANDLE,
+    pub(crate) process: Worker,
     _pins: Vec<fs::File>,
     pub(crate) device: Option<String>,
-}
-impl Drop for Host {
-    fn drop(&mut self) {
-        let _ = self.process.kill();
-        let _ = self.process.wait();
-        unsafe {
-            CloseHandle(self.handle);
-        }
-    }
 }
 pub(crate) fn start(
     path: &Path,
@@ -44,8 +31,12 @@ pub(crate) fn start(
     key: &str,
     dual: bool,
     model_bytes: u64,
+    stop: &AtomicBool,
 ) -> Result<Host> {
-    let engine = crate::compute::resolve(path, model, model_bytes)?;
+    if stop.load(Ordering::SeqCst) {
+        return Err("Local inference cancelled.".into());
+    }
+    let mut engine = crate::compute::resolve(path, model, model_bytes, stop)?;
     let runtime = engine.dir;
     directory(&runtime)?;
     let exe = runtime.join("llama-server.exe");
@@ -54,26 +45,29 @@ pub(crate) fn start(
     }
     let threads =
         std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(2).clamp(1, 6));
-    let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
-    if handle.is_null() {
-        return Err("Cannot isolate the local model process".into());
-    }
-    let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
-    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    if unsafe {
-        SetInformationJobObject(
-            handle,
-            JobObjectExtendedLimitInformation,
-            (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
-            std::mem::size_of_val(&limits) as u32,
-        )
-    } == 0
-    {
-        unsafe {
-            CloseHandle(handle);
+    // GPU runtime files are already digest-pinned by compute::resolve.
+    // Deny changes to the installed CPU executable for this invocation.
+    if engine.device.is_none() {
+        let pin = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .custom_flags(0x00300000)
+            .open(&exe)
+            .map_err(|_| "Cannot pin the local CPU executable.")?;
+        let meta = pin
+            .metadata()
+            .map_err(|_| "Cannot inspect local CPU executable.")?;
+        if !meta.is_file() || meta.file_attributes() & 0x541400 != 0 {
+            return Err("Install the local CPU runtime on a regular local drive.".into());
         }
-        return Err("Cannot set model job limits".into());
+        engine.pins.push(pin);
     }
+    let job = Job::model(
+        model_bytes,
+        dual,
+        engine.device.is_some(),
+        crate::compute::cpu_percent(),
+    )?;
     let mut command = Command::new(exe);
     command
         .current_dir(&runtime)
@@ -111,30 +105,17 @@ pub(crate) fn start(
     if let Some(device) = &engine.device {
         command.arg("--device").arg(device);
     }
-    let child = command
-        .creation_flags(0x08000000)
+    command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
-    let process = match child {
-        Ok(p) => p,
-        Err(e) => {
-            unsafe {
-                CloseHandle(handle);
-            }
-            return Err(e.to_string());
-        }
-    };
+        .stderr(Stdio::null());
+    let mut process = Worker::start_suspended(&mut command, job)?;
+    process.resume(stop)?;
     let host = Host {
         process,
-        handle,
         _pins: engine.pins,
         device: engine.device,
     };
-    if unsafe { AssignProcessToJobObject(host.handle, host.process.as_raw_handle()) } == 0 {
-        return Err("Cannot bind model process lifetime.".into());
-    }
     Ok(host)
 }
 pub(crate) fn response(r: Response) -> Result<Value> {
@@ -286,7 +267,7 @@ pub fn suggest(
             .map_err(|e| e.to_string())?
             .port();
         let size = fs::metadata(&file).map_err(|_| "GGUF unavailable.")?.len();
-        let mut server = start(&here, &file, port, &secret, false, size)?;
+        let mut server = start(&here, &file, port, &secret, false, size, stop)?;
         let t = Instant::now();
         loop {
             if t.elapsed().as_secs() > 150

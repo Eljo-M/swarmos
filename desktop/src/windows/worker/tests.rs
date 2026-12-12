@@ -125,3 +125,34 @@ fn stalled_input_cannot_keep_a_cancelled_worker_alive() {
     drop(worker);
     assert!(transfer.verify().is_err());
 }
+
+#[test]
+fn model_and_probe_profiles_can_run_noninteractive_fixtures() {
+    // No model or GPU driver is loaded here. Exercise the real suspended
+    // launch path and all three handles, using only the test executable.
+    for job in [
+        Job::model(491400032, false, false, 10).unwrap(),
+        Job::model(2740937888, true, true, 90).unwrap(),
+        Job::probe().unwrap(),
+    ] {
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.args([
+            "--exact",
+            "windows::worker::tests::quiet_child",
+            "--nocapture",
+        ])
+        .env(FIXTURE, "hold")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+        let mut worker = Worker::start_suspended(&mut cmd, job).unwrap();
+        assert!(worker.take_stdin().is_err());
+        let output = worker.take_stdout().unwrap();
+        let _diagnostics = worker.take_stderr().unwrap();
+        worker.resume(&AtomicBool::new(false)).unwrap();
+        await_marker(output, "worker-holding");
+        worker.shutdown();
+        worker.shutdown();
+        assert!(worker.try_wait().unwrap().is_some());
+    }
+}
