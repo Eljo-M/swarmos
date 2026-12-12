@@ -4,9 +4,12 @@
 <title>SwarmOS · Local workspace</title>
 <link rel="stylesheet" href="app.css"><link rel="stylesheet" href="chat.css"><link rel="stylesheet" href="replay.css"><link rel="stylesheet" href="studio.css">
 <link rel="stylesheet" href="work.css">
+<link rel="stylesheet" href="training.css">
 <link rel="stylesheet" href="code-review.css">
 <link rel="stylesheet" href="connections.css">
 <link rel="stylesheet" href="endpoints.css">
+<link rel="stylesheet" href="roles.css">
+<link rel="stylesheet" href="replies.css">
 <link rel="stylesheet" href="mcp.css">
 <link rel="stylesheet" href="access.css">
 <link rel="stylesheet" href="parallel-access.css">
@@ -26,10 +29,13 @@
 <link rel="stylesheet" href="activity.css">
 <script src="app.js" defer></script><script src="compute.js" defer></script><script src="intents.js" defer></script><script src="chat.js" defer></script><script src="commands.js" defer></script><script src="replay.js" defer></script><script src="studio.js" defer></script>
 <script src="work.js" defer></script>
+<script src="training.js" defer></script>
 <script src="code-review.js" defer></script>
 <script src="mcp.js" defer></script>
 <script src="connections.js" defer></script>
 <script src="endpoints.js" defer></script>
+<script src="roles.js" defer></script>
+<script src="replies.js" defer></script>
 <script src="parallel-access.js" defer></script>
 <script src="access.js" defer></script>
 <script src="gallery.js" defer></script>
@@ -93,6 +99,7 @@
 <button data-prompt="Deep research on " title="Draft a topic to review before searching Crossref and OpenAlex"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.75"/><path d="m13 13 4.5 4.5"/></svg>Deep research</button>
 <button id="windowsActions" aria-controls="commands" aria-haspopup="dialog" title="Choose a Windows task to review"><span data-i="pointer"></span>Windows apps</button>
 <button id="homeConnections" title="Choose MCP connections for your team in Work"><span data-i="sliders"></span>Connections</button>
+<button id="parallelDraft" data-fixed data-prompt="Find seven pictures of bunnies and find six papers on rabbit welfare" title="Draft two searches to review together. Nothing is sent until you approve."><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h3c4 0 3-5 7-5h4m-3-3 3 3-3 3M6 10c4 0 3 5 7 5h4m-3-3 3 3-3 3"/></svg>Pictures + papers</button>
 </div>
 <div id="sizing"><label><input type="checkbox" id="recommend" checked aria-describedby="sizeHelp"> Recommended</label>
 <label for="size" id="sizeLabel">Agents</label><input type="range" id="size" min="1" max="4" step="1" value="2" aria-label="Number of agents" aria-describedby="sizeHelp"><output id="sizeValue" for="size">0–4</output>
@@ -197,6 +204,7 @@
   <button id="cancelRevision" hidden>Back to original</button>
   <button id="workEdit" hidden>Edit plan</button><button id="workReceipt" hidden>Receipt</button>
   <button id="reviewWork" hidden>Review in panels</button>
+  <button id="workTraining" hidden>Training center</button>
   <button id="workOpen" hidden class="primary">Open folder ↗</button>
   <button id="workPreview" class="primary">Review plan</button>
  </div>
@@ -437,9 +445,40 @@
 <dialog id="csvPreview" aria-labelledby="csvHeading"><h2 id="csvHeading">Analyze a CSV in WSL</h2><p>Choose a local UTF-8 CSV with a header, up to 256 KiB, 12 columns and 10,000 data rows. Your selected WSL environment reads the table. Only the figures you review below go into chat.</p>
 <pre id="figures">Totals are calculated only for columns with plain decimal numbers in every nonblank row.</pre>
 <div class="actions left"><button id="readCsv" class="primary">Choose CSV</button><button id="useCsv" class="primary" hidden>Insert figures</button><button id="skipCsv">Cancel</button></div></dialog>
+<dialog id="trainingCenter" aria-labelledby="trainingHeading"></dialog>
+<dialog id="critique" aria-labelledby="critiqueTitle">
+ <div class="between"><h2 id="critiqueTitle">Review this draft</h2><button id="critiqueClose" aria-label="Close review">✕</button></div>
+ <p id="critiqueSource"></p>
+ <details id="critiquePreview"><summary>Text for review</summary><pre id="critiqueExcerpt"></pre></details>
+ <p id="critiqueScope"></p>
+ <div id="critiqueStatus" role="status" aria-live="polite"></div>
+ <div id="critiqueText" tabindex="0" hidden></div>
+ <div class="actions">
+  <button id="critiqueReceipt" hidden>View receipt</button>
+  <button id="critiqueCancel">Back</button>
+  <button id="critiqueStart" class="primary">Request review</button>
+ </div>
+</dialog>
 <dialog id="picker" aria-labelledby="heading">
 <div class="between"><h2 id="heading">Choose a model</h2><button id="close" aria-label="Close">✕</button></div>
-<div id="modelSources" role="group" aria-label="Model source"><button id="showLocal" aria-pressed="true">On this PC</button><button id="showServers" aria-pressed="false">Servers</button><button id="showOnline" aria-pressed="false">Online</button></div>
+<div id="modelSources" role="group" aria-label="Model source and roles"><button id="showLocal" aria-pressed="true">On this PC</button><button id="showServers" aria-pressed="false">Servers</button><button id="showOnline" aria-pressed="false">Online</button><button id="showRoles" aria-pressed="false">Roles</button></div>
+<div id="roleModels" hidden>
+ <p>Use one model for everything, or choose who plans, does the work and reviews it. These choices last for this session.</p>
+ <div id="roleFields">
+  <label for="rolePlanner"><span>Planner<small>Chooses tasks</small></span><select id="rolePlanner"></select></label>
+  <label for="roleWorker"><span>Worker<small>Runs assignments</small></span><select id="roleWorker"></select></label>
+  <label for="roleReviewer"><span>Reviewer<small>Combines findings</small></span><select id="roleReviewer"></select></label>
+ </div>
+ <p id="roleBound"></p>
+ <details id="roleLimits">
+  <summary>What each role receives</summary>
+  <p>In chat the planner sees this request. Workers receive assignments and context. The reviewer uses this turn’s contributions to draft a reply. Solo uses the primary model. Split roles skip prior conversation history.</p>
+  <p>In Work the planner proposes tasks and the worker writes drafts. Request a separate review on a finished document. Reviewers can miss errors.</p>
+  <p>Local models may load in sequence. Server and online roles can share text across providers, with Windows review. Provider charges may apply. Choosing a different primary model resets these roles.</p>
+ </details>
+ <div id="roleStatus" role="status" aria-live="polite"></div>
+ <div class="actions"><button id="roleReset">Use one model</button><button id="roleApply" class="primary">Apply roles</button></div>
+</div>
 <div id="localModels">
 <p>Scanning reads only the catalog. Send, Plan work and approved model tasks can run a model.</p>
 <div class="actions left"><button data-source="file" class="primary">Open GGUF</button><button data-source="folder">Find folder</button><button data-source="scan">Rescan</button></div>
@@ -448,6 +487,7 @@
 <div class="actions left"><button id="ollamaServer">Connect Ollama</button><button id="unslothServer">Unsloth Studio</button></div>
 <p>Find folder also accepts an Ollama models directory. Rescan refreshes files and disconnects local servers.</p>
 <div role="status" id="catalogStatus"></div>
+<button id="trainingOpen">Training center</button>
 </div>
 <div id="serverModels" hidden>
  <div class="epRow">

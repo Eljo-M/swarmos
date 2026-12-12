@@ -31,7 +31,9 @@
  let planError=''
  let revision=null
  const writing=tool=>['page','mail','checklist','report'].includes(tool)
- const modelStamp=()=>JSON.stringify([selected?.id,selected?.provider,selected?.label])
+ const routes=()=>window.roleUI?.current()||null
+ const writer=()=>window.roleUI?.worker()||selected
+ const modelStamp=()=>JSON.stringify([selected?.id,selected?.provider,selected?.label,routes()])
  window.availableOfficeWork=()=>result?.complete?result:null
  const workFields=['workGoal','workFind','workReplace']
  const bytesOf=value=>new TextEncoder().encode(value).length
@@ -39,6 +41,8 @@
  const summarize=()=>selected?modelTitle(selected)+' · '+selected.provider:'Choose model'
  function describe(){
   const aliases=window.mcpOfferCount?.()?' Offered tools appear only as aliases with a purpose.':''
+  if(routes())return 'Planner · '+summarize()+'. Writer · '+modelTitle(writer())+' · '+info(writer())+
+   '. Review outgoing text before sending to a provider. Source files stay local.'+aliases
   if(onlineModel(selected))return 'Planning sends this goal and team size to '+selected.provider+' after Windows confirmation. Source files stay local.'+aliases
   const remote=selected?.provider.endsWith('API')
   const target=remote?'Planning sends the goal to your server, which can forward it.':'Planning shares the goal and team size with your selected model.'
@@ -61,14 +65,17 @@
   $('openWorkOffice').disabled=frozen
   $('reviseDraft').disabled=frozen
   $('testWorkPage').disabled=frozen
+  $('workTraining').hidden=!delivery||!result?.complete||result.results.length<2||result.results.some(r=>r.tool==='mcp')
+  $('workTraining').disabled=frozen
+  if($('askReviewer'))$('askReviewer').disabled=frozen
   $('cancelRevision').hidden=!revision
   $('cancelRevision').disabled=frozen
   for(const node of $('revisionEditor').querySelectorAll('input,textarea,button'))node.disabled=frozen
   if(revision){
-   text('revisionModel',summarize())
+   text('revisionModel',routes()?modelTitle(writer())+' · '+info(writer()):summarize())
    const length=Array.from(revisionGoal()).length
-   const scope=onlineModel(selected)?'Online model · Windows will ask before sending. Charges may apply.':
-    selected?.provider.endsWith('API')?'Your model server may send requests off this PC.':
+   const scope=onlineModel(writer())?'Online model · Windows will ask before sending. Charges may apply.':
+    writer()?.provider.endsWith('API')?'Your model server may send requests off this PC.':
     selected?'The model runs locally.':'Select a model to continue.'
    text('revisionScope',length.toLocaleString()+' / 2,400 characters including feedback. '+scope)
    $('revisionScope').classList.toggle('overLimit',length>2400)
@@ -222,8 +229,9 @@
  async function propose(){
   if(revision||busy||scanning||!selected||!goal())return
   if(jobs.length&&!confirm('Replace the current task list with a new model proposal?'))return
-  if(!onlineModel(selected)&&selected.provider!=='Bundled'&&!confirm('Request a plan from '+summarize()+'? '+describe()+' Source files are excluded.'))return
+  if(!onlineModel(selected)&&!window.endpointUI?.has(selected.id)&&selected.provider!=='Bundled'&&!confirm('Request a plan from '+summarize()+'? '+describe()+' Source files are excluded.'))return
   const data={goal:goal(),model:modelId(),count:Number($('workCount').value)}
+  if(routes())data.split=true
   const proposal=window.mcpProposal?.()
   if(proposal?.selected.length)data.offers=proposal.selected
   planError=''
@@ -338,10 +346,11 @@
   return $('revisionBrief').value.trim()+'\n\nRevision feedback:\n'+$('revisionFeedback').value.trim()
  }
  function payload(){
-  if(revision)return {goal:revisionGoal(),model:modelId(),jobs:[{
+  const target=routes()?{model:writer().id,split:true}:{model:modelId()}
+  if(revision)return {goal:revisionGoal(),...target,jobs:[{
    role:$('revisionRole').value.trim(),tool:revision.tool,task:$('revisionTitle').value.trim(),after:null
   }],bindings:[],find:'',replace:''}
-  return {goal:goal(),model:modelId(),jobs:jobs.map(({role,task,tool,after})=>({role,task:task.trim(),tool,after})),
+  return {goal:goal(),...target,jobs:jobs.map(({role,task,tool,after})=>({role,task:task.trim(),tool,after})),
     bindings:jobs.flatMap((job,slot)=>job.tool==='mcp'&&job.binding?[{...job.binding,slot}]:[]),
     find:uses('edit')?$('workFind').value:'',replace:uses('edit')?$('workReplace').value:''}
  }
@@ -366,8 +375,8 @@
   if(p.jobs.some(job=>!local(job))){
    box.append(make('b','Model · '+p.model_label),line(revision?'This model receives the brief, feedback, role and new title shown above.':
      'Model tasks receive the goal, their assigned role and task, and any linked draft or numeric TSV. Local file inspections and edits share no source data.'))
-   if(onlineModel(selected))box.append(line('Cloud writing tasks go to '+selected.provider+' after Windows confirmation. Provider charges may apply.','risk'))
-   else if(selected?.provider.endsWith('API'))box.append(line('This endpoint can send prompts beyond your computer.','risk'))
+   if(onlineModel(writer()))box.append(line('Cloud writing tasks go to '+writer().provider+' after Windows confirmation. Provider charges may apply.','risk'))
+   else if(writer()?.provider.endsWith('API'))box.append(line('This endpoint can send prompts beyond your computer.','risk'))
   }
   if(uses('inspect')||uses('edit'))box.append(make('b','Source · '+source.name),line('The original stays unchanged.'))
   if(uses('table'))box.append(make('pre',table))
@@ -556,6 +565,7 @@
   text('artifactHash',product?runPlan.folder+'\nFile SHA-256\n'+product.hash+'\n\nThe hash verifies saved bytes. Review the content for accuracy.':'')
   $('artifactDetails').hidden=!product
   $('artifactDetails').open=false
+  window.roleUI?.artifact(result,product)
  }
  function startWork(p){
   $('workEditor').hidden=true;$('workDelivery').hidden=false

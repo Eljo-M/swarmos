@@ -57,7 +57,7 @@ Use **Esc** to request an emergency stop while the companion runs. The companion
 | Server | Initial port | Requirements |
 | --- | ---: | --- |
 | Ollama | 11434 | Local models with a digest. The app checks metadata and the digest again before use. |
-| Unsloth Studio | 8888 | Use an inference-only Studio key. Load a text model in Studio before checking. |
+| Unsloth Studio | 8888 | Load a text model and use an inference-only key. Set `--disable-tools` on the Studio host. Server settings can override client requests. |
 | LM Studio | 1234 | Start the developer server. Load one instance of the selected model. |
 | llama.cpp | 8080 | Run llama-server with its model and properties endpoints available. |
 | OpenAI-compatible | 1234 | Supply a local models endpoint and a chat completions endpoint. |
@@ -65,6 +65,18 @@ Use **Esc** to request an emergency stop while the companion runs. The companion
 Listed sizes, context and load status come from the server. The connection does not attest to the server's identity, weights, downstream routing or price. A server may forward your data, load a model or charge for use. SwarmOS asks before sending. A request already delivered can finish after Stop. This connection supports text inference. It does not start a server or train a model.
 
 **Online** is separate. Choose a supported cloud provider and enter its API key there. Saved cloud credentials use Windows user protection. Review the destination and permissions on each task. Signed execution receipts and reports stay with their local run data.
+
+## Assign models by role
+
+Open **Models → Roles** to choose a planner, worker and reviewer. Only models already in your catalog appear. **Apply roles** changes the primary model to the planner. **Use one model** returns all roles to that model. Changing the primary model also resets role choices. **Solo** uses the primary model by itself.
+
+In a split conversation the planner chooses a team. Workers share the worker model, with at most two requests in flight. The reviewer summarizes this turn. SwarmOS can release one local model before it loads the next. Expand **Model requests** below the answer to see which roles ran. A server may queue requests, switch models or bill you. Review the exact text before a split role sends it to a server or provider. **Stop** cancels local handling. A server that already received the request can still process it.
+
+In **Work** the planner proposes a list for review and the worker writes assigned documents. **Ask reviewer** opens a preview of up to 2,300 characters of one completed draft. Only a separate approval requests feedback. A review is a model opinion and does not certify facts. File checks and signed receipts are separate. **Training center** can export a local, reviewed [planner dataset](TRAINING.md) from eligible runs in this conversation. No automatic training or upload occurs.
+
+## Open several Windows apps
+
+Try “Open Paint and Notepad” and review the matched entries. The batch opens registered applications in order under one focus lease. A launch can take focus or restore existing documents. An accepted launch does not prove a specific window appeared. Select actual windows on your display to approve a separate parallel read. Reading or controlling a window is never authorized by the launch alone.
 
 ## Optional editor prerequisites
 

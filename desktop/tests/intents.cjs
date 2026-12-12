@@ -75,9 +75,23 @@ assert.deepEqual(parse('Search the contents of my files for quarterly results'),
 assert.deepEqual(parse('Find local files named invoice'),{kind:'local',mode:'names',query:'invoice'})
 assert.deepEqual(parse('Find duplicates in my folder'),{kind:'local',mode:'duplicates',query:''})
 assert.equal(parse('Open Notepad and type "North star"').text,'North star')
-for(const input of ['Open Paint and Notepad','Open Notepad and type hello, then open Calculator and calculate 19+4',
- 'Type hello in Notepad, then open Calculator','Open paint and chrome','Run Calculator and open Notepad',
- 'Open Chrome, Firefox and Edge','Please open the following apps: Word, Paint and Excel',
+for(const [input,apps] of [
+ ['Open Paint and Notepad',['Paint','Notepad']],['Open paint and chrome',['paint','chrome']],
+ ['Open Chrome, Firefox and Edge',['Chrome','Firefox','Edge']],
+ ['Please open the following apps: Word, Paint and Excel',['Word','Paint','Excel']],
+ ['Launch Notepad++, Word, VS Code & PowerPoint',['Notepad++','Word','VS Code','PowerPoint']]
+]){
+ const parsed=parse(input)
+ assert.equal(parsed.kind,'launch')
+ assert.deepEqual(parsed.apps,apps)
+}
+for(const input of ['Open Paint and Paint','Open Paint and PowerShell','Open Paint and Notepad --help',
+ 'Open Paint and Excel and then save a copy','Launch Paint, Excel, Notepad, Calculator, Word',
+ 'Open Paint and Notepad\u200b','Open Paint and https://example.com','Open Paint and C:\\Note.txt']){
+ assert(!parse(input)?.apps,input)
+}
+for(const input of ['Open Notepad and type hello, then open Calculator and calculate 19+4',
+ 'Type hello in Notepad, then open Calculator','Run Calculator and open Notepad',
  'Open Notepad and type hello then delete the file','Launch Paint and use Calculator',
  'Open Paint and click File then open Calculator','Check my inbox and summarize it in Word',
  'Open Word, calculate 23+7 in Calculator and post a summary to Slack','Find 3 pictures of geese and open Paint',

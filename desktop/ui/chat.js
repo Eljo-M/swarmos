@@ -8,6 +8,7 @@ const line=(v,c)=>make('div',v,c)
 const modelTitle=m=>m.label.replace(/^Qwen3\.5-4B-Q4_K_M$/i,'Qwen 3.5 · 4B').replace(/^Qwen2\.5-0\.5B-Instruct-Q4_K_M$/i,'Qwen 2.5 · 0.5B')
 const info=m=>[window.endpointUI?.describe(m.id)||m.provider,m.bytes?(m.bytes>1e9?(m.bytes/1e9).toFixed(1)+' GB':Math.round(m.bytes/1e6)+' MB'):'',m.parts>1?m.parts+' parts':''].filter(Boolean).join('  ·  ')
 function chooseModel(m){
+ window.roleUI?.primary(m)
  selected=m
  text('selected',m?modelTitle(m):'Select a model')
  text('provider',m?.provider||'');$('provider').hidden=!m
@@ -17,6 +18,7 @@ function chooseModel(m){
  syncChat()
 }
 function listModels(){
+ window.roleUI?.reconcile()
  $('choices').replaceChildren()
  for(const m of catalog.values()){
  if(onlineModel(m)||window.endpointUI?.has(m.id))continue
@@ -138,7 +140,7 @@ function intentLabel(route){
   case 'research':return 'Research library · Review the topic before searching public indexes'
   case 'local':return 'Local search · Pick a folder before reading any files'
   case 'sources':return 'English Wikipedia · Review the search before sharing the subject'
-  case 'launch':return 'Installed Windows apps · Choose one and approve before launch'
+  case 'launch':return route.apps?route.apps.length+' Windows apps · Review launches before selecting windows':'Installed Windows apps · Choose and approve before launch'
   case 'connect':return 'Choose a connection and review permissions first'
   case 'readers':return 'Compare visible controls · Choose two to four windows and approve one read-only scan'
   case 'notepad':case 'calculator':case 'access':return 'Use this PC · Review before making any change'
@@ -175,7 +177,7 @@ function syncRoute(route){
  if(!$('welcome').hidden){
   const description=solo?'Chat directly with your selected model.':
       $('mode').value==='auto'?'Type your own task or choose a tool. Plan work for multiple deliverables.':'Your model assigns roles and divides the work.'
-  text('explain',!selected&&!scanning?'Choose a model to chat, or try a search or a Windows action.':description)
+  text('explain',!selected&&!scanning?'Choose a model to chat, or try a search or Windows action. Local work needs no SwarmOS account.':description)
  }
 }
 function toolCard(panel,route,prompt){
@@ -225,7 +227,7 @@ async function directTask(route,prompt,panel,workerCount){
    }else if(route.kind==='sources'){
     await window.runSources({query:route.query},panel)
    }else if(route.kind==='launch'){
-    await window.runLauncher({query:route.query},panel)
+    await window.runLauncher({query:route.query,apps:route.apps},panel)
    }
   }catch(err){
    failed=true
@@ -269,7 +271,9 @@ function syncChat(){
  $('send').hidden=!$('cancel').hidden
  const route=window.taskIntent.parse($('prompt').value)
  syncRoute(route)
- $('send').disabled=frozen||(!selected&&!route)||!$('prompt').value.trim()
+ const needsModel=!selected&&!route&&!!$('prompt').value.trim()
+ $('send').disabled=frozen||!$('prompt').value.trim()
+ $('send').setAttribute('aria-label',needsModel?'Choose a model for this draft':'Send message')
  $('prompt').disabled=!!busy
  const desks=$('mode').value==='desks'
  const api=selected?.provider.endsWith('API'),cloud=selected&&onlineModel(selected)
@@ -282,7 +286,11 @@ function syncChat(){
  if(route&&!busy){
   const tip=intentLabel(route)
   text('scope',tip);text('hint',tip);$('send').title=tip
+ }else if(needsModel&&!frozen){
+  const tip='Enter to choose a model · Your draft stays here'
+  text('hint',tip);$('send').title=tip
  }
+ window.roleUI?.hint(route)
  window.syncDock?.()
  window.syncStudioReview?.()
  window.syncWork?.()
@@ -391,7 +399,7 @@ function resetChat(){
   (workDrafts?', Work plan, unsaved draft revisions, feedback, file selections, tool suggestions and task arguments':'')+
   '? Saved files and signed records stay on this PC.'))return
  action('New chat',async()=>{
- await invoke('new_thread');turns=0;clearHost();window.taskQueue?.reset();window.resetWorkSession?.();window.setWorkFigures?.('');$('messages').replaceChildren()
+ await invoke('new_thread');turns=0;clearHost();window.taskQueue?.reset();window.resetWorkSession?.();window.trainingUI?.reset();window.setWorkFigures?.('');$('messages').replaceChildren()
  $('welcome').hidden=$('starters').hidden=false
  $('prompt').value='';$('mode').value='auto';team();tab('chat')
  }).then(()=>$('prompt').focus())
@@ -549,7 +557,10 @@ function showTurn(turn,panel){
   if(reorder||!section.parentNode)panel.work.append(section)
   section.querySelector('summary').textContent=(i+1)+' · '+agent.role
   const output=section.querySelector('.body')
-  if(output)output.textContent=agent.output
+  if(output){
+   output.textContent=agent.output
+   window.renderReply?.(output,agent.output,'agent')
+  }
   originalDraft(section,agent.draft,agent.output)
  }
  panel.work.classList.add('completedTeam')
@@ -578,7 +589,10 @@ function showTurn(turn,panel){
  const receipt=evidence('Chat · '+turn.model,turn.anchor)
  addButton(controls,turn.anchor.count+' signed records',()=>openReceipt(receipt))
  if(turn.analysis && turn.prompt.split('CSV with header')[0].trim().length>24 && turn.answer.toLowerCase().startsWith(turn.prompt.split('CSV with header')[0].trim().toLowerCase()))panel.node.append(line('The model repeated the question. Check the figures above.','status'))
- panel.node.append(line(turn.answer,'body'))
+ const answerBody=line(turn.answer,'body')
+ panel.node.append(answerBody)
+ window.renderReply?.(answerBody,turn.answer,'answer')
+ window.roleUI?.credits(panel,turn)
  if(typeof turn.check==='string'&&turn.check.trim())panel.node.append(line(turn.check.trim(),'answerCheck'))
  originalDraft(panel.node,turn.draft,turn.answer)
  if(turn.agents.length)panel.node.append(line('Save to Windows keeps the answer and agent contributions. Office opens a separate review.','exportScope'))
@@ -678,7 +692,7 @@ $('composer').onsubmit=async e=>{
  if(!prompt||busy||scanning)return
  const route=window.taskIntent.parse(prompt)
  if(stageTask(route))return
- if(!route&&!selected)return
+ if(!route&&!selected){$('chooseModel').click();return}
  const workerCount=route?.kind==='gallery'?window.taskIntent.workers(route,mode,$('recommend').checked,$('size').value):
   route?.kind==='parallel'?mode==='single'?1:$('recommend').checked?0:Number($('size').value):0
  if(!route&&!confirmSelected(selected))return

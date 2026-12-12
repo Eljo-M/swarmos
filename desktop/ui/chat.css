@@ -18,6 +18,8 @@ body:is([data-view=seats],[data-view=log],:is([data-view=pc],[data-view=panels])
 #starters button:nth-child(2) svg{color:var(--lilac)}
 #starters button:nth-child(3) svg{color:var(--sky)}
 #starters button:nth-child(4) svg{color:#ffc188}
+#starters #parallelDraft svg{color:var(--lilac)}
+@media(max-width:700px){#chat #starters #parallelDraft{grid-column:1/-1;justify-self:center}}
 .light #starters button:nth-child(4) svg{color:#ae541b}
 #chat:has(#prompt:not(:placeholder-shown)) #starters [data-fixed]{display:none}
 #starters button:hover{background:var(--soft);color:var(--fg)}
@@ -222,6 +224,10 @@ body[data-view=chat]:has(#welcome:not([hidden])) aside,#chat:has(#welcome[hidden
 }
 @media(max-height:665px){#welcome{margin:auto}}
 @media(max-width:620px){
+ #chat #welcome{padding-block:10px 0;margin:auto}
+ #chat #welcome svg{height:clamp(32px,calc(100svh - 700px),84px)}
+ #chat #welcome h2{margin-block:5px 8px}
+ #chat #welcome p{line-height:1.38}
  #chat #starters{gap:7px;margin-bottom:16px}
  #chat #starters button{font-size:12px;gap:5px;padding:7px 10px}
  #chat #sizing{gap:5px 7px;padding-inline:0}

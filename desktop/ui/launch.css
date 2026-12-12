@@ -26,6 +26,21 @@
 .launchOptions button:is(:hover,:focus-visible){border-color:currentColor}
 .launchActions{flex-wrap:wrap}
 .launchActions:not(:empty){margin-top:14px}
+.launchTray{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:10px 0}
+.launchTray:empty{display:none}
+.launchTray small,.launchReview small{font-size:12px;line-height:1.45;color:var(--dim)}
+.launchTray>button{padding:6px 9px;font-size:12px}
+.launchTray .launchActions{margin-top:0}
+.launchOrder,.launchPicks{display:flex;align-items:center;flex-wrap:wrap;gap:7px;width:100%}
+.launchOrder{justify-content:space-between}
+.launchOrder b,.launchReview b{font-size:14px;font-weight:600}
+.launchPicks button,.launchOptions button[aria-pressed="true"]{background:var(--shade);color:var(--accent);border-color:var(--edge);font-size:13px}
+.launchPicks button{max-width:100%;padding:6px 10px;white-space:normal;overflow-wrap:anywhere;text-align:start}
+.launchReview{margin:8px 0;padding-inline-start:23px;min-width:0;width:100%;box-sizing:border-box}
+.launchReview li{padding:6px 0}
+.launchReview li+li{border-top:1px solid var(--edge)}
+.launchReview small{display:block}
+.launchPicker [hidden]{display:none}
 @container(max-width:315px){
  .launchOptions li{flex-wrap:wrap}
  .launchOptions button{padding:7px 9px}

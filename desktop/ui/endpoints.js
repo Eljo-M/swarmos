@@ -4,7 +4,7 @@
 ;(() => {
  const presets={
   ollama:[11434,'Ollama','Use a running Ollama server on this PC. Only locally installed text models appear.'],
-  unsloth:[8888,'Unsloth Studio','Use an inference-only Studio key. Load a text model in Studio, then check models.'],
+  unsloth:[8888,'Unsloth Studio','Start Studio with --disable-tools and load a text model. A server that forces tools on can override the app’s request. Use an inference-only Studio key.'],
   lmstudio:[1234,'LM Studio','Start the developer server and load a model in LM Studio before checking.'],
   llamacpp:[8080,'llama.cpp','Connect to llama-server on this PC. Use the port shown at startup.'],
   openai:[1234,'OpenAI-compatible','Use a local server that supports the OpenAI models and chat APIs. Use Online for cloud keys.']
@@ -184,6 +184,10 @@
  $('picker').addEventListener('close',resetKey)
  window.endpointUI={
   has:id=>members.has(id),
+  available(id){
+   const s=members.get(id)
+   return !s||!['unsloth','lmstudio'].includes(s.kind)||s.facts.some(f=>f.id===id&&f.loaded===true)
+  },
   describe:id=>members.has(id)?nameOf(members.get(id)):'',
   pending:()=>pending,sync,
   source(open){

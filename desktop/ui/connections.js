@@ -217,8 +217,9 @@
   const name=provider(),stored=saved.has(name),reuse=stored&&checked('useSaved')
   const blocked=connecting||!!busy||scanning
   for(const el of $('onlineModels').querySelectorAll('button,input,select'))el.disabled=blocked
-  $('showServers').disabled=$('showOnline').disabled=$('showLocal').disabled=blocked
+  $('showRoles').disabled=$('showServers').disabled=$('showOnline').disabled=$('showLocal').disabled=blocked
   window.endpointUI?.sync(blocked)
+  window.roleUI?.sync(blocked)
   $('forgetKey').hidden=!stored&&!sessions.has(name)
   $('lockOnline').hidden=!sessions.size
   $('useSavedField').hidden=!stored
@@ -243,13 +244,17 @@
   cloudStatus('')
   syncCloud()
  }
- async function chooseSource(online,servers=false){
+ async function chooseSource(online,servers=false,roles=false){
   if(window.endpointUI?.pending())return
-  $('localModels').hidden=online||servers;$('onlineModels').hidden=!online;$('serverModels').hidden=!servers
-  $('showLocal').setAttribute('aria-pressed',String(!online&&!servers));$('showOnline').setAttribute('aria-pressed',String(online))
+  $('localModels').hidden=online||servers||roles;$('onlineModels').hidden=!online;$('serverModels').hidden=!servers
+  $('roleModels').hidden=!roles
+  $('showRoles').setAttribute('aria-pressed',String(roles))
+  $('showLocal').setAttribute('aria-pressed',String(!online&&!servers&&!roles));$('showOnline').setAttribute('aria-pressed',String(online))
   $('showServers').setAttribute('aria-pressed',String(servers))
   window.endpointUI?.source(servers)
   clearKey()
+  if(roles)window.roleUI?.open()
+  $('picker').scrollTop=0
   if(!online)return
   if(!savedLoaded&&!connecting){
    connecting=true;syncCloud()
@@ -265,11 +270,13 @@
   if(!savedLoaded)cloudStatus('Could not check saved Windows keys. You can still use a session key.')
  }
  window.openModelPicker=()=>{
+  if(window.roleUI?.current())return chooseSource(false,false,true)
   if(onlineModel(selected))$('onlineProvider').value=selected.provider
   chooseSource(onlineModel(selected),!!window.endpointUI?.has(selected?.id))
  }
  $('showLocal').onclick=()=>chooseSource(false)
  $('showServers').onclick=()=>chooseSource(false,true)
+ $('showRoles').onclick=()=>chooseSource(false,false,true)
  $('showOnline').onclick=()=>chooseSource(true)
  $('picker').addEventListener('close',clearKey)
  $('onlineProvider').onchange=updateProvider

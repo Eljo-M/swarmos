@@ -33,6 +33,15 @@ async function check(browser,width,light){
    if(cmd==='office_status')return {excel:'missing',word:'missing'}
    calls.push([cmd,structuredClone(args)])
    if(cmd==='launch_list')return structuredClone(entries)
+   const digest='a'.repeat(64),run='b'.repeat(32)
+   if(cmd==='launch_batch_preview'){
+    window.previewed=args.ids.map(id=>entries.find(a=>a.id===id))
+    return {approval:digest,run,expires_utc_ms:Date.now()+88000,entries:structuredClone(previewed)}
+   }
+   if(cmd==='launch_batch_run'&&args.approval===digest&&window.previewed){
+    return {approval:digest,anchor:{v:1,run,count:previewed.length+1,public_key:digest,nonce:digest,final_hash:digest},
+     results:previewed.map(a=>({...a,status:'accepted'}))}
+   }
    if(cmd==='launch_app'){
     if(window.decline)throw Error('Declined')
     const app=entries.find(e=>e.id===args.id)
@@ -136,6 +145,24 @@ async function check(browser,width,light){
   assert(await el('.launchTools button').evaluate(b=>b===document.activeElement))
   assert.match(await el('.turn .status').textContent(),/unavailable/)
   assert.deepEqual(await p.evaluate(()=>calls.map(c=>c[0])),['launch_list','launch_app','launch_list','launch_app','launch_app','launch_list'])
+  await p.evaluate(()=>{entries.pop();calls.length=0})
+  await el('#prompt').fill('Open Word, Notepad and VS Code')
+  await el('#prompt').press('Enter')
+  await p.waitForFunction(()=>!busy&&document.querySelectorAll('.launchPicks button').length===3)
+  const picked=el('.launchPicker').last()
+  const fits=()=>picked.evaluate(r=>[r,...r.querySelectorAll('.launchTray,.launchOptions,.launchReview,.launchActions')].every(e=>e.scrollWidth<=e.clientWidth+1))
+  assert(await fits())
+  await picked.getByRole('button',{name:'Review launches'}).click()
+  await p.waitForFunction(()=>!busy)
+  assert.deepEqual(await p.evaluate(()=>calls),[['launch_list',undefined],['launch_batch_preview',{ids:['4','6','2'].map(i=>i.repeat(64))}]])
+  assert(await fits())
+  await picked.getByRole('button',{name:/Continue to Windows/}).click()
+  await p.waitForFunction(()=>!busy)
+  assert.match(await picked.locator('.launchSummary').textContent(),/3 of 3 requests accepted/)
+  assert(await fits())
+  await picked.getByRole('button',{name:'Choose windows to compare'}).click()
+  assert(await p.evaluate(()=>current==='pc'))
+  assert.deepEqual(await p.evaluate(()=>calls.map(c=>c[0])),['launch_list','launch_batch_preview','launch_batch_run'])
   assert.deepEqual(errors,[])
   console.log('PASS app picker, exact ID, approval, handoff and stale targets',width,light?'light':'dark')
  }finally{await p.close()}

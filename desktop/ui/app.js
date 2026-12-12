@@ -145,7 +145,7 @@ function resetSeats(){
 }
 function lock(){
  $('refreshApps').disabled=checkingApps||!!busy
- $('stop').hidden=!['Checking browsers','Testing page','Reading public sources','Exporting research','Collecting sources','Reading websites','Checking window frame','Searching files','Finding pictures','Finding sources','Looking up apps','Opening Windows app','Controlling Windows','Building project','Planning work','Running work','Thinking','Reading CSV','Reading files','Organizing','Running editors','Asking local model'].includes(busy)
+ $('stop').hidden=!['Reviewing draft','Reviewing dataset','Exporting dataset','Checking dataset','Checking browsers','Testing page','Reading public sources','Exporting research','Collecting sources','Reading websites','Checking window frame','Searching files','Finding pictures','Finding sources','Looking up apps','Opening Windows app','Controlling Windows','Building project','Planning work','Running work','Thinking','Reading CSV','Reading files','Organizing','Running editors','Asking local model'].includes(busy)
  window.syncChat?.()
  window.syncStudio?.()
  for(const el of document.querySelectorAll('#guest input,#planner input,#planner select,#planner button'))el.disabled=!!busy

@@ -13,7 +13,7 @@ Object.assign(process.env, {TMP:scratch, TEMP:scratch, TMPDIR:scratch})
 const {chromium} = require(require.resolve('playwright', {
   paths:[__dirname,path.dirname(path.dirname(process.execPath))]
 }))
-const assets = new Map(['index.html','app.js','chat.js','commands.js','app.css','chat.css','replay.js','replay.css','studio.js','studio.css','work.js','work.css','code-review.js','code-review.css','connections.js','connections.css','endpoints.js','endpoints.css','mcp.js','mcp.css','parallel-access.js','parallel-access.css','access.js','access.css','gallery.js','gallery-replay.js','gallery-replay.css','gallery.css','sources.js','sources.css','local-search.js','local-search.css','web-reader.js','research.js','research-export.js','queue.js','queue.css','parallel-read.js','parallel-read.css','browser-seats.js','browser-seats.css','activity.js','activity.css','research-export.css','research.css','web-reader.css','intents.js','launch.js','launch.css','compute.js','compute.css','skills.js','skills.css'].map(file => [
+const assets = new Map(['index.html','app.js','chat.js','commands.js','app.css','chat.css','replay.js','replay.css','studio.js','studio.css','work.js','work.css','training.js','training.css','code-review.js','code-review.css','connections.js','connections.css','endpoints.js','endpoints.css','roles.js','roles.css','replies.js','replies.css','mcp.js','mcp.css','parallel-access.js','parallel-access.css','access.js','access.css','gallery.js','gallery-replay.js','gallery-replay.css','gallery.css','sources.js','sources.css','local-search.js','local-search.css','web-reader.js','research.js','research-export.js','queue.js','queue.css','parallel-read.js','parallel-read.css','browser-seats.js','browser-seats.css','activity.js','activity.css','research-export.css','research.css','web-reader.css','intents.js','launch.js','launch.css','compute.js','compute.css','skills.js','skills.css'].map(file => [
   'http://swarm.test/'+file, {
     contentType:({'html':'text/html','css':'text/css','js':'application/javascript'})[file.split('.').pop()]+'; charset=utf-8',
     body:fs.readFileSync(path.join(ui,file))
@@ -171,7 +171,7 @@ async function check(page,width,height,light) {
       }
       showTurn(sample,{node,status,work})
     }
-    $('messages').querySelector('button').focus()
+    $('messages').querySelector('.replyActions button').focus()
   })
   verify(await page.locator('.answerCheck').count()===1 && await page.locator('.answerCheck').textContent()==='Counts match <b>source</b>','answer check missing, repeated or rendered as markup')
   verify(await page.locator('.originalDraft').count()===3 && await page.locator('.originalDraft[open]').count()===0 &&

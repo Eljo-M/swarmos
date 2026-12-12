@@ -114,6 +114,17 @@
    !/\b(?:then|also|open|run|send|delete|click|press|read|write|type|change|launch|save|close|enable|disable|switch|select|toggle|upload|publish|post|pay|buy|login)\b/iu.test(n)&&
    (named!==body||app.test(n)))
  }
+ // Only unambiguous, argument-free lists of known apps reach this picker.
+ // Matching supplies hints for review, never a path or launch permission.
+ function launchSet(t){
+  const match=/^(?:open|launch|start) (?:(?:the following )?(?:apps|applications): )?([a-zA-Z+,& ]{4,160})$/i.exec(t)
+  if(!match)return null
+  const names=match[1].split(/, *(?:and )?| (?:and|&) /i)
+  if(names.length<2||names.length>4)return null
+  const known=/^(?:paint|ms paint|mspaint|microsoft paint|notepad|notepad\+\+|calculator|clock|word|microsoft word|excel|microsoft excel|powerpoint|microsoft powerpoint|onenote|visual studio code|vs code|vscode|bambu studio|blender|chrome|google chrome|edge|microsoft edge|firefox|mozilla firefox|vlc|inkscape|krita|libreoffice|obs studio|audacity|photos|snipping tool)$/i
+  if(names.some(s=>!known.test(s))||new Set(names.map(s=>s.toLowerCase())).size!==names.length)return null
+  return {kind:'launch',query:match[1],apps:names}
+ }
  function parse(input){
   if(typeof input!=='string'||!input.trim()||input.length>2400)return null
   const raw=input.trim()
@@ -132,6 +143,8 @@
   if(note&&(/[\r\n]/.test(trimmed)||/^(?:"[^"]*"|“[^”]*”|'[^']*'|‘[^’]*’)[.!?]?$/u.test(note[1])))
    return {kind:'notepad',text:note[1].replace(/^(?:"([^"]*)"|“([^”]*)”|'([^']*)'|‘([^’]*)’)[.!?]?$/u,'$1$2$3$4')}
   if(denied.test(t))return null
+  const launches=launchSet(t)
+  if(launches)return launches
   if(readers(t))return {kind:'readers'}
   const independent=parallelReads(t)
   if(independent)return independent
