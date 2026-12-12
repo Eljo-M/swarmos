@@ -4,6 +4,8 @@
 from hashlib import sha256
 from io import BytesIO
 import json
+import sqlite3
+from threading import Barrier
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -29,12 +31,12 @@ class ReceiptTests(unittest.TestCase):
         self.key = Ed25519PrivateKey.generate()
         self.public = self.key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
 
-    def batch(self, edit=None, domain=b"SwarmOS/receipt/v1\0"):
+    def batch(self, edit=None, domain=b"SwarmOS/receipt/v1\0", *, run="proof-A", challenge="challenge"):
         states = [digest(str(i)) for i in range(6)]
         previous = "0" * 64
         lines = []
         for seq in range(5):
-            body = dict(v=1, run="proof-A", seq=seq, nonce=digest("challenge"),
+            body = dict(v=1, run=run, seq=seq, nonce=digest(challenge),
                         plan_hash=digest("plan"), pre_state_hash=states[seq],
                         post_state_hash=states[seq+1], tool_invocations=["capture"],
                         policy_proof=digest("policy"), rollback_pointer="none",
@@ -46,8 +48,8 @@ class ReceiptTests(unittest.TestCase):
             previous = sha256(raw).hexdigest()
             lines.append(json.dumps(dict(alg="Ed25519-SW", public_key=self.public,
                                          body=raw.hex(), signature=self.key.sign(domain + raw).hex())).encode())
-        return lines, dict(public_key=self.public, final_hash=previous, nonce=digest("challenge"),
-                           run="proof-A", count=5, v=1)
+        return lines, dict(public_key=self.public, final_hash=previous, nonce=digest(challenge),
+                           run=run, count=5, v=1)
 
     def check(self, lines, pin):
         return verify(BytesIO(b"\r\n".join(lines)), **pin)
@@ -122,6 +124,44 @@ class ReceiptTests(unittest.TestCase):
                 self.assertEqual(sum(pool.map(attempt, range(16))), 1)
             self.assertEqual(attempt(17), 0)
             consume(db, digest("new challenge"), digest("new run"))
+
+    def test_distinct_signed_runs_race_and_reopen(self):
+        # Both runs use the same signer and operation names. A fresh challenge
+        # belongs to one run even when its sibling is submitted concurrently.
+        a, b = [self.batch(run=name, challenge=name) for name in ("agent-A", "agent-B")]
+        with TemporaryDirectory() as tmp:
+            db = Path(tmp) / "proofs.sqlite"
+            cases = [(a[0], b[1]), (b[0], a[1]), a, b, b, a, a, b]
+            start = Barrier(len(cases), timeout=20)
+
+            def accept(pair):
+                lines, pin = pair
+                start.wait()
+                try:
+                    report = self.check(lines, pin)
+                except Rejected:
+                    return "pin mismatch"
+                try:
+                    consume(db, pin["nonce"], report["final_hash"])
+                except Rejected as error:
+                    self.assertIn("already consumed", str(error))
+                    return "replay"
+                return report["run"]
+
+            # Crossed bodies and anchors must never burn either challenge.
+            with ThreadPoolExecutor(max_workers=len(cases)) as pool:
+                outcomes = list(pool.map(accept, cases))
+            self.assertEqual(outcomes[:2], ["pin mismatch"] * 2)
+            self.assertCountEqual(outcomes[2:], ["agent-A", "agent-B"] + ["replay"] * 4)
+            connection = sqlite3.connect(db)
+            try:
+                rows = connection.execute("SELECT nonce, digest FROM consumed").fetchall()
+            finally:
+                connection.close()
+            self.assertCountEqual(rows, [(p["nonce"], p["final_hash"]) for _, p in (a, b)])
+            for _, pin in (a, b):
+                with self.assertRaisesRegex(Rejected, "already consumed"):
+                    consume(db, pin["nonce"], pin["final_hash"])
 
 
 if __name__ == "__main__":
