@@ -12,9 +12,11 @@ from tempfile import TemporaryDirectory
 import unittest
 
 if __package__:
+    from . import audit_gallery
     from . import test_verify as signed
     from .verify import Rejected, main, verify
 else:
+    import audit_gallery
     import test_verify as signed
     from verify import Rejected, main, verify
 
@@ -61,7 +63,7 @@ class GalleryTests(unittest.TestCase):
 
         plan = save("plan.json", self.plan)
         candidates = save("candidates.json", self.candidates)
-        manifest = save("photos.json", self.photos)
+        manifest = save("photos.json", getattr(self, "manifest", self.photos))
         events = [["gallery.search", "observed", plan, candidates]]
         lanes = []
         for i, p in enumerate(self.photos):
@@ -156,6 +158,102 @@ class GalleryTests(unittest.TestCase):
             self.sign()
             with self.assertRaisesRegex(Rejected, "JPEG"):
                 self.check()
+
+    def test_bounded_retry_profile(self):
+        for i in range(3):
+            source = f"https://commons.wikimedia.org/wiki/File:Spare-{i}.jpg"
+            self.candidates.append(dict(self.candidates[0], source=source))
+        candidate_hash = digest(encode(self.candidates))
+        urls = [digest(c["source"].encode()) for c in self.candidates[-3:]]
+        duplicate = self.photos[2]["input_hash"]
+        retries = [
+            ["gallery.pick.0.0", "applied", candidate_hash, urls[0]],
+            ["gallery.fetch.0.0", "failed", urls[0], urls[0]],
+            ["gallery.pick.0.0", "applied", candidate_hash, urls[1]],
+            ["gallery.fetch.0.0", "observed", urls[1], duplicate],
+            ["gallery.duplicate.0.0", "blocked", duplicate, duplicate]]
+
+        def insert(events):
+            events[2:2] = [e.copy() for e in retries]
+
+        self.sign(insert)
+        with self.assertRaisesRegex(Rejected, "receipt count"):
+            self.check()
+        report = self.check(gallery_retries=True)
+        self.assertEqual((report["gallery_failed_fetches"], report["gallery_duplicate_blocks"],
+                          report["records"]), (1, 1, 28))
+        for step, field, value in [(2, 3, "e"*64), (3, 2, urls[1]), (3, 3, urls[1]),
+                                   (4, 3, urls[0]), (5, 2, urls[0]), (6, 3, urls[0]),
+                                   (6, 0, "gallery.duplicate.2.2"), (6, 1, "observed"),
+                                   (7, 3, urls[2]), (-1, 1, "failed")]:
+            def edit(events):
+                insert(events)
+                events[step][field] = value
+            self.sign(edit)
+            with self.subTest(step=step, field=field), self.assertRaises(Rejected):
+                self.check(gallery_retries=True)
+        retries.extend([["gallery.pick.0.0", "applied", candidate_hash, urls[2]],
+                        ["gallery.fetch.0.0", "failed", urls[2], urls[2]]])
+        self.sign(insert)
+        with self.assertRaisesRegex(Rejected, "retry"):
+            self.check(gallery_retries=True)
+        with self.assertRaisesRegex(Rejected, "retries require"):
+            self.check(gallery_retries=True, gallery=None)
+
+    def test_sparse_failed_run_is_audit_only(self):
+        self.manifest = [p for p in self.photos if p["slot"] not in (0, 4)]
+
+        def interrupted(events):
+            # Slot zero stops at selection, slot four cannot persist its result.
+            events[2][1:4] = ["blocked", events[2][2], events[2][2]]
+            events[20][1:4] = ["failed", events[20][2], events[20][2]]
+            del events[16], events[9]
+            events[-1][1] = "failed"
+
+        self.sign(interrupted)
+        with self.assertRaises(Rejected):
+            self.check(gallery_retries=True)
+        report = self.check(gallery_retries=True, interrupted_gallery=True)
+        self.assertFalse(report["verified"])
+        self.assertFalse(report["gallery_complete"])
+        self.assertTrue(report["chain_verified"])
+        self.assertEqual((report["gallery_photos"], report["gallery_blocked_picks"],
+                          report["gallery_failed_writes"]), (5, 1, 1))
+        (self.root / "anchor.json").write_bytes(encode(self.anchor))
+        (self.root / "receipts.jsonl").write_bytes(self.stream)
+        args = [str(self.root), "--anchor", str(self.root / "anchor.json"),
+                "--plan-sha256", self.options["plan_sha256"], "--nonce", self.anchor["nonce"],
+                "--candidates-sha256", digest(encode(self.candidates))]
+        with redirect_stdout(StringIO()) as result:
+            self.assertEqual(audit_gallery.main(args), 2)
+        self.assertFalse(json.loads(result.getvalue())["verified"])
+        with redirect_stderr(StringIO()):
+            self.assertEqual(audit_gallery.main(args[:-1] + ["0"*64]), 1)
+        for index, column, value in [(2, 3, "a"*64), (18, 3, "a"*64), (-1, 1, "verified")]:
+            def tamper(events):
+                interrupted(events)
+                events[index][column] = value
+            self.sign(tamper)
+            with self.assertRaises(Rejected):
+                self.check(gallery_retries=True, interrupted_gallery=True)
+
+    def test_empty_failed_manifest_and_wrong_terminal(self):
+        self.manifest = []
+
+        def stop(events):
+            del events[1:-1]
+            events[-1][1] = "failed"
+
+        self.sign(stop)
+        report = self.check(interrupted_gallery=True)
+        self.assertEqual(report["gallery_photos"], 0)
+        self.assertFalse(report["verified"])
+        with self.assertRaises(Rejected):
+            self.check(gallery_retries=True)
+        del self.manifest
+        self.sign()
+        with self.assertRaises(Rejected):
+            self.check(interrupted_gallery=True)
 
     def test_every_interrupted_stream_and_repinned_prefix(self):
         self.sign()
