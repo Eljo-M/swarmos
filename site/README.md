@@ -2,11 +2,15 @@
 
 Open [index.html](index.html) from an extracted source tree. The page uses relative paths to the [read-only replay](../web/replay.html), paper and raw results. No build, web server or model is required. The repository link opens GitHub and requires access.
 
-Scroll to gather the cursor loop into a sphere and unfold it into two strands. Reverse the scroll to reassemble the loop. Drag or use the arrow keys to turn it. Home resets the angle. Pause freezes the motion. The reduced motion preference starts with a still image and removes the extra scroll distance.
+The first view shows a knot of miniature cursors between two pointing hands. Choose **Try loop** to switch to the infinity shape. Drag or use the arrow keys to turn the knot. Shift with an arrow key brings nearby cursors into focus. Home resets the angle. Pause freezes the motion, and reduced motion starts still. The contrast button switches to the minimal view. Both styles scroll in normal document flow.
 
 The animated field is an illustration. The comparison controls use measurements from the two JSON reports. To regenerate those values, run `python3 site/extract.py` from the project root. Run `python3 paper/reproduce.py` to check the paired comparisons independently.
 
 ## Try the evidence
+
+The Windows preview shows six original PNG captures from one approved offline test of the generated seed tray planner. Two Chrome profiles ran in the same dedicated WSL environment. Each checked a different input and compared the result with an independent count. The times start separately for each browser. The 224 ms overlap measures the intersection of the two test intervals. It describes that example only.
+
+Choose **Inspect the test**, then use the arrow keys or buttons to compare the initial pages, recorded click positions and final results. Escape closes the viewer. Viewing the captures starts no new test. Run `node site/check_preview.cjs` to compare the exact image bytes with their recorded SHA-256 digests and check the offline viewer. Those checks do not establish publisher identity.
 
 The workspace runs entirely in the browser. Select Separate extra copies and edit the second brief. When the contents differ, there is no duplicate to move. Start over, approve the plan and edit a file. Restore refuses to discard those edits. Undo the post-move edits to return to the saved version and restore the folder. The optional JSON log contains sample filenames, destinations and SHA-256 checksums. It is unsigned and separate from the recorded Linux proof.
 

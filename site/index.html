@@ -5,12 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#050a14">
-<meta name="description" content="Explore the SwarmOS local multi-agent kernel, replay a recorded run, and inspect the measured results.">
-<title>SwarmOS / Local agent systems</title>
+<meta name="description" content="SwarmOS is a Windows workspace for local and cloud AI agents. Inspect a recorded browser test, explore a sample workspace and check signed records.">
+<title>SwarmOS · One desktop, many agents</title>
 <link rel="icon" href="mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="review.css">
 <link rel="stylesheet" href="stage.css">
+<link rel="stylesheet" href="preview.css">
 <script defer src="hand-data.js"></script>
 <script defer src="hand-stage.js"></script>
 <script defer src="filaments.js"></script>
@@ -19,6 +20,7 @@
 <script defer src="records.js"></script>
 <script defer src="site.js"></script>
 <script defer src="stage.js"></script>
+<script defer src="preview.js"></script>
 <script defer src="trials.js"></script>
 <script defer src="lab.js"></script>
 <script defer src="proof.js"></script>
@@ -29,7 +31,7 @@
 <div class="mast"><header class="wrap">
 <a class="brand" href="#main"><img alt="" src="mark.svg" width="38" height="38">SwarmOS</a>
 <button id="sections" type="button" aria-controls="navigation" aria-expanded="false">Menu</button>
-<nav id="navigation" aria-label="Sections"><a href="#run">Replay</a><a href="#review">Workspace</a><a href="#history">Signed history</a><a href="#results">Benchmarks</a><a href="#paper">Research</a></nav>
+<nav id="navigation" aria-label="Sections"><a href="#demo">Windows app</a><a href="#run">Replay</a><a href="#review">Workspace</a><a href="#history">Signed history</a><a href="#results">Benchmarks</a><a href="#paper">Research</a></nav>
 <a class="repo" href="https://github.com/Eljo-M/swarmos">GitHub <span aria-hidden="true">↗</span></a>
 </header></div>
 <main id="main">
@@ -48,7 +50,7 @@
 <div class="intro">
 <h1 id="name">One desktop.<br><span>Many agents.</span></h1>
 <div class="pitch">
-<p class="desc">Give each agent its own tools. See what they did, check the evidence and decide what happens next.</p>
+<p class="desc">Choose a local or cloud model. Split work across agents on Windows and inspect the signed records.</p>
 <div class="actions"><a class="primary" href="#review">Try the workspace <span aria-hidden="true">↓</span></a>
 <a class="secondary" href="../web/replay.html"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1 14 8 3 15Z" fill="currentColor"/></svg>View replay</a></div>
 </div>
@@ -56,6 +58,43 @@
 <div class="scrollCue" aria-hidden="true"><i></i><span>Scroll to explore</span><i></i></div>
 </section>
 </div>
+<section id="demo" aria-labelledby="demoTitle">
+ <div class="wrap demoRow">
+  <div class="demoLead">
+   <p class="eyebrow">Windows app / Recorded test</p>
+   <h2 id="demoTitle">One page, two browser tests</h2>
+   <p>Two isolated Chrome sessions checked the same tray planner. One changed the plate width. The other changed its depth.</p>
+  </div>
+  <button id="compareTest" type="button" aria-haspopup="dialog" aria-controls="testViewer">
+   <span class="demoPair" aria-hidden="true"><img alt="" width="1100" height="720" decoding="async"><img alt="" width="390" height="780" decoding="async"></span>
+   <span>Inspect the test <span aria-hidden="true">↗</span></span>
+  </button>
+ </div>
+</section>
+<dialog id="testViewer" aria-labelledby="testTitle">
+ <div class="testHead"><div><p class="eyebrow">SwarmOS / Windows preview</p><h2 id="testTitle">How many trays fit?</h2></div>
+  <button type="button" id="testClose">Close <span aria-hidden="true">×</span></button>
+ </div>
+ <div class="testControls" role="group" aria-label="Choose a recorded step">
+  <button type="button" aria-pressed="false">Loaded</button>
+  <button type="button" aria-pressed="false">Click</button>
+  <button type="button" aria-pressed="true">Result</button>
+ </div>
+ <div class="testContent" tabindex="0" role="region" aria-label="Recorded browser captures">
+  <p id="testStatus" role="status"></p>
+  <div class="testFrames">
+   <figure><figcaption>Desktop <small>1100 × 720</small></figcaption>
+    <div class="testBay"><div><img alt="" width="1100" height="720"><i hidden aria-hidden="true"></i></div></div>
+    <p></p>
+   </figure>
+   <figure><figcaption>Narrow <small>390 × 780</small></figcaption>
+    <div class="testBay"><div><img alt="" width="390" height="780"><i hidden aria-hidden="true"></i></div></div>
+    <p></p>
+   </figure>
+  </div>
+  <p class="testNote">This recorded check used two temporary Chrome profiles in SwarmOS-L2. The checks overlapped for 224 ms. Times below each image start with that browser. The counts describe a flat layout of 55 mm square trays. No printer or model was involved in the test.</p>
+ </div>
+</dialog>
 <section id="run" class="wrap block" aria-labelledby="runTitle">
 <p class="eyebrow">Recorded run / Read only</p>
 <h2 id="runTitle">The build passed. Publication stopped.</h2>
