@@ -32,12 +32,15 @@ window.bindParallelAccess=({windowsTask,resetList,proof,name,sameWindow,selected
   return label
  }
  const arrangement=window.bindWindowLayout?.({picker,report,selection:()=>selected,windowsTask,resetList,proof,name,sameWindow,selectedScreen})
+ const grid=window.bindGridCompare?.({picker,report,selection:()=>selected,windowsTask,resetList,proof,name,sameWindow,selectedScreen})
  function invalidate(){
   arrangement?.invalidate()
+  grid?.invalidate()
   clearTimeout(expiry);pending=display=null;card.hidden=true;card.replaceChildren()
   message.textContent='';lock(locked)
  }
  function clear(){
+  grid?.reset()
   rows=[];selected=[];active=null;overlay.checked=false
   choices.replaceChildren();picker.open=false;picker.hidden=true
   report.replaceChildren();report.hidden=true;invalidate()
@@ -45,6 +48,7 @@ window.bindParallelAccess=({windowsTask,resetList,proof,name,sameWindow,selected
  function lock(wait){
   locked=wait
   arrangement?.lock(wait||!!pending)
+  grid?.lock(wait||!!pending)
   for(const row of rows)row.input.disabled=locked||!row.input.checked&&selected.length>=4
   overlay.disabled=locked;review.disabled=locked||selected.length<2
   review.hidden=!!pending;continueButton.hidden=!pending

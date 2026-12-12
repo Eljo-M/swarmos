@@ -124,6 +124,7 @@ pub struct Inspection {
     anchor: Anchor,
 }
 mod candidate;
+pub mod grid;
 pub mod layout;
 pub mod parallel;
 pub mod selection;
@@ -206,6 +207,7 @@ struct Plan {
 }
 #[derive(Default)]
 pub struct State {
+    grid: Option<grid::Pending>,
     catalog: Option<Catalog>,
     snapshot: Option<Snapshot>,
     pending: Option<Plan>,
@@ -605,6 +607,8 @@ fn exchange_scoped<T: DeserializeOwned>(
     display::validate_one(d)?;
     let valid_count = if verb == "access-observe" {
         (2..=4).contains(&workers)
+    } else if matches!(verb,"access-grid-probe"|"access-grid-read"){
+        workers==2
     } else {
         workers == 1
     };
@@ -614,6 +618,8 @@ fn exchange_scoped<T: DeserializeOwned>(
         || !matches!(
             verb,
             "access-list"
+                | "access-grid-probe"
+                | "access-grid-read"
                 | "access-layout-probe"
                 | "access-layout-apply"
                 | "access-inspect"
@@ -685,6 +691,7 @@ fn exchange_scoped<T: DeserializeOwned>(
                         Some(15) => "Windows access timed out.",
                         Some(16) if matches!(verb,"access-run"|"access-run-mark") => NOT_SENT,
                         Some(17) => "Choose different, resizable windows fully inside the display. Leave them unmaximized and release the mouse. The layout may already match.",
+                        Some(18) if matches!(verb,"access-grid-probe"|"access-grid-read") => "Cannot verify this grid. Check its exact accessible label, exposure, read-only values and row numbers.",
                         _ => INVALID,
                     }
                     .into());
@@ -1344,6 +1351,7 @@ mod tests {
             }),
             pending: None,
             readers: None,
+            grid: None,
         }
     }
     fn draft(s: &mut State) -> Preview {

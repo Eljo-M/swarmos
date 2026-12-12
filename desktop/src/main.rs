@@ -1003,6 +1003,8 @@ fn main() {
             windows::access::access_list,
             windows::access::access_inspect,
             windows::access::access_propose,
+            windows::access::grid::grid_preview,
+            windows::access::grid::grid_compare,
             windows::access::parallel::parallel_preview,
             windows::access::parallel::parallel_run,
             windows::access::access_preview,

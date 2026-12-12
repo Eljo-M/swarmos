@@ -1170,6 +1170,7 @@ static partial class Host {
             }
         }
         static string Request(string mode){
+            if(mode=="access-grid-probe"||mode=="access-grid-read")return GridRequest(mode=="access-grid-read");
             if(mode=="access-layout-probe"||mode=="access-layout-apply")
                 return LayoutRequest(mode=="access-layout-apply");
             bool mark=mode=="access-run-mark";
