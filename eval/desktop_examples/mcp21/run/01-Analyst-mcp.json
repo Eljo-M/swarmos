@@ -1,0 +1,14 @@
+{
+  "structuredContent": {
+    "batch": "alpine",
+    "total": 45,
+    "values": [
+      16,
+      21,
+      8
+    ]
+  },
+  "text": [
+    "Alpine fixture returned 3 readings with a total of 45."
+  ]
+}

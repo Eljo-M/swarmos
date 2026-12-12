@@ -1,0 +1,111 @@
+{
+  "plan_hash": "498928e02f9892609f486929670509db288b9af6a6ac403e32b0a6d72eb299ef",
+  "files": [
+    "01-Analyst-mcp.json",
+    "02-Auditor-mcp.json"
+  ],
+  "jobs": [
+    {
+      "role": "Analyst",
+      "task": "Total the Alpine fixture readings",
+      "tool": "mcp",
+      "after": null
+    },
+    {
+      "role": "Auditor",
+      "task": "Total the Harbor fixture readings",
+      "tool": "mcp",
+      "after": null
+    }
+  ],
+  "mcp": [
+    {
+      "slot": 0,
+      "connection": "6ca24e51d8c278d9846b59f840e5e43f",
+      "label": "Alpine fixture",
+      "destination": "http://127.0.0.1:57104/mcp",
+      "version": "2025-11-25",
+      "tool": "summarize_batch",
+      "arguments": {
+        "batch": "alpine"
+      },
+      "catalog_hash": "270ac5a25cf7c1c2d4c5f4959f3a0e94910ed39b6db9fc2bd28ea088f4c3155f",
+      "destination_hash": "46f8e8e8c76387a5c8dbbf98b9091a0723a643ecdf0cca5d125afda077c06237",
+      "schema_hash": "35d923f8a8b83773eab043e5c8347df7bae652ab75f1e1333fb57d6f6b1f2f20"
+    },
+    {
+      "slot": 1,
+      "connection": "e81921a78ea40dd59ed8fc1767f2d2b5",
+      "label": "Harbor fixture",
+      "destination": "http://127.0.0.1:57105/mcp",
+      "version": "2026-07-28",
+      "tool": "summarize_batch",
+      "arguments": {
+        "batch": "harbor"
+      },
+      "catalog_hash": "9d59da7ea28506ff50c0178087e675924a2d8e740062ea7122d9d4917ebd2775",
+      "destination_hash": "a5820b5218816cf44f10ec8f477a5e1e94ad8833ccf155fb31dafbb770abef64",
+      "schema_hash": "b33d81f582f5ee9af7798344d35faab6b8340bbe8ed4ba1ca33f15faf228b40b"
+    }
+  ],
+  "anchor": {
+    "v": 1,
+    "run": "7b61ed43ad54230a1015e77536fdd066",
+    "nonce": "5de2716c40f047ff994b2b2178595eece422455071e146200656aee28aac173a",
+    "public_key": "5d3ea2e958bb217972d3fb0cdbdfc8ad6b2464d908f33812815ff105a77fefa0",
+    "final_hash": "28d254039332dca6c0efffe1e332757dd5fa8498844c371bfd8a6946237547f3",
+    "count": 10
+  },
+  "responses": [
+    {
+      "content": [
+        {
+          "type": "text",
+          "text": "Alpine fixture returned 3 readings with a total of 45."
+        }
+      ],
+      "structuredContent": {
+        "batch": "alpine",
+        "values": [
+          16,
+          21,
+          8
+        ],
+        "total": 45
+      },
+      "isError": false
+    },
+    {
+      "resultType": "complete",
+      "content": [
+        {
+          "type": "text",
+          "text": "Harbor fixture returned 4 readings with a total of 63."
+        }
+      ],
+      "structuredContent": {
+        "batch": "harbor",
+        "values": [
+          35,
+          9,
+          14,
+          5
+        ],
+        "total": 63
+      },
+      "isError": false
+    }
+  ],
+  "overlap": [
+    {
+      "slot": 0,
+      "entered_ns": 6588195000,
+      "released_ns": 6588292600
+    },
+    {
+      "slot": 1,
+      "entered_ns": 6588015900,
+      "released_ns": 6588279900
+    }
+  ]
+}
