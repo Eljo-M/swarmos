@@ -40,11 +40,24 @@
 <small>Up to 32 files · 8 MiB each · Documents, images and data</small>
 </div>
 <div id="entries" hidden>
+<div class="planner" id="planner">
+<div class="between"><b>Local planner</b><button id="source">Bundled Qwen ▾</button></div>
+<div id="sources" hidden>
+<select id="modelType" aria-label="Model source"><option value="built">Bundled Qwen · CPU</option><option value="file">Choose GGUF on request</option><option value="server">Local chat server</option></select>
+<div id="remote" hidden>
+<label>127.0.0.1 <input id="port" type="number" min="1024" max="65535" value="8888" aria-label="Server port"></label><button id="probe">Find models</button><select id="model" aria-label="Chat model"></select>
+<p>Use a trusted OpenAI-compatible server that accepts local requests without a key. Its own network policy applies.</p>
+</div></div>
+<form id="ask"><input maxlength="320" id="request" aria-label="Describe which files to keep" placeholder="Try “Keep one copy of each file”" required><button id="suggest">Suggest selection <span data-i="arrow"></span></button></form>
+<small>Your request goes to the selected model. File names and contents stay out of the prompt.</small>
+<div id="suggestion" hidden></div>
+</div>
 <div class="row label"><span>File</span><span>Size</span><span id="to">Destination</span></div>
 <div id="rows"></div></div>
 </section>
 <section id="seats" hidden>
-<div id="seatIntro" class="note">Two isolated Linux editors write an inventory and a duplicate report from counts, sizes and anonymous file groups. No names or contents cross into Linux. Requires the SwarmOS-L2 setup.</div>
+<div id="seatIntro" class="note">Two Linux editors write an inventory and a duplicate report from counts, sizes and anonymous groups. No file names or contents cross into Linux. Choose a trusted WSL2 distribution with the report tools installed.</div>
+<details id="guest"><summary id="target">SwarmOS-L2 · swarm</summary><label>Distribution <input id="distro" value="SwarmOS-L2" maxlength="64"></label> <label>Linux user <input id="user" value="swarm" maxlength="64"></label></details>
 <div id="screens"></div>
 <div class="actions left"><button id="runSeats" class="primary">Run both editors</button><button data-show="reports" id="showReports" hidden>Open reports ↗</button></div>
 </section>

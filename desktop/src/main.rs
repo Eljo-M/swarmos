@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod audit;
+mod planner;
 mod proof;
 mod seats;
 #[cfg(test)]
@@ -158,6 +159,7 @@ async fn inspect_run(state: State<'_, Session>) -> Result<Option<Outcome>> {
 }
 #[tauri::command]
 async fn reports(
+    guest: seats::Guest,
     app: tauri::AppHandle,
     state: State<'_, Session>,
     approval: String,
@@ -171,7 +173,7 @@ async fn reports(
         if p.preview.plan_hash != approval {
             return Err("Plan changed.".into());
         }
-        let result = seats::pair(&p.preview, &root(&app)?, stop, |e| {
+        let result = seats::pair(&guest, &p.preview, &root(&app)?, stop, |e| {
             let _ = app.emit("seat-frame", e);
         })?;
         t.reports = PathBuf::from(&result[0].file)
@@ -212,10 +214,48 @@ async fn reveal(app: tauri::AppHandle, state: State<'_, Session>, kind: String) 
     })
     .await
 }
+#[tauri::command]
+async fn models(port: u16) -> Result<Vec<String>> {
+    tauri::async_runtime::spawn_blocking(move || planner::catalog(port))
+        .await
+        .map_err(|_| "Catalog interrupted".to_string())?
+}
+#[tauri::command]
+async fn propose(
+    app: tauri::AppHandle,
+    state: State<'_, Session>,
+    request: String,
+    port: u16,
+    id: String,
+    pick: bool,
+) -> Result<planner::Proposal> {
+    work(state, move |t, stop| {
+        let plan = &t
+            .pending
+            .as_ref()
+            .ok_or("Select files before asking the planner.")?
+            .preview;
+        let file = if pick {
+            Some(
+                rfd::FileDialog::new()
+                    .set_title("Open a trusted local chat model")
+                    .add_filter("GGUF", &["gguf"])
+                    .pick_file()
+                    .ok_or("Model selection canceled.")?,
+            )
+        } else {
+            None
+        };
+        planner::suggest(plan, &root(&app)?, &request, port, &id, file, stop)
+    })
+    .await
+}
 fn main() {
     tauri::Builder::default()
         .manage(Session::default())
         .invoke_handler(tauri::generate_handler![
+            propose,
+            models,
             choose,
             edit,
             organize,

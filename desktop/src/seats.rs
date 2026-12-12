@@ -46,22 +46,46 @@ pub struct Report {
     pub file: String,
 }
 const GUEST: &str = include_str!("../guest/seat.py");
-const BUBBLE:&str="/usr/bin/bwrap --unshare-all --new-session --die-with-parent --clearenv --setenv PATH /usr/bin:/bin --setenv HOME /home/agent --setenv LANG C.UTF-8 --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --ro-bind /etc/fonts /etc/fonts --ro-bind /etc/X11 /etc/X11 --proc /proc --dev /dev --tmpfs /tmp --dir /home/agent --chdir /home/agent";
-fn spawn(role: &str, rows: &str) -> Result<std::process::Child> {
+const BUBBLE: &str = include_str!("../guest/boundary.txt");
+#[derive(Serialize, Deserialize)]
+pub struct Guest {
+    pub distro: String,
+    pub user: String,
+}
+impl Guest {
+    fn validate(&self) -> Result<()> {
+        for name in [&self.distro, &self.user] {
+            if name.is_empty()
+                || name.len() > 64
+                || name.starts_with(['-', '.'])
+                || !name
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c))
+            {
+                return Err("Use a trusted named WSL distribution and non-root user.".into());
+            }
+        }
+        if self.user == "root" || self.user.bytes().all(|b| b.is_ascii_digit()) {
+            return Err("A non-root WSL user is required.".into());
+        }
+        Ok(())
+    }
+}
+fn spawn(guest: &Guest, role: &str, rows: &str) -> Result<std::process::Child> {
     let wsl = std::path::PathBuf::from(std::env::var_os("SystemRoot").ok_or("Windows required")?)
         .join("System32/wsl.exe");
     let mut proc = Command::new(wsl)
         .args([
             "-d",
-            "SwarmOS-L2",
+            &guest.distro,
             "-u",
-            "swarm",
+            &guest.user,
             "--cd",
-            "/home/swarm",
+            "/tmp",
             "--exec",
         ])
         .args(BUBBLE.split_ascii_whitespace())
-        .args(["/usr/bin/python3", "-", role, rows])
+        .args(["/usr/bin/python3", "-I", "-B", "-", role, rows])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -82,6 +106,7 @@ fn spawn(role: &str, rows: &str) -> Result<std::process::Child> {
     Ok(proc)
 }
 fn run(
+    guest: &Guest,
     role: &str,
     rows: &str,
     root: &Path,
@@ -105,7 +130,7 @@ fn run(
         hash(BUBBLE),
         "no-network",
     ))?);
-    let mut child = spawn(role, rows)?;
+    let mut child = spawn(guest, role, rows)?;
     let input = child.stdout.take().unwrap();
     let (tx, rx) = mpsc::sync_channel(2);
     thread::spawn(move || {
@@ -131,7 +156,7 @@ fn run(
                 Ok(v) => v.map_err(|e| e.to_string())?,
                 Err(mpsc::RecvTimeoutError::Timeout) => continue,
                 Err(_) => return Err(
-                    "Seat unavailable. Check SwarmOS-L2, Xvfb, Bubblewrap, Xlib, xterm and nano."
+                    "Seat unavailable. Check the trusted Ubuntu 24.04 distribution, Linux user, Xvfb, Bubblewrap, Xlib, xterm and nano."
                         .into(),
                 ),
             };
@@ -224,11 +249,13 @@ fn run(
     result
 }
 pub fn pair(
+    guest: &Guest,
     preview: &Preview,
     base: &Path,
     stop: &AtomicBool,
     emit: impl Fn(Event) + Sync,
 ) -> Result<Vec<Report>> {
+    guest.validate()?;
     directory(base)?;
     let key = identity(base)?;
     let root = base.join(format!("reports-{}", token()));
@@ -252,6 +279,7 @@ pub fn pair(
     let payload = serde_json::to_string(&rows).map_err(|e| e.to_string())?;
     let plan = bytes(&(
         "two-seat-reports",
+        guest,
         &preview.plan_hash,
         hash(&payload),
         ["inventory", "duplicates"],
@@ -262,6 +290,7 @@ pub fn pair(
     thread::scope(|s| {
         let a = s.spawn(|| {
             run(
+                guest,
                 "inventory",
                 &payload,
                 &root,
@@ -273,6 +302,7 @@ pub fn pair(
         });
         let b = s.spawn(|| {
             run(
+                guest,
                 "duplicates",
                 &payload,
                 &root,
@@ -286,6 +316,23 @@ pub fn pair(
         let second = b.join().map_err(|_| "Duplicate seat ended early")?;
         Ok(vec![first?, second?])
     })
+}
+#[test]
+fn invalid_guest_selection() {
+    for (distro, user) in [
+        ("", "someone"),
+        ("--help", "safe"),
+        ("distro", "root"),
+        ("distro", "000"),
+        ("distro", "user;id"),
+    ] {
+        assert!(Guest {
+            distro: distro.into(),
+            user: user.into()
+        }
+        .validate()
+        .is_err())
+    }
 }
 #[test]
 #[ignore = "requires the dedicated WSL2 distribution"]
@@ -311,9 +358,16 @@ fn real_seats() {
         .collect();
     let preview = crate::audit::inspect(files, &stop).unwrap().preview;
     let events = std::sync::Mutex::new(Vec::new());
-    let result = pair(&preview, &dir, &stop, |event| {
-        events.lock().unwrap().push(event)
-    })
+    let result = pair(
+        &Guest {
+            distro: "SwarmOS-L2".into(),
+            user: "swarm".into(),
+        },
+        &preview,
+        &dir,
+        &stop,
+        |event| events.lock().unwrap().push(event),
+    )
     .unwrap();
     assert_eq!(result.len(), 2);
     let events = events.into_inner().unwrap();

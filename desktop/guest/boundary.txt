@@ -1,0 +1,27 @@
+/usr/bin/bwrap
+--unshare-user --unshare-pid --unshare-ipc
+--unshare-net --unshare-uts --unshare-cgroup --disable-userns
+--new-session --die-with-parent --cap-drop ALL --clearenv
+--setenv PATH /usr/bin:/bin --setenv HOME /home/agent
+--setenv LANG C.UTF-8 --setenv PYTHONNOUSERSITE 1
+--symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin
+--ro-bind /usr/bin/dash /usr/bin/sh
+--ro-bind /usr/bin/python3 /usr/bin/python3
+--ro-bind /usr/bin/Xvfb /usr/bin/Xvfb
+--ro-bind /usr/bin/xkbcomp /usr/bin/xkbcomp
+--ro-bind /usr/bin/xterm /usr/bin/xterm
+--ro-bind /usr/bin/nano /usr/bin/nano
+--ro-bind /usr/lib/x86_64-linux-gnu /usr/lib/x86_64-linux-gnu
+--ro-bind /usr/lib64 /usr/lib64
+--ro-bind /usr/lib/python3 /usr/lib/python3
+--ro-bind /usr/lib/python3.12 /usr/lib/python3.12
+--ro-bind /usr/share/X11 /usr/share/X11
+--ro-bind /usr/share/terminfo /usr/share/terminfo
+--ro-bind /usr/share/fonts /usr/share/fonts
+--ro-bind /etc/fonts /etc/fonts
+--ro-bind /etc/X11 /etc/X11
+--proc /proc --dev /dev
+--size 67108864 --tmpfs /tmp
+--size 16777216 --tmpfs /home/agent
+--dir /home/agent/job --chdir /home/agent/job
+--remount-ro / --

@@ -45,11 +45,13 @@ function group(label,rows,extra){
  $('details').append(g)
 }
 function resetSeats(){
+ $('suggestion').hidden=true
  epoch++;cards.clear();$('screens').replaceChildren();summaries=[];focused=''
  text('seatsCount','');$('showReports').hidden=true
 }
 function lock(){
- $('stop').hidden=!['Reading files','Organizing','Running editors'].includes(busy)
+ $('stop').hidden=!['Reading files','Organizing','Running editors','Asking local model'].includes(busy)
+ for(const el of document.querySelectorAll('#guest input,#planner input,#planner select,#planner button'))el.disabled=!!busy
  for(const id of ['pick','sample','select','runSeats'])$(id).disabled=!!busy
  $('runSeats').disabled=!!busy||!plan
  for(const item of document.querySelectorAll('#controls button,#rows input'))item.disabled=!!busy||item.dataset.frozen==='yes'
@@ -64,6 +66,7 @@ function receipt(event){
 function render(){
  const phase=out?.state
  $('start').hidden=!!plan;$('entries').hidden=!plan
+ $('planner').hidden=!!out
  $('openFiles').hidden=!out
  $('rows').replaceChildren();$('details').replaceChildren();$('controls').replaceChildren();$('events').replaceChildren()
  const active=plan?.items.filter(f=>f.included)||[]
@@ -195,9 +198,11 @@ const listen=window.__TAURI__.event.listen('seat-frame',({payload:{role,frame,se
  }
  img.src='data:image/png;base64,'+frame.png
 })
+const guest=()=>({distro:$('distro').value,user:$('user').value})
+$('guest').oninput=()=>{text('target',guest().distro+' · '+guest().user);resetSeats()}
 $('runSeats').onclick=()=>action('Running editors',async()=>{
  await listen;resetSeats()
- summaries=await invoke('reports',{approval:plan.plan_hash})
+ summaries=await invoke('reports',{approval:plan.plan_hash,guest:guest()})
  for(const r of summaries){
  const card=cards.get(r.role)
  if(!card)throw Error('Report written but the live screen was unavailable.')
@@ -207,4 +212,32 @@ $('runSeats').onclick=()=>action('Running editors',async()=>{
  }
  text('seatsCount',summaries.length);$('showReports').hidden=false
 })
+$('source').onclick=()=>{$('sources').hidden=!$('sources').hidden}
+$('modelType').onchange=()=>{
+ const type=$('modelType').value
+ $('remote').hidden=type!=='server'
+ text('source',({server:'Local server',file:'Choose GGUF',built:'Bundled Qwen'})[type]+' ▾')
+ $('suggestion').hidden=true
+}
+$('port').oninput=()=>$('model').replaceChildren()
+$('probe').onclick=()=>action('Checking server',async()=>{
+ $('model').replaceChildren()
+ for(const name of await invoke('models',{port:Number($('port').value)}))$('model').append(make('option',name))
+})
+$('ask').onsubmit=e=>{
+ e.preventDefault()
+ const mode=$('modelType').value,request=$('request').value
+ if(mode==='server'&&!$('model').value){notice('Find a local model first.');return}
+ action('Asking local model',async()=>{
+ const offer=$('suggestion');offer.hidden=true
+ const answer=await invoke('propose',{request,port:mode==='server'?Number($('port').value):0,id:$('model').value,pick:mode==='file'})
+ offer.replaceChildren(make('span',answer.filter+' · '+answer.selected.filter(Boolean).length+' selected · '+answer.anchor.count+' signed records'))
+ offer.title=answer.model+' / '+answer.anchor.final_hash
+ addButton(offer,'Use this selection',()=>action('Updating plan',async()=>{
+ plan=await invoke('edit',{selected:answer.selected});resetSeats()
+ }))
+ offer.hidden=false
+ })
+}
+$('request').oninput=()=>{$('suggestion').hidden=true}
 tab('files');render()
