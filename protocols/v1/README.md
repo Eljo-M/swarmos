@@ -18,4 +18,4 @@ The mesh schema defines authenticated headers. Sign exact header bytes with doma
 
 Telemetry bounds are physical surface pixels [x,y,width,height] at the identified frame, including zero-size points. Drop stale frames, foreign seat IDs and invalid bounds. Render only measured events after authenticating the source. Interpolation cannot create an input event. Route selection requires explicit permissions, declared transport and verified model identity. Trajectory references are content digests of quarantined objects. The consent digest binds reviewed fields, recipient, purpose and expiry. A missing or withdrawn grant blocks export.
 
-Run `python contracts/v1/check.py` with jsonschema installed. The schema checks do not substitute for semantic or cryptographic validation.
+Run `python protocols/v1/check.py` with jsonschema installed. The schema checks do not substitute for semantic or cryptographic validation.

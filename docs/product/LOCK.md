@@ -1,6 +1,6 @@
 # SwarmOS · Product lock 1.0
 
-Effective 12 December 2026. Owner-approved targets. See [the joint board](BOARD.md) for actual status and [contract v1](../../contracts/v1/README.md) for the wire format. A target is never a test result. Changing this baseline requires an explicit decision, an impact note and a compatibility check on both laptops.
+Effective 12 December 2026. Owner-approved targets. See [the joint board](BOARD.md) for actual status and [contract v1](../../protocols/v1/README.md) for the wire format. A target is never a test result. Changing this baseline requires an explicit decision, an impact note and a compatibility check on both laptops.
 
 ## Product and accountability
 
