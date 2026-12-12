@@ -88,13 +88,29 @@ def edit(role, text):
         require(app.focus_get() == box)
         frame("click")
         # Tk inserts text as data, including quotes, substitutions and Unicode.
-        width = max(28, (len(text) + 19) // 20)
-        for i in range(0, len(text), width):
+        seed = hashlib.sha256((role + text).encode()).digest()
+        minimum = max(6, (len(text) + 19) // 20)
+        i = 0
+        burst = 0
+        while i < len(text):
+            width = minimum + seed[burst] % 14
             part = text[i:i + width]
             box.insert("end", part)
-            box.see("end")
+            box.mark_set("insert", "end-1c")
+            box.see("insert")
+            app.update()
             require(box.get("1.0", "end-1c") == text[:i + width])
+            caret = box.bbox("insert")
+            require(caret is not None)
+            x = box.winfo_rootx() + caret[0]
+            y = box.winfo_rooty() + caret[1] + caret[3] // 2
+            require(0 <= x < 648 and 0 <= y < 360)
+            xtest.fake_input(d, X.MotionNotify, x=x, y=y)
+            d.sync()
             frame("type", part)
+            time.sleep((46 + seed[burst] % 103) / 1000)
+            burst += 1
+            i += width
         click(592, 24)
         require(doc.exists())
         frame("write")

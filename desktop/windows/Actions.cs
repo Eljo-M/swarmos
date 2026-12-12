@@ -22,14 +22,18 @@ sealed class Beacon : Form {
     readonly string label;
     Point last;
     bool applied;
+    readonly int lane;
+    readonly Stopwatch arrival=new Stopwatch();
+    int leg;
+    public Color Accent { get { return ink; } }
     public Beacon(string name,int index) {
         ink=new[]{Color.FromArgb(121,235,193),Color.FromArgb(186,166,255),Color.FromArgb(132,195,255),Color.FromArgb(255,193,136)}[index];
-        label=name;
+        label=name;lane=index;
         ShowInTaskbar=false;FormBorderStyle=FormBorderStyle.None;
         BackColor=TransparencyKey=Color.Fuchsia;
         StartPosition=FormStartPosition.Manual; TopMost=true; DoubleBuffered=true;
-        Font=new Font("Segoe UI",10,FontStyle.Bold);
-        Size=new Size(215,102);
+        Font=new Font("Segoe UI",9,FontStyle.Bold);
+        Size=new Size(230,128);
     }
     protected override CreateParams CreateParams {
         get{var p=base.CreateParams;p.ExStyle|=0x080800a0;return p;}
@@ -37,30 +41,53 @@ sealed class Beacon : Form {
     protected override bool ShowWithoutActivation{get{return true;}}
     public void MoveTo(Point tip,bool click) {
         applied=click;
+        if(click)arrival.Restart();
         if(Visible && !click && SystemInformation.IsMenuAnimationEnabled){
-            var from=last;var t=Stopwatch.StartNew();
-            while(t.ElapsedMilliseconds<208){
-                double s=t.Elapsed.TotalSeconds*34, f=1-(1+s)*Math.Exp(-s);
-                Location=new Point(from.X+(int)((tip.X-from.X)*f)-20,from.Y+(int)((tip.Y-from.Y)*f)-20);
-                Host.Wait(13);
+            Refresh();
+            // Interpolate only between measured contacts. Distance sets travel time.
+            var from=last;
+            double dx=tip.X-from.X,dy=tip.Y-from.Y,d=Math.Sqrt(dx*dx+dy*dy);
+            double ms=Math.Min(340,44+Math.Sqrt(d)*(7+((lane*3+leg)%6)));
+            double arc=Math.Min(96,d*.24)*(((leg++ + lane)%2==0)?1:-1);
+            var t=Stopwatch.StartNew();
+            while(d>1&&t.Elapsed.TotalMilliseconds<ms){
+                double u=t.Elapsed.TotalMilliseconds/ms, s=u*6.9;
+                double f=(1-(1+s)*Math.Exp(-s))/(1-7.9*Math.Exp(-6.9));
+                double bend=4*arc*f*(1-f);
+                Location=new Point(from.X+(int)(dx*f-bend*dy/d)-32,from.Y+(int)(dy*f+bend*dx/d)-32);
+                Host.Wait(10);
             }
         }
         last=tip;
-        Location=new Point(tip.X-20,tip.Y-20);
+        Location=new Point(tip.X-32,tip.Y-32);
         if(!Visible)Show();
+        Refresh();
+    }
+    public void Confirm(Point at){
+        MoveTo(at,true);
+        if(!SystemInformation.IsMenuAnimationEnabled)return;
+        while(arrival.ElapsedMilliseconds<240){Invalidate();Host.Wait(14);}
         Refresh();
     }
     protected override void OnPaint(PaintEventArgs e){
         var g=e.Graphics;
+        g.TranslateTransform(12,12);
         Point[] arrow={new Point(20,20),new Point(27,46),new Point(33,35),new Point(47,32)};
         using(var fill=new SolidBrush(ink))
         using(var stroke=new Pen(Color.FromArgb(22,27,36),3))
         using(var ring=new Pen(ink,3)){
-            if(applied){g.DrawEllipse(stroke,3,3,34,34);g.DrawEllipse(ring,5,5,30,30);}
+            if(applied && arrival.ElapsedMilliseconds<240 && SystemInformation.IsMenuAnimationEnabled){
+                int radius=5+(int)(arrival.ElapsedMilliseconds/10);
+                g.DrawEllipse(ring,20-radius,20-radius,2*radius,2*radius);
+            }
             g.DrawPolygon(stroke,arrow);g.FillPolygon(fill,arrow);
             var text=label+(applied?"  ✓":"");
             var box=new Rectangle(37,43,Math.Min(175,TextRenderer.MeasureText(text,Font).Width+16),30);
-            g.FillRectangle(fill,box);g.DrawRectangle(stroke,box);
+            using(var badge=new System.Drawing.Drawing2D.GraphicsPath()){
+                badge.AddArc(box.Left,box.Top,14,14,180,90);badge.AddArc(box.Right-14,box.Top,14,14,270,90);
+                badge.AddArc(box.Right-14,box.Bottom-14,14,14,0,90);badge.AddArc(box.Left,box.Bottom-14,14,14,90,90);
+                badge.CloseFigure();g.FillPath(fill,badge);g.DrawPath(stroke,badge);
+            }
             TextRenderer.DrawText(g,text,Font,box,Color.FromArgb(16,20,26),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
         }
     }
@@ -102,10 +129,11 @@ static class Host {
             var text=new RichTextBox{ReadOnly=true,DetectUrls=false,BorderStyle=BorderStyle.None,
                 BackColor=form.BackColor,ForeColor=Color.White,Font=new Font("Segoe UI",12),Dock=DockStyle.Fill};
             var bottom=new Panel{Height=50,Dock=DockStyle.Bottom};
-            var save=new Button{Text="Save note",Width=148,Dock=DockStyle.Left,BackColor=Color.FromArgb(173,230,203),FlatStyle=FlatStyle.Flat,Font=new Font("Segoe UI",10,FontStyle.Bold)};
+            var save=new Button{Text="Save note",Width=148,Dock=DockStyle.Left,BackColor=cursor.Accent,FlatStyle=FlatStyle.Flat,Font=new Font("Segoe UI",10,FontStyle.Bold)};
             var info=new Label{Text="Esc to stop",Dock=DockStyle.Right,TextAlign=ContentAlignment.MiddleRight,ForeColor=Color.White,Width=148};
             bottom.Controls.Add(save);bottom.Controls.Add(info);
-            form.Controls.Add(text);form.Controls.Add(bottom);
+            var heading=new Label{Text=role+"    /    Agent-"+(i+1)+".txt",Font=new Font("Segoe UI",10,FontStyle.Bold),Dock=DockStyle.Top,Height=44,ForeColor=cursor.Accent};
+            form.Controls.Add(text);form.Controls.Add(heading);form.Controls.Add(bottom);
             var ready=false;
             save.Click+=delegate {
                 if(!ready||saved||text.Text!=body)return;
@@ -114,26 +142,38 @@ static class Host {
                 Ensure(File.ReadAllText(path)==body);
                 saved=true;save.Text="Saved";save.Enabled=false;
             };
-            form.Show();Wait(220);
+            form.Show();
+            // Independent content-bound bursts, staggered by the worker's assignment.
+            var pace=new Random(Convert.ToInt32(Hash(role+"."+i+"."+body).Substring(0,7),16));
+            Wait(72+pace.Next(48,226));
             var start=text.PointToScreen(new Point(10,12));
             Ensure(form.Visible && area.Contains(start));
             cursor.MoveTo(start,false);
             Event(i,"open",start,"");
-            Wait(380);
+            Wait(91+pace.Next(65,260));
             int offset=0;
             while(offset<body.Length){
                 Ensure(form.Visible&&area.Contains(Mid(text))&&text.Text==body.Substring(0,offset));
-                int n=Math.Min(body.Length,offset+Math.Max(20,(body.Length+29)/30));
+                int chunk=Math.Max(6,(body.Length+23)/24);
+                int n=Math.Min(body.Length,offset+chunk+pace.Next(0,11));
+                for(int k=n-1;k>offset+chunk && n<body.Length;k--){
+                    if(Char.IsWhiteSpace(body[k])){n=k+1;break;}
+                }
                 if(n<body.Length&&Char.IsHighSurrogate(body[n-1]))n++;
                 text.AppendText(body.Substring(offset,n-offset));
                 text.SelectionStart=text.TextLength;text.ScrollToCaret();offset=n;
                 Ensure(text.Text==body.Substring(0,n));
-                Event(i,"insert",start,text.Text);Wait(72);
+                var caret=text.GetPositionFromCharIndex(text.TextLength);
+                var contact=text.PointToScreen(new Point(Math.Max(0,Math.Min(text.Width-1,caret.X)),Math.Max(0,Math.Min(text.Height-1,caret.Y+text.Font.Height/2))));
+                Ensure(area.Contains(contact));
+                cursor.MoveTo(contact,false);
+                Event(i,"insert",contact,text.Text);
+                Wait(pace.Next(18,89)+(Char.IsPunctuation(body[n-1])?92:0));
             }
-            var point=Mid(save);Ensure(area.Contains(point));cursor.MoveTo(point,false);Wait(280);
+            var point=Mid(save);Ensure(area.Contains(point));cursor.MoveTo(point,false);Wait(pace.Next(75,197));
             Ensure(Mid(save)==point && form.Visible && !saved);
             ready=true;save.PerformClick();Ensure(saved);
-            Event(i,"save",point,body);cursor.MoveTo(point,true);Wait(850);
+            Event(i,"save",point,body);cursor.Confirm(point);Wait(700);
         }
     }
     static int Notes(){
@@ -256,7 +296,7 @@ static class Host {
                 }
                 prior=expected;
                 Event(0,key,point,prior);
-                cursor.MoveTo(point,true);Wait(210);
+                cursor.Confirm(point);
             }
             Ensure(Number(root)==total.ToString(CultureInfo.InvariantCulture));
             Wait(520);

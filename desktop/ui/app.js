@@ -30,6 +30,7 @@ $('theme').onclick=()=>{localStorage.theme=localStorage.theme==='light'?'dark':'
 let plan=null,out=null,busy='',current='chat',summaries=[],focused='',epoch=0
 const roles={writer:'Writer',reviewer:'Reviewer',inventory:'Inventory',duplicates:'Duplicates'}
 const cards=new Map()
+const seatInk={agent1:'#79ebc1',agent2:'#baa6ff',agent3:'#84c3ff',agent4:'#ffc188',inventory:'#79ebc1',duplicates:'#baa6ff'}
 const title={pc:'Use this PC',chat:'Chat',files:'File tools',seats:'Computers',log:'Receipts'}
 function tab(next){
  current=next;document.body.dataset.view=next
@@ -153,7 +154,7 @@ document.addEventListener('keydown',e=>{
 })
 function makeCard(role){
  const card=make('div','','screen')
- card.style.setProperty('--seat',['agent1','agent3','inventory'].includes(role)?'#409e82':'#ad70c4')
+ card.style.setProperty('--seat',seatInk[role])
  const header=make('div','','seatHead')
  header.append(make('b',roles[role]+(role.startsWith('agent')?'  /  Notes':'  /  nano')))
  addButton(header,'Focus',()=>{
@@ -174,16 +175,17 @@ function paint(t){
  const dt=Math.min(.04,Math.max(0,(t-c.t)/1000));c.t=t
  for(const axis of ['x','y']){
  const delta=c[axis]-f[axis],vel='v'+axis
- const j=c[vel]+44*delta,r=Math.exp(-44*dt)
- c[axis]=f[axis]+(delta+j*dt)*r;c[vel]=(c[vel]-44*j*dt)*r
+ const speed=({agent1:34,agent2:53,agent3:42,agent4:46})[c.role]||44
+ const j=c[vel]+speed*delta,r=Math.exp(-speed*dt)
+ c[axis]=f[axis]+(delta+j*dt)*r;c[vel]=(c[vel]-speed*j*dt)*r
  if(Math.abs(c[axis]-f[axis])>.1)more=true;else{c[axis]=f[axis];c[vel]=0}
  }
  g.drawImage(c.image,0,0)
- const color=['inventory','agent1','agent3'].includes(c.role)?'#96e7cb':'#c8baff'
+ const color=seatInk[c.role]
  g.save();g.translate(c.x,c.y)
  g.fillStyle=color;g.strokeStyle='#091219';g.lineWidth=2
  g.beginPath();g.moveTo(0,0);g.lineTo(6,22);g.lineTo(11,13);g.lineTo(21,10);g.closePath();g.stroke();g.fill()
- const dx=c.x>470?-153:16,dy=c.y<46?-14:c.y>280?-34:20
+ const dx=c.x>470?-135:16,dy=c.y<46?-14:c.y>308?-40:20
  g.beginPath();g.roundRect(dx,dy,113,25,6);g.fill()
  g.fillStyle='#101318';g.font='600 14px Segoe UI';g.fillText(roles[c.role],dx+9,dy+17,97)
  g.restore()
