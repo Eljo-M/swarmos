@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SwarmOS · Local workspace</title>
+<link rel="stylesheet" href="app.css"><script src="app.js" defer></script>
+</head><body>
+<header><div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 16C2 -4 -4 36 16 16S36 36 16 16" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg>SwarmOS</div>
+<div class="crumb"><span data-i="monitor"></span>This PC <span class="slash">/</span> <b id="crumb">New workspace</b></div>
+<div class="spacer"></div><button id="theme" title="Toggle light and dark themes" aria-label="Toggle theme" data-i="sun"></button><button data-show="all" title="Open saved workspaces in Explorer"><span data-i="folder"></span> Saved files</button></header>
+<div class="shell">
+<nav>
+<button class="new" id="pick"><span data-i="plus"></span>New audit <kbd>Ctrl O</kbd></button>
+<h4>Workspace</h4>
+<button data-tab="files"><span data-i="files"></span>File plan <small id="num"></small></button>
+<button data-tab="seats"><span data-i="monitor"></span>Computers <small id="seatsCount"></small></button>
+<button data-tab="log"><span data-i="shield"></span>Receipts <small id="nproof"></small></button>
+<div class="spacer"></div>
+<div class="local"><span data-i="lock"></span>Local processing</div>
+<div class="build">Windows preview · 0.1</div>
+</nav>
+<main>
+<div class="bar"><div><h1 id="title">File plan</h1><div id="subtitle">Organize copies in a private workspace on this PC.</div></div>
+<div class="spacer"></div><button id="stop" hidden class="stop">Stop <kbd>Esc</kbd></button><button id="openFiles" data-show="files" hidden>Open files ↗</button></div>
+<div id="notice" role="alert" hidden></div>
+<section id="files">
+<div class="empty" id="start">
+<div class="illustration"><svg width="156" height="120" viewBox="0 0 156 120" fill="none" aria-hidden="true">
+<path d="m5 83 68 33 79-42M5 65l68 33 79-42M73 15v101" stroke="currentColor" opacity=".3" stroke-dasharray="2 5"/>
+<path d="M21 53 84 22l18 8 2 7 29 15v34l-61 30-51-27z" fill="var(--shade)" stroke="currentColor"/>
+<path d="M21 53l51 27 61-28M72 80v36" stroke="currentColor"/>
+<path d="M34 62V30l32-16 12 5v31L45 67z" fill="var(--panel)" stroke="currentColor"/>
+<path d="M48 69V33l41-21 10 4v31L59 74z" fill="var(--shade)" stroke="currentColor"/>
+<path d="M61 75V39l48-24v42L71 80z" fill="var(--panel)" stroke="currentColor"/>
+<path d="M70 46l30-15M70 52l22-11M70 58l26-13" stroke="currentColor" opacity=".75"/>
+<path d="M72 80l65-32-4 38-61 30z" fill="currentColor" fill-opacity=".22" stroke="currentColor"/>
+<path d="M85 89l19-9M85 95l10-5" stroke="currentColor" stroke-width="2"/></svg></div>
+<h2>Choose files to organize</h2>
+<p>Find duplicate content and review proposed folders.<br>Your originals stay where they are.</p>
+<div class="actions"><button class="primary" id="select">Choose files <span data-i="arrow"></span></button><button id="sample">Try four sample files</button></div>
+<small>Up to 32 files · 8 MiB each · Documents, images and data</small>
+</div>
+<div id="entries" hidden>
+<div class="row label"><span>File</span><span>Size</span><span id="to">Destination</span></div>
+<div id="rows"></div></div>
+</section>
+<section id="seats" hidden>
+<div id="seatIntro" class="note">Two isolated Linux editors write an inventory and a duplicate report from counts, sizes and anonymous file groups. No names or contents cross into Linux. Requires the SwarmOS-L2 setup.</div>
+<div id="screens"></div>
+<div class="actions left"><button id="runSeats" class="primary">Run both editors</button><button data-show="reports" id="showReports" hidden>Open reports ↗</button></div>
+</section>
+<section id="log" hidden><div id="proofTop" class="note"></div><div id="events"></div></section>
+</main>
+<aside>
+<div class="asideHeader">Run details<span data-i="sliders"></span></div>
+<div id="details"></div>
+<div class="spacer"></div>
+<div id="controls"></div>
+</aside></div>
+<footer><span id="dot"></span><span id="progress" role="status">Ready</span><span class="spacer"></span><span id="id">Local only</span></footer>
+</body></html>

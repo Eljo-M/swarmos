@@ -1,0 +1,338 @@
+// SPDX-License-Identifier: MIT
+use crate::{
+    audit::{directory, token, Preview},
+    proof::*,
+};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    io::{BufRead, BufReader, Read, Write},
+    os::windows::process::CommandExt,
+    path::Path,
+    process::{Command, Stdio},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Frame {
+    op: String,
+    keys: String,
+    us: u64,
+    x: u32,
+    y: u32,
+    surface: u64,
+    digest: String,
+    png: String,
+    result: Option<String>,
+}
+#[derive(Clone, Serialize)]
+pub struct Event {
+    role: String,
+    seq: usize,
+    frame: Frame,
+}
+#[derive(Serialize)]
+pub struct Report {
+    pub role: String,
+    pub count: usize,
+    pub text: String,
+    pub anchor: Anchor,
+    pub file: String,
+}
+const GUEST: &str = include_str!("../guest/seat.py");
+const BUBBLE:&str="/usr/bin/bwrap --unshare-all --new-session --die-with-parent --clearenv --setenv PATH /usr/bin:/bin --setenv HOME /home/agent --setenv LANG C.UTF-8 --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --ro-bind /etc/fonts /etc/fonts --ro-bind /etc/X11 /etc/X11 --proc /proc --dev /dev --tmpfs /tmp --dir /home/agent --chdir /home/agent";
+fn spawn(role: &str, rows: &str) -> Result<std::process::Child> {
+    let wsl = std::path::PathBuf::from(std::env::var_os("SystemRoot").ok_or("Windows required")?)
+        .join("System32/wsl.exe");
+    let mut proc = Command::new(wsl)
+        .args([
+            "-d",
+            "SwarmOS-L2",
+            "-u",
+            "swarm",
+            "--cd",
+            "/home/swarm",
+            "--exec",
+        ])
+        .args(BUBBLE.split_ascii_whitespace())
+        .args(["/usr/bin/python3", "-", role, rows])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .creation_flags(0x08000000)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    if proc
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(GUEST.as_bytes())
+        .is_err()
+    {
+        let _ = proc.kill();
+        let _ = proc.wait();
+        return Err("Guest input unavailable".into());
+    }
+    Ok(proc)
+}
+fn run(
+    role: &str,
+    rows: &str,
+    root: &Path,
+    plan: &str,
+    key: ed25519_dalek::SigningKey,
+    stop: &AtomicBool,
+    emit: &impl Fn(Event),
+) -> Result<Report> {
+    let path = root.join(role);
+    fs::create_dir(&path).map_err(|e| e.to_string())?;
+    let mut chain = Chain::new(
+        &path.join("receipts.jsonl"),
+        &token(),
+        &hash(rand::random::<[u8; 32]>()),
+        key,
+    )?;
+    let policy = hash(bytes(&(
+        role,
+        hash(GUEST),
+        hash(rows),
+        hash(BUBBLE),
+        "no-network",
+    ))?);
+    let mut child = spawn(role, rows)?;
+    let input = child.stdout.take().unwrap();
+    let (tx, rx) = mpsc::sync_channel(2);
+    thread::spawn(move || {
+        for line in BufReader::new(input.take(8 * 1024 * 1024)).lines() {
+            if tx.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let start = Instant::now();
+    let mut prev = hash(rows);
+    let mut n = 0;
+    let result = (|| -> Result<Report> {
+        let mut typed = String::new();
+        let mut last = 0;
+        let mut surface = 0;
+        let mut wrote = false;
+        loop {
+            if stop.load(Ordering::SeqCst) || start.elapsed() > Duration::from_secs(35) {
+                return Err("Seat stopped.".into());
+            }
+            let line = match rx.recv_timeout(Duration::from_millis(80)) {
+                Ok(v) => v.map_err(|e| e.to_string())?,
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(_) => return Err(
+                    "Seat unavailable. Check SwarmOS-L2, Xvfb, Bubblewrap, Xlib, xterm and nano."
+                        .into(),
+                ),
+            };
+            let frame: Frame = serde_json::from_str(&line).map_err(|_| "Invalid seat response")?;
+            if n == 0 {
+                surface = frame.surface
+            }
+            let frame_bytes = STANDARD.decode(&frame.png).map_err(|_| "Invalid frame")?;
+            if frame.us <= last
+                || frame.x >= 648
+                || frame.y >= 360
+                || frame.digest != hash(frame_bytes)
+                || surface == 0
+                || frame.surface != surface
+                || n > 48
+            {
+                return Err("Frame rejected".into());
+            }
+            last = frame.us;
+            match (n, frame.op.as_str()) {
+                (0, "focus") | (1, "click") => {}
+                (2.., "type") if !wrote => typed.push_str(&frame.keys),
+                (3.., "write") if !wrote => wrote = true,
+                (4.., "verified")
+                    if wrote && frame.result.as_deref() == Some(&(typed.clone() + "\n")) => {}
+                _ => return Err("Seat sequence rejected.".into()),
+            }
+            let next = hash(bytes(&frame)?);
+            chain.record(
+                plan,
+                &policy,
+                &prev,
+                &next,
+                &format!("x11.{}.{}", role, frame.op),
+                "observed",
+                "none",
+            )?;
+            prev = next;
+            emit(Event {
+                role: role.into(),
+                seq: n,
+                frame: frame.clone(),
+            });
+            n += 1;
+            if frame.op == "verified" {
+                let text = frame.result.unwrap();
+                let file = path.join("report.txt");
+                let digest = hash(text.as_bytes());
+                chain.record(
+                    plan,
+                    &policy,
+                    &prev,
+                    &prev,
+                    "report.copy",
+                    "prepared",
+                    "none",
+                )?;
+                create(&file, text.as_bytes())?;
+                if hash(fs::read(&file).map_err(|e| e.to_string())?) != digest {
+                    return Err("Report mismatch".into());
+                }
+                chain.record(
+                    plan,
+                    &policy,
+                    &prev,
+                    &digest,
+                    "report.readback",
+                    "verified",
+                    "none",
+                )?;
+                verify(
+                    &fs::read(path.join("receipts.jsonl")).map_err(|e| e.to_string())?,
+                    &chain.anchor,
+                )?;
+                create(&path.join("anchor.json"), &bytes(&chain.anchor)?)?;
+                return Ok(Report {
+                    role: role.into(),
+                    count: n,
+                    text,
+                    anchor: chain.anchor,
+                    file: file.display().to_string(),
+                });
+            }
+        }
+    })();
+    if result.is_err() {
+        let _ = child.kill();
+    }
+    let _ = child.wait();
+    result
+}
+pub fn pair(
+    preview: &Preview,
+    base: &Path,
+    stop: &AtomicBool,
+    emit: impl Fn(Event) + Sync,
+) -> Result<Vec<Report>> {
+    directory(base)?;
+    let key = identity(base)?;
+    let root = base.join(format!("reports-{}", token()));
+    fs::create_dir(&root).map_err(|e| e.to_string())?;
+    let mut digests = vec![];
+    let rows: Vec<_> = preview
+        .items
+        .iter()
+        .filter(|f| f.included)
+        .map(|f| {
+            let id = digests
+                .iter()
+                .position(|d| *d == &f.digest)
+                .unwrap_or_else(|| {
+                    digests.push(&f.digest);
+                    digests.len() - 1
+                });
+            (&f.category, f.size, id)
+        })
+        .collect();
+    let payload = serde_json::to_string(&rows).map_err(|e| e.to_string())?;
+    let plan = bytes(&(
+        "two-seat-reports",
+        &preview.plan_hash,
+        hash(&payload),
+        ["inventory", "duplicates"],
+        hash(GUEST),
+    ))?;
+    create(&root.join("request.json"), &plan)?;
+    let digest = hash(plan);
+    thread::scope(|s| {
+        let a = s.spawn(|| {
+            run(
+                "inventory",
+                &payload,
+                &root,
+                &digest,
+                key.clone(),
+                stop,
+                &emit,
+            )
+        });
+        let b = s.spawn(|| {
+            run(
+                "duplicates",
+                &payload,
+                &root,
+                &digest,
+                key.clone(),
+                stop,
+                &emit,
+            )
+        });
+        let first = a.join().map_err(|_| "Inventory seat ended early")?;
+        let second = b.join().map_err(|_| "Duplicate seat ended early")?;
+        Ok(vec![first?, second?])
+    })
+}
+#[test]
+#[ignore = "requires the dedicated WSL2 distribution"]
+fn real_seats() {
+    let dir = std::env::temp_dir().join(token());
+    fs::create_dir(&dir).unwrap();
+    let stop = AtomicBool::new(false);
+    let files = ["note.txt", "copy.md", "table.csv"]
+        .iter()
+        .map(|name| {
+            let p = dir.join(name);
+            create(
+                &p,
+                if name.ends_with(".csv") {
+                    b"rows"
+                } else {
+                    b"same"
+                },
+            )
+            .unwrap();
+            p
+        })
+        .collect();
+    let preview = crate::audit::inspect(files, &stop).unwrap().preview;
+    let events = std::sync::Mutex::new(Vec::new());
+    let result = pair(&preview, &dir, &stop, |event| {
+        events.lock().unwrap().push(event)
+    })
+    .unwrap();
+    assert_eq!(result.len(), 2);
+    let events = events.into_inner().unwrap();
+    let span = |role: &str| {
+        let times: Vec<_> = events
+            .iter()
+            .filter(|e| e.role == role)
+            .map(|e| e.frame.us)
+            .collect();
+        (*times.first().unwrap(), *times.last().unwrap())
+    };
+    let (a, b) = span("inventory");
+    let (c, d) = span("duplicates");
+    println!(
+        "seat overlap {} us, frames {}, output {}",
+        b.min(d) as i64 - a.max(c) as i64,
+        events.len(),
+        dir.display()
+    );
+    assert!(a.max(c) < b.min(d));
+    assert!(result[0].text.contains("files  3") && result[1].text.contains("repeat copies  1"));
+}

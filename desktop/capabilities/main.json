@@ -1,0 +1,11 @@
+{
+  "identifier": "main",
+  "description": "Local application event subscriptions only",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

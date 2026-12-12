@@ -1,0 +1,210 @@
+'use strict'
+const $=id=>document.getElementById(id)
+const {invoke}=window.__TAURI__.core
+const icons={
+ monitor:'M3 3h18v14H3z M8 21h8 M12 17v4',
+ lock:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',
+ arrow:'M4 12h16m-6-6 6 6-6 6',plus:'M5 12h14M12 5v14',
+ shield:'M12 2 4 5v6q0 7 8 11 8-4 8-11V5z M8 12l3 3 5-6',
+ folder:'M2 5h8l2 3h10v12H2z M2 10h20',
+ files:'M9 3h8l4 4v11H9z M16 3v5h5 M4 7v15h12',
+ sun:'M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+ sliders:'M4 7h8m4 0h4M4 17h4m4 0h8M12 5h4v4h-4zM8 15h4v4H8z'}
+for(const el of document.querySelectorAll('[data-i]')){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true')
+ const path=document.createElementNS(svg.namespaceURI,'path')
+ for(const [k,v] of Object.entries({d:icons[el.dataset.i],fill:'none',stroke:'currentColor','stroke-width':'1.65','stroke-linecap':'round','stroke-linejoin':'round'}))path.setAttribute(k,v)
+ svg.append(path);el.prepend(svg)
+}
+const make=(name,text='',className='')=>{const e=document.createElement(name);e.textContent=text;e.className=className;return e}
+const text=(id,v)=>{$(id).textContent=v}
+const bytes=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KiB':(n/1048576).toFixed(1)+' MiB'
+const light=()=>document.documentElement.classList.toggle('light',localStorage.theme==='light')
+light()
+$('theme').onclick=()=>{localStorage.theme=localStorage.theme==='light'?'dark':'light';light()}
+let plan=null,out=null,busy='',current='files',summaries=[],focused='',epoch=0
+const roles={inventory:'Inventory',duplicates:'Duplicates'}
+const cards=new Map()
+const title={files:'File plan',seats:'Computers',log:'Receipts'}
+function tab(next){
+ current=next
+ for(const id of Object.keys(title))$(id).hidden=id!==next
+ for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-current',String(b.dataset.tab===next))
+ text('title',title[next])
+ text('subtitle',next==='files'?'Group copies by type and identify duplicate content.':next==='log'?'Review the signed observations from this local run.':'Two independent Linux desktops · X11 and GNU nano')
+}
+for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>tab(b.dataset.tab)
+function notice(s){text('notice',String(s||''));$('notice').hidden=!s}
+function addButton(parent,label,fn,cls=''){let b=make('button',label,cls);b.onclick=fn;parent.append(b);return b}
+function group(label,rows,extra){
+ const g=make('div','','group')
+ g.append(make('b',label))
+ for(const [k,v] of rows){const d=make('div',k,'between');d.append(make('b',v));g.append(d)}
+ if(extra)g.append(make('p',extra))
+ $('details').append(g)
+}
+function resetSeats(){
+ epoch++;cards.clear();$('screens').replaceChildren();summaries=[];focused=''
+ text('seatsCount','');$('showReports').hidden=true
+}
+function lock(){
+ $('stop').hidden=!['Reading files','Organizing','Running editors'].includes(busy)
+ for(const id of ['pick','sample','select','runSeats'])$(id).disabled=!!busy
+ $('runSeats').disabled=!!busy||!plan
+ for(const item of document.querySelectorAll('#controls button,#rows input'))item.disabled=!!busy||item.dataset.frozen==='yes'
+ text('progress',busy||({organized:'Organized · file hashes verified',restored:'Restored · original tree matches',partial:'Partial run · review required',preparing:'Incomplete import'}[out?.state]||(plan?'Ready for review':'Ready')))
+}
+function receipt(event){
+ const row=make('details')
+ row.append(make('summary',String(event.seq+1).padStart(2,'0')+'   '+event.tool_invocations.join(' · ')+'   /   '+event.status))
+ row.append(make('pre',JSON.stringify(event,null,2)))
+ return row
+}
+function render(){
+ const phase=out?.state
+ $('start').hidden=!!plan;$('entries').hidden=!plan
+ $('openFiles').hidden=!out
+ $('rows').replaceChildren();$('details').replaceChildren();$('controls').replaceChildren();$('events').replaceChildren()
+ const active=plan?.items.filter(f=>f.included)||[]
+ const duplicates=active.filter(f=>f.duplicate)
+ text('num',active.length||'');text('nproof',out?.events.length||'')
+ text('id',plan?'RUN  '+plan.run.slice(0,12):'Local only')
+ text('crumb',plan?'Audit '+plan.run.slice(0,6):'New workspace')
+ text('proofTop',out?out.events.length+' Ed25519 signatures verified with the local device key. Verify this key independently before sharing the evidence.':'The file receipt chain appears after an approved import. Report receipts are stored beside each report.')
+ if(!plan){
+ group('Access',[['Inputs','None selected'],['Network','None'],['Source files','Read only']])
+ group('Workflow',[],'Review the planned folders, then approve the import. SwarmOS creates a snapshot before moving any copies.')
+ group('Optional reports',[],'Two Linux editors can write an inventory and a duplicate report from the file plan.')
+ }else{
+ const ct=$('controls')
+ for(const [i,f] of plan.items.entries()){
+ const row=make('div','','row'+(!f.included?' excluded':''))
+ const label=make('label'),check=make('input');check.type='checkbox';check.checked=f.included
+ check.dataset.frozen=out?'yes':'no'
+ check.onchange=()=>action('Updating plan',async()=>{
+ const selected=plan.items.map(f=>f.included);selected[i]=check.checked
+ plan=await invoke('edit',{selected});resetSeats()
+ })
+ const info=make('div','','meta');info.append(make('b',f.name),make('code',f.digest.slice(0,12)+' · Worker '+f.worker));info.title=f.digest
+ label.append(check,info)
+ const dest=!f.included?'Excluded':phase==='restored'?'Workspace':phase&&phase!=='organized'?'Check files':f.category
+ row.append(label,make('small',bytes(f.size)),make('span',dest,f.duplicate?'dup':'tag'));$('rows').append(row)
+ }
+ text('to',phase?'Location':'Planned folder')
+ group('Selection',[['Files',active.length],['Total size',bytes(plan.total)],['Duplicate copies',duplicates.length],['Repeated bytes',bytes(duplicates.reduce((s,f)=>s+f.size,0))]])
+ group('Permissions',[['Originals','Read only'],['Network','None'],['Writes','Local copies']])
+ group('Plan · revision '+(plan.revision+1),[['Digest',plan.plan_hash.slice(0,12)]])
+ const raw=make('details');raw.append(make('summary','Inspect plan'),make('pre',JSON.stringify(plan.plan,null,2)));$('details').append(raw)
+ if(!out){
+ ct.append(make('p','Approve a new local workspace and snapshot. Files with matching content are kept in full. Approval expires after 10 minutes.'))
+ addButton(ct,'Approve & organize',()=>action('Organizing',async()=>{out=await invoke('organize',{approval:plan.plan_hash});tab('files')}),'primary')
+ }else{
+ const ok=phase==='restored'&&out.current===out.baseline
+ group(ok?'Restore verified':'Checkpoint',[['Signed records',out.events.length],['Key','Software'],['Status',phase]])
+ if(phase==='organized'||phase==='partial'){
+ ct.append(make('p','Restore moves the copies back to their imported layout. Edits block the operation. Restore is available until you leave this run.'))
+ addButton(ct,'Restore snapshot',()=>action('Restoring',async()=>{out=await invoke('restore',{run:plan.run});tab('files')}),'primary')
+ }
+ addButton(ct,'Open evidence ↗',()=>reveal('proof'))
+ const head=make('pre','Signing key   '+out.anchor.public_key+'\nFinal digest  '+out.anchor.final_hash+'\nSnapshot      '+out.baseline+'\nCurrent       '+out.current)
+ $('events').append(head,...out.events.map(receipt))
+ }
+ addButton(ct,summaries.length?'View reports':'Write reports in Linux',()=>tab('seats'))
+ }
+ lock()
+}
+async function action(label,fn){
+ if(busy)return
+ busy=label;notice('');lock()
+ try{await fn()}
+ catch(e){
+ notice(e)
+ if(label==='Organizing'||label==='Restoring'){
+ try{out=await invoke('inspect_run')}catch{notice('Cannot verify the run. Open Saved files to inspect the workspace.')}
+ }
+ }finally{busy='';render()}
+}
+function pick(sample){
+ if((out?.state==='organized'||out?.state==='partial')&&!confirm('Starting a new audit ends one-click restore for this run. Saved files and snapshots stay on disk. Continue?'))return
+ action('Reading files',async()=>{
+ const p=await invoke('choose',{sample});if(!p)return
+ plan=p;out=null;resetSeats();tab('files')
+ })
+}
+$('select').onclick=$('pick').onclick=()=>pick(false)
+$('sample').onclick=()=>pick(true)
+async function reveal(kind){try{await invoke('reveal',{kind})}catch(e){notice(e)}}
+for(const b of document.querySelectorAll('[data-show]'))b.onclick=()=>reveal(b.dataset.show)
+$('stop').onclick=async()=>{await invoke('halt');text('progress','Stop requested')}
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!$('stop').hidden)$('stop').click()
+ if(e.ctrlKey&&e.key.toLowerCase()==='o'){e.preventDefault();if(!busy)pick(false)}
+})
+function makeCard(role){
+ const card=make('div','','screen')
+ card.style.setProperty('--seat',role==='inventory'?'#409e82':'#ad70c4')
+ const header=make('div','','seatHead')
+ header.append(make('b',roles[role]+'  /  nano'))
+ addButton(header,'Focus',()=>{
+ focused=focused===role?'':role
+ for(const [id,c] of cards){c.card.hidden=!!focused&&id!==focused;c.card.querySelector('button').textContent=focused===id?'Show both':'Focus'}
+ })
+ const canvas=make('canvas');canvas.width=648;canvas.height=360;canvas.setAttribute('aria-label',roles[role]+' editor capture')
+ const foot=make('small','Connecting')
+ card.append(header,canvas,foot);$('screens').append(card)
+ const c={card,canvas,foot,last:-1,role};cards.set(role,c);card.hidden=!!focused&&role!==focused;return c
+}
+let raf
+function paint(t){
+ raf=null;let more=false
+ for(const c of cards.values()){
+ if(!c.image)continue
+ const g=c.canvas.getContext('2d'),f=c.frame
+ const dt=Math.min(.04,Math.max(0,(t-c.t)/1000));c.t=t
+ for(const axis of ['x','y']){
+ const delta=c[axis]-f[axis],vel='v'+axis
+ const j=c[vel]+44*delta,r=Math.exp(-44*dt)
+ c[axis]=f[axis]+(delta+j*dt)*r;c[vel]=(c[vel]-44*j*dt)*r
+ if(Math.abs(c[axis]-f[axis])>.1)more=true;else{c[axis]=f[axis];c[vel]=0}
+ }
+ g.drawImage(c.image,0,0)
+ const color=c.role==='inventory'?'#96e7cb':'#e8b2fc'
+ g.save();g.translate(c.x,c.y)
+ g.fillStyle=color;g.strokeStyle='#091219';g.lineWidth=2
+ g.beginPath();g.moveTo(0,0);g.lineTo(6,22);g.lineTo(11,13);g.lineTo(21,10);g.closePath();g.stroke();g.fill()
+ g.restore()
+ const age=t-c.clickAt
+ if(age>=0&&age<380){g.strokeStyle=color;g.beginPath();g.arc(f.x,f.y,4+age/16,0,2*Math.PI);g.stroke();more=true}
+ if(more===false&&c.complete)c.image=null
+ }
+ if(more)raf=requestAnimationFrame(paint)
+}
+const motion=matchMedia('(prefers-reduced-motion: reduce)')
+const listen=window.__TAURI__.event.listen('seat-frame',({payload:{role,frame,seq}})=>{
+ if(!(role in roles)||busy!=='Running editors')return
+ const c=cards.get(role)||makeCard(role)
+ const img=new Image(),ticket=epoch
+ img.onload=()=>{
+ if(epoch!==ticket||seq<=c.last)return
+ if(!c.frame||motion.matches){c.x=frame.x;c.y=frame.y;c.vx=c.vy=0}
+ c.t=performance.now();c.last=seq;c.image=img;c.frame=frame
+ if(frame.op==='click'&&!motion.matches)c.clickAt=c.t
+ if(!c.complete)c.foot.textContent='Frame '+(seq+1)+' · '+frame.op+' · X11'
+ if(!raf)raf=requestAnimationFrame(paint)
+ }
+ img.src='data:image/png;base64,'+frame.png
+})
+$('runSeats').onclick=()=>action('Running editors',async()=>{
+ await listen;resetSeats()
+ summaries=await invoke('reports',{approval:plan.plan_hash})
+ for(const r of summaries){
+ const card=cards.get(r.role)
+ if(!card)throw Error('Report written but the live screen was unavailable.')
+ card.complete=true
+ card.foot.textContent='Last capture · '+r.count+' frames · '+r.anchor.count+' signed records'
+ const details=make('details');details.append(make('summary','Read saved text'),make('pre',r.text));card.card.append(details)
+ }
+ text('seatsCount',summaries.length);$('showReports').hidden=false
+})
+tab('files');render()

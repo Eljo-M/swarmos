@@ -1,0 +1,230 @@
+#![windows_subsystem = "windows"]
+mod audit;
+mod proof;
+mod seats;
+#[cfg(test)]
+mod tests;
+use audit::{Job, Outcome, Plan, Preview};
+use proof::Result;
+use std::{
+    fs,
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+};
+use tauri::{Emitter, Manager, State};
+
+#[derive(Default)]
+struct Task {
+    pending: Option<Plan>,
+    active: Option<Job>,
+    reports: Option<PathBuf>,
+}
+#[derive(Clone, Default)]
+struct Session {
+    task: Arc<Mutex<Task>>,
+    stop: Arc<AtomicBool>,
+}
+async fn work<T: Send + 'static>(
+    state: State<'_, Session>,
+    f: impl FnOnce(&mut Task, &AtomicBool) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let s = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut task = s
+            .task
+            .try_lock()
+            .map_err(|_| "Another operation is still running.")?;
+        s.stop.store(false, Ordering::SeqCst);
+        f(&mut task, &s.stop)
+    })
+    .await
+    .map_err(|_| "Operation interrupted.".to_string())?
+}
+fn root(app: &tauri::AppHandle) -> Result<PathBuf> {
+    let path = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("Workspaces");
+    fs::create_dir_all(&path).map_err(|e| e.to_string())?;
+    audit::directory(&path)?;
+    Ok(path)
+}
+#[tauri::command]
+fn halt(state: State<Session>) {
+    state.stop.store(true, Ordering::SeqCst)
+}
+#[tauri::command]
+async fn choose(state: State<'_, Session>, sample: bool) -> Result<Option<Preview>> {
+    work(state, move |t, stop| {
+        if t.active.as_ref().is_some_and(|j| j.state == "partial") {
+            return Err("Restore the partial run before starting another.".into());
+        }
+        let paths = if sample {
+            let dir = std::env::temp_dir().join(format!("swarm-example-{}", audit::token()));
+            fs::create_dir(&dir).map_err(|e| e.to_string())?;
+            let mut files = vec![];
+            for (name, body) in [
+                ("Brief.md", "Review milestones and update the launch brief."),
+                (
+                    "Brief copy.md",
+                    "Review milestones and update the launch brief.",
+                ),
+                ("Hours.csv", "Task,Hours\nDesign,3\nBuild,5\n"),
+                ("Actions.txt", "Review the release notes."),
+            ] {
+                let p = dir.join(name);
+                proof::create(&p, body.as_bytes())?;
+                files.push(p)
+            }
+            files
+        } else {
+            let Some(files) = rfd::FileDialog::new()
+                .set_title("Choose local files to audit")
+                .add_filter(
+                    "Local files",
+                    &[
+                        "txt", "md", "csv", "tsv", "pdf", "xlsx", "docx", "rtf", "pptx", "json",
+                        "png", "jpeg", "jpg", "webp",
+                    ],
+                )
+                .pick_files()
+            else {
+                return Ok(None);
+            };
+            files
+        };
+        let plan = audit::inspect(paths, stop)?;
+        let preview = plan.preview.clone();
+        t.pending = Some(plan);
+        t.active = None;
+        t.reports = None;
+        Ok(Some(preview))
+    })
+    .await
+}
+#[tauri::command]
+async fn edit(state: State<'_, Session>, selected: Vec<bool>) -> Result<Preview> {
+    work(state, move |t, _| {
+        let p = t.pending.as_mut().ok_or("Review required")?;
+        p.revise(selected)?;
+        t.reports = None;
+        Ok(p.preview.clone())
+    })
+    .await
+}
+#[tauri::command]
+async fn organize(
+    app: tauri::AppHandle,
+    state: State<'_, Session>,
+    approval: String,
+) -> Result<Outcome> {
+    work(state, move |t, stop| {
+        let p = t.pending.as_ref().ok_or("Select files first.")?;
+        if approval != p.preview.plan_hash {
+            return Err("Plan changed. Review it again.".into());
+        }
+        let dir = root(&app)?;
+        let job = Job::start(
+            &dir,
+            t.pending.take().unwrap(),
+            &proof::hash(rand::random::<[u8; 32]>()),
+        )?;
+        let job = t.active.insert(job);
+        job.apply(stop)
+    })
+    .await
+}
+#[tauri::command]
+async fn restore(state: State<'_, Session>, run: String) -> Result<Outcome> {
+    work(state, move |t, _| {
+        let j = t.active.as_mut().ok_or("No active workspace.")?;
+        if j.plan.preview.run != run {
+            return Err("Workspace changed.".into());
+        }
+        j.undo()
+    })
+    .await
+}
+#[tauri::command]
+async fn inspect_run(state: State<'_, Session>) -> Result<Option<Outcome>> {
+    work(state, move |t, _| {
+        t.active.as_ref().map(|j| j.outcome()).transpose()
+    })
+    .await
+}
+#[tauri::command]
+async fn reports(
+    app: tauri::AppHandle,
+    state: State<'_, Session>,
+    approval: String,
+) -> Result<Vec<seats::Report>> {
+    work(state, move |t, stop| {
+        let p = t
+            .pending
+            .as_ref()
+            .or_else(|| t.active.as_ref().map(|j| &j.plan))
+            .ok_or("Choose files first.")?;
+        if p.preview.plan_hash != approval {
+            return Err("Plan changed.".into());
+        }
+        let result = seats::pair(&p.preview, &root(&app)?, stop, |e| {
+            let _ = app.emit("seat-frame", e);
+        })?;
+        t.reports = PathBuf::from(&result[0].file)
+            .ancestors()
+            .nth(2)
+            .map(PathBuf::from);
+        Ok(result)
+    })
+    .await
+}
+#[tauri::command]
+async fn reveal(app: tauri::AppHandle, state: State<'_, Session>, kind: String) -> Result<()> {
+    work(state, move |t, _| {
+        let base = root(&app)?;
+        let path = match kind.as_str() {
+            "files" => t
+                .active
+                .as_ref()
+                .ok_or("No open workspace")?
+                .base
+                .join("Files"),
+            "proof" => t.active.as_ref().ok_or("No open workspace")?.base.clone(),
+            "reports" => t.reports.clone().ok_or("No reports yet")?,
+            "all" => base.clone(),
+            _ => return Err("Unknown view".into()),
+        };
+        audit::directory(&path)?;
+        if !path.starts_with(&base) {
+            return Err("Unknown workspace".into());
+        }
+        let exe = PathBuf::from(std::env::var_os("SystemRoot").ok_or("Windows required")?)
+            .join("explorer.exe");
+        std::process::Command::new(exe)
+            .arg(path)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+    .await
+}
+fn main() {
+    tauri::Builder::default()
+        .manage(Session::default())
+        .invoke_handler(tauri::generate_handler![
+            choose,
+            edit,
+            organize,
+            restore,
+            reports,
+            inspect_run,
+            reveal,
+            halt
+        ])
+        .run(tauri::generate_context!())
+        .expect("desktop runtime");
+}
