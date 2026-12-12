@@ -1,0 +1,273 @@
+{
+  "anchor": {
+    "v": 1,
+    "run": "4f26ba9148659b6195ffa0db7bfdce95",
+    "nonce": "ce768c6fa3c952c8cd267c02231c3261965dc92505098578ee9b9283c3259032",
+    "public_key": "5d3ea2e958bb217972d3fb0cdbdfc8ad6b2464d908f33812815ff105a77fefa0",
+    "final_hash": "dc082743727fa59120aeeef1c677b7f7dcf0fc9a74d666cb69855a7fa04c01c6",
+    "count": 5
+  },
+  "providers": [
+    {
+      "name": "Crossref",
+      "status": "read",
+      "returned": 90,
+      "hash": "28957c04f8e737f371bcb95fec0f466117c9f85c3b25d797734e5195fa1b072d"
+    },
+    {
+      "name": "OpenAlex",
+      "status": "read",
+      "returned": 90,
+      "hash": "e3aa7b8ce6f289da7e5092dc2985d6f2477f57d4dba42fe6726ce3e192621f08"
+    }
+  ],
+  "retrieved_utc_ms": 1797068860843,
+  "topic": "urban heat island",
+  "requested": 30,
+  "abstracts": 30,
+  "metadata_only": 0,
+  "complete": true,
+  "locators": [
+    {
+      "id": 1,
+      "provider": "OpenAlex",
+      "doi": "10.1080/01431169208904271",
+      "kind": "abstract",
+      "locator": "/results/0",
+      "digest": "c576bbf6d3e34acd1967914f828f3ac4e81cad580a67fded7499e9d934b910c7"
+    },
+    {
+      "id": 2,
+      "provider": "Crossref",
+      "doi": "10.2139/ssrn.4049664",
+      "kind": "abstract",
+      "locator": "/message/items/1",
+      "digest": "5a87e5155c707b826bbde88a37a95b20aa4ed09475d7c9971d54a477184c1c6c"
+    },
+    {
+      "id": 3,
+      "provider": "OpenAlex",
+      "doi": "10.1016/j.proeng.2016.10.002",
+      "kind": "abstract",
+      "locator": "/results/1",
+      "digest": "ca5e946dd37f51afd9c2b6948eef2fecd6a2c7ef25c796d6a388444aeb47b62c"
+    },
+    {
+      "id": 4,
+      "provider": "Crossref",
+      "doi": "10.31227/osf.io/g6ru2",
+      "kind": "abstract",
+      "locator": "/message/items/2",
+      "digest": "c245f26796448070e0188510eb46cc1f37cb3170a486a959a370f6076acad136"
+    },
+    {
+      "id": 5,
+      "provider": "OpenAlex",
+      "doi": "10.1126/sciadv.aau4299",
+      "kind": "abstract",
+      "locator": "/results/2",
+      "digest": "f75570d33e3af722d26659b11e946f7223589638e9c46bfd3ec75179ce6224fa"
+    },
+    {
+      "id": 6,
+      "provider": "Crossref",
+      "doi": "10.55650/igj.1993.456",
+      "kind": "abstract",
+      "locator": "/message/items/3",
+      "digest": "9394c785c5d89edf5db583ec82dbc1c2109484e47e52435b144b6a6008ecf536"
+    },
+    {
+      "id": 7,
+      "provider": "OpenAlex",
+      "doi": "10.1029/2007gl032324",
+      "kind": "abstract",
+      "locator": "/results/3",
+      "digest": "c3ea85f2ffe5d219550389a59f0be5a856da3f8be8dfaf108fd48599570ed6e7"
+    },
+    {
+      "id": 8,
+      "provider": "Crossref",
+      "doi": "10.5194/egusphere-egu24-6988",
+      "kind": "abstract",
+      "locator": "/message/items/4",
+      "digest": "5cf16f4b1e3c2da784dbd61d356bbf0e8d27d7b9647bf0eecd04783591797771"
+    },
+    {
+      "id": 9,
+      "provider": "OpenAlex",
+      "doi": "10.14288/1.0072360",
+      "kind": "abstract",
+      "locator": "/results/4",
+      "digest": "d438107c59454c598b0c5109be33d21739cf3344dd7a6f6f39fa5a6f7a72596e"
+    },
+    {
+      "id": 10,
+      "provider": "OpenAlex",
+      "doi": "10.1029/gl017i013p02377",
+      "kind": "abstract",
+      "locator": "/results/5",
+      "digest": "34619006c48c867387b2d4814784a8858f6f5e786774efc76d3881e2786f0bb1"
+    },
+    {
+      "id": 11,
+      "provider": "Crossref",
+      "doi": "10.5194/egusphere-egu22-4464",
+      "kind": "abstract",
+      "locator": "/message/items/6",
+      "digest": "747078888506ab3da97d9ef66cf59580b043c6f34d48398135a05d0fa5aebd25"
+    },
+    {
+      "id": 12,
+      "provider": "OpenAlex",
+      "doi": "10.1016/j.scs.2015.04.001",
+      "kind": "abstract",
+      "locator": "/results/6",
+      "digest": "b85b32b0c3f02afd189067ffd13dccda54068485c428a9443d809e7ed1ce9afa"
+    },
+    {
+      "id": 13,
+      "provider": "OpenAlex",
+      "doi": "10.1002/2013gl057320",
+      "kind": "abstract",
+      "locator": "/results/7",
+      "digest": "4868fa51af9bfb9115562778ddf2fb28b35164bfc506e406b24e83c08e3c9611"
+    },
+    {
+      "id": 14,
+      "provider": "Crossref",
+      "doi": "10.5194/ems2022-340",
+      "kind": "abstract",
+      "locator": "/message/items/8",
+      "digest": "e0e2b4129af0c50aceed43891ab0a20e5e880e6df79a3451df0ab19d3774c7e1"
+    },
+    {
+      "id": 15,
+      "provider": "OpenAlex",
+      "doi": "10.1038/srep11160",
+      "kind": "abstract",
+      "locator": "/results/8",
+      "digest": "4654e90e4cd948ecb91214977a1e9345b095260ff287f2d19d614916ed4b09bb"
+    },
+    {
+      "id": 16,
+      "provider": "Crossref",
+      "doi": "10.2139/ssrn.6959078",
+      "kind": "abstract",
+      "locator": "/message/items/9",
+      "digest": "b674148d225d9d748fd4ebeddb921efe5df8f16f502707a738c57dbfb88f427a"
+    },
+    {
+      "id": 17,
+      "provider": "Crossref",
+      "doi": "10.21203/rs.3.rs-9021368/v1",
+      "kind": "abstract",
+      "locator": "/message/items/10",
+      "digest": "3ff2a1c665564c53ddfbc1a6c6d12512a1d36236a591bf6d46a018e911ce41aa"
+    },
+    {
+      "id": 18,
+      "provider": "OpenAlex",
+      "doi": "10.1088/1748-9326/aa9f73",
+      "kind": "abstract",
+      "locator": "/results/10",
+      "digest": "1765271ac9243534ded3c823059cb98e369b3389a423a627133a97f40b9c697e"
+    },
+    {
+      "id": 19,
+      "provider": "Crossref",
+      "doi": "10.36227/techrxiv.175245451.17819970/v1",
+      "kind": "abstract",
+      "locator": "/message/items/11",
+      "digest": "393dd5fe5c9041b49fd6d65f824c8100f073f6db5e991411d312de70150a0fb7"
+    },
+    {
+      "id": 20,
+      "provider": "OpenAlex",
+      "doi": "10.1002/joc.1364",
+      "kind": "abstract",
+      "locator": "/results/11",
+      "digest": "b2886bbe51bda23988c74e2386fb2e4e1d9cf7b2158e5e2a677779f5a4f20f1b"
+    },
+    {
+      "id": 21,
+      "provider": "Crossref",
+      "doi": "10.29244/jsdh.6.1.1-7",
+      "kind": "abstract",
+      "locator": "/message/items/12",
+      "digest": "aa474c35c9ed5e8ddaf6792eaa3b3849a0096a3420c54cf18f09840aa1c3d570"
+    },
+    {
+      "id": 22,
+      "provider": "OpenAlex",
+      "doi": "10.1088/1748-9326/5/4/044002",
+      "kind": "abstract",
+      "locator": "/results/12",
+      "digest": "7f73a9243161de552e117cdf5ad697f448c58d2254b5d297456d9fa8223cb3b2"
+    },
+    {
+      "id": 23,
+      "provider": "Crossref",
+      "doi": "10.5194/icuc12-284",
+      "kind": "abstract",
+      "locator": "/message/items/13",
+      "digest": "58ccb09fc747642be49915039c982919f2437224c86177b2b6798f7f6ec28004"
+    },
+    {
+      "id": 24,
+      "provider": "OpenAlex",
+      "doi": "10.1002/qj.855",
+      "kind": "abstract",
+      "locator": "/results/13",
+      "digest": "552607a4e03b273213bc81367acb7c2ba1be98ee0de15be89a7ebae746360b20"
+    },
+    {
+      "id": 25,
+      "provider": "Crossref",
+      "doi": "10.5194/icuc12-789",
+      "kind": "abstract",
+      "locator": "/message/items/14",
+      "digest": "e70ad527ad05c7f1586f0c350e461421a6c41637c2c7062856a02e7dd29e9f36"
+    },
+    {
+      "id": 26,
+      "provider": "OpenAlex",
+      "doi": "10.1038/s41467-020-16461-9",
+      "kind": "abstract",
+      "locator": "/results/14",
+      "digest": "6a0c523e1ee37a6a4a3cfd9a6915b281f06b97caa399378b885df11b86ff80f4"
+    },
+    {
+      "id": 27,
+      "provider": "Crossref",
+      "doi": "10.5194/egusphere-egu2020-20805",
+      "kind": "abstract",
+      "locator": "/message/items/15",
+      "digest": "b368db71e679b34ffbb4ab39cfbf9804d372c112d4cec8959e62a07ea390642c"
+    },
+    {
+      "id": 28,
+      "provider": "OpenAlex",
+      "doi": "10.1175/jam2226.1",
+      "kind": "abstract",
+      "locator": "/results/15",
+      "digest": "c7a5b894130433b4ed81e00a05294295645948348dd5ba3be6a63c69bdec0830"
+    },
+    {
+      "id": 29,
+      "provider": "Crossref",
+      "doi": "10.22541/essoar.169272222.26784934/v1",
+      "kind": "abstract",
+      "locator": "/message/items/16",
+      "digest": "53cd71ecf6f892ce241370bda4812e00f87a9a925208051d49d36e0038d639ba"
+    },
+    {
+      "id": 30,
+      "provider": "OpenAlex",
+      "doi": "10.1111/j.1749-8198.2007.00063.x",
+      "kind": "abstract",
+      "locator": "/results/16",
+      "digest": "a82f1a1d27b6734355755e9b94c0808276d2f5b1bca9a0b11bb1bb90062829d2"
+    }
+  ],
+  "note": "Index response hashes and source locators. Checking original content requires the original responses."
+}
