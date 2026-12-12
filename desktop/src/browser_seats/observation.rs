@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 use super::*;
-use std::io::Cursor;
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields, tag = "stage", rename_all = "lowercase")]
@@ -61,11 +60,7 @@ fn png(data: &str, expected: &str, size: [u32; 2]) -> Result<Vec<u8>> {
     if raw.len() > 1024 * 1024 || hash(&raw) != expected {
         return Err(BAD.into());
     }
-    let reader = image::ImageReader::with_format(Cursor::new(&raw), image::ImageFormat::Png);
-    if reader.into_dimensions().map_err(|_| BAD)? != (size[0], size[1]) {
-        return Err(BAD.into());
-    }
-    image::load_from_memory_with_format(&raw, image::ImageFormat::Png).map_err(|_| BAD)?;
+    raster::verify_png(&raw, size)?;
     Ok(raw)
 }
 

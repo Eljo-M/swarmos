@@ -24,6 +24,23 @@ In Work, follow an active assignment to see its state and inspect its output aft
 
 For a single text replacement, select an original, enter the current and replacement text, and use **Compare** to inspect the difference. Save two local text copies or authorize an optional [VS Code comparison](VS_CODE.md). Read back saved changes as a separate Reviewed.txt. The original stays untouched. Opening a real editor can take focus.
 
+## Build a small web app
+
+Ask Chat to build a small web app or open **Build & test**. Describe the controls, give an input and say exactly what should appear. For example, try “Build a temperature converter web app. Enter a Celsius number, press Convert and show Fahrenheit as a number without units. Test 20 degrees.” The model can make mistakes. For this example, check that the expected result really is 68 before running anything.
+
+Choose a trusted local GGUF for **Draft with model** or enter the files yourself. The planner proposes HTML and browser checks. Two assignments write the interface and behavior from that outline. They can share up to two model slots. The editor holds plain text. It never loads project HTML or JavaScript into the app. The inspector and website ship separately.
+
+1. Review the HTML, CSS and script. Checks use element IDs without a leading #. Set an input, check its value, click a button and compare visible text. Include at least one exact text or value assertion. Add another example to test a different input.
+2. Choose **Review tests**, check the source and expectations, and compare the plan digest to the Windows confirmation. Each review expires in 15 minutes and covers one attempt. Desktop and mobile run copies in separate offline [Chrome seats](BROWSER_SEATS.md). The guest needs the pinned browser package. No dependency installation, outside page or host launch is part of this test.
+3. Inspect the screenshots and checks. On a failure, change the files or propose a script repair. The goal and tests stay locked for a revision. The local model gets the previous source markup, JavaScript, goal, checks, error categories and failed step numbers. Screenshots, page output and console messages stay out of the repair prompt. Review the repair before running it again. Use **Edit as new** for different requirements.
+4. After both views pass, **Save project** writes three files to a new folder on an NTFS volume supporting named streams. It marks each file as untrusted. Opening that code elsewhere can give it access the isolated guest lacked. Treat it as untrusted even after a pass. SwarmOS never starts the exported code.
+
+Source and test artifacts include plain text and can include screenshots. Exclude secrets. Copy verification pins into separate trusted storage, including failed tests needed to check a revision. Results certify the recorded observations only. See [the guest protocol](guest/project_lab/README.md) and [offline verifier](../eval/desktop_examples/check_lab.py).
+
+## Arrange approved Windows apps
+
+In **Use this PC**, review two to four supported, visible windows and their proposed positions. **Arrange** requests one move operation and leaves the physical pointer alone. Use **Restore** while the same windows and display layout remain available. Changes to their owners, placement or foreground state can interrupt the move. Inspect the actual desktop on any refusal. Read [the Windows layout limits](windows/WINDOW_LAYOUT.md) before using it on important work.
+
 ## What a receipt proves
 
 On Windows the app tries a fresh nonpersistent signing key through the Microsoft Platform Crypto Provider for TPM 2.0. It checks the key before selecting ES256-TPM-PCP for the session. A PC without a usable provider uses a local DPAPI-protected Ed25519-SW identity. A failed signing operation cannot switch the algorithm partway through a chain. Restarting can rotate the platform key. Retain the complete anchor, including its public key, challenge, record count and final hash, separately from the output files.

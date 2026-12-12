@@ -34,6 +34,16 @@ async function check(browser,width,light){
    calls.push([cmd,structuredClone(args)])
    if(cmd==='converse'){
     const split=!!args.routes
+    const caution=(text,role='Reviewer',request_id=args.requestId,stage='quality')=>
+     listeners['agent-progress']({payload:{request_id,role,stage,text}})
+    caution('Wrong request.','Reviewer','f'.repeat(32))
+    caution('Wrong role.','Worker')
+    caution('<img src=x>')
+    caution('a'.repeat(241))
+    caution('Bad\nmessage')
+    if(split)caution('','Reviewer',args.requestId,'output_limit')
+    caution('The reviewer used your request alone. The worker drafts were incomplete, too long or needed review.')
+    caution('Extra warning.')
     const emit=(phase,backend,slots,cpu_percent,reused=false,request_id=args.requestId)=>{
      listeners['agent-progress']({payload:{request_id,role:'Runtime',stage:'ready',text:backend,
       runtime:{phase,backend,slots,cpu_percent,reused,elapsed_ms:2222,ready_utc_ms:4222}}})
@@ -96,6 +106,10 @@ async function check(browser,width,light){
   assert.equal(name,'converse')
   assert.deepEqual(data.routes,split);assert.equal(data.model,'A')
   assert.match(data.requestId,/^[a-f0-9]{32}$/)
+  assert.deepEqual(await el('#messages .answerCheck').allTextContents(),[
+   'The model reached its output limit. This reply may be incomplete.',
+   'The reviewer used your request alone. The worker drafts were incomplete, too long or needed review.'])
+  assert.doesNotMatch(await el('#messages .body').last().textContent(),/reviewer used/)
   assert.equal(await el('.roleUsage .roleCredit').count(),3)
   assert.match(await el('.roleUsage summary').innerText(),/3 model requests/)
   assert.deepEqual(await el('.runtimeStage b').allTextContents(),['Planner · CPU','Worker · Vulkan0','Reviewer · Online route'])
@@ -103,6 +117,7 @@ async function check(browser,width,light){
   assert.doesNotMatch(await el('.runtimeStage').last().textContent(),/CPU|slot|Runner/)
   assert.doesNotMatch(await id('modelInfo').textContent(),/Vulkan|Online route/)
   await send('single')
+  assert.equal(await el('#messages .answerCheck').count(),2)
   assert.equal(await id('sizing').isVisible(),false)
   assert.match(await el('.runtimeStage').last().textContent(),/Solo · Server route.*Route setup only/)
   assert(!Object.hasOwn((await last())[1],'routes'))

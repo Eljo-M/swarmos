@@ -109,6 +109,10 @@ def fixture(path,studio=True,mode="",key=None):
             pixels=image(1-seat if mode=="viewport" else seat,i)
             if mode=="bad_crc":
                 pixels=pixels[:-1]+b"\1"
+            if mode=="duplicate_metadata":
+                srgb = b"sRGB\0"
+                chunk = struct.pack(">I", 1) + srgb + struct.pack(">I", zlib.crc32(srgb))
+                pixels = pixels[:33] + chunk*2 + pixels[33:]
             if i==0:
                 phase=dict(stage=stage,title="A" if mode=="title" and seat else "Test")
             elif i==1:
@@ -160,7 +164,7 @@ class TestBrowser(unittest.TestCase):
                 with self.subTest(mode=mode,studio=studio),TemporaryDirectory() as tmp:
                     folder,pin,native=fixture(tmp,mode=mode,studio=studio)
                     with self.assertRaises(c.work.Rejected):c.verify(folder,pin,source_folder=native)
-        for mode in ("viewport","bad_crc","wrong_source","title","click","changed","timing","document","overlap",
+        for mode in ("viewport","bad_crc","duplicate_metadata","wrong_source","title","click","changed","timing","document","overlap",
                      "policy","signer","order","flow","merkle","rollback","previous","tool"):
             with self.subTest(mode=mode),TemporaryDirectory() as tmp:
                 folder,pin,native=fixture(tmp,mode=mode)

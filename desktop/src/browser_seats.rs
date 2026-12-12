@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! Offline, consent-bound rendering of two exact SwarmOS product types.
-//! The webview selects a session handle and a slot. It cannot supply code,
-//! content, URLs, selectors, process arguments, paths, or guest names.
+//! Offline browser checks. The original browser_test command only accepts
+//! session handles. The separate lab commands take editable, untrusted source
+//! bytes and a literal test plan under their own policy and one-run review.
 mod guest;
+pub mod lab;
 mod observation;
+mod raster;
 #[cfg(test)]
 mod tests;
 

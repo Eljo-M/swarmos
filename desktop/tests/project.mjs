@@ -48,7 +48,7 @@ const sandbox={
   addButton:(parent,label,onclick)=>{const b=make('button',label);b.onclick=onclick;parent.append(b);return b},
   document:{querySelectorAll:()=>[]},
   text:(id,t)=>get(id).textContent=t,
-  selected:null,hostTurn:null,hostEvents:Promise.resolve(),busy:'',scanning:false,stopGeneration:0,
+  current:'panels',selected:null,hostTurn:null,hostEvents:Promise.resolve(),busy:'',scanning:false,stopGeneration:0,
   evidence:label=>proof.push(label),notice:t=>{warning=t},
   action:(_,fn)=>{job=fn()},
   invoke:async(cmd,args)=>{

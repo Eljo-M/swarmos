@@ -49,9 +49,14 @@ async function check(browser,width,light){
   assert(await p.evaluate(()=>current==='work'&&!$('workConnections').hidden&&document.activeElement.id==='mcpName'&&
    $('workGoal').value===$('prompt').value&&!unexpected.length))
   await p.keyboard.press('Control+k')
-  for(const q of ['MCP','connections','Excel','research','website','agents','Paint','Notepad']){
+  for(const q of ['MCP','connections','Excel','research','website','agents','Paint','Calculator','Notepad']){
    await el('#actionSearch').fill(q)
    assert(await el('#actionList [role=option]').count()>0,'Missing action for '+q)
+   if(q==='Calculator'||q==='Notepad'){
+    const options=await el('#actionList [role=option] span').allTextContents()
+    assert.equal(options[0],q==='Calculator'?'Set up Calculator':'Prepare a Notepad draft')
+    assert(options.some(s=>s.includes('Open Calculator and Notepad')))
+   }
   }
   await p.keyboard.press('Enter')
   assert(await p.evaluate(()=>current==='pc'&&$('notepad').open&&!unexpected.length))

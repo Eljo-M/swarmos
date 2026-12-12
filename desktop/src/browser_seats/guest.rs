@@ -14,6 +14,7 @@ use std::{
 };
 const CONTROL: &str = include_str!("../../guest/browser_seats/controller.py");
 const WORKER: &str = include_str!("../../guest/browser_seats/worker.py");
+const PROJECT: &str = include_str!("../../guest/project_lab/worker.py");
 const DISPLAY: &str = include_str!("../../guest/browser_seats/x11.txt");
 const CHROME: &str = "159.0.8154.58";
 const LIMITS: [&str; 10] = [
@@ -61,6 +62,25 @@ pub(super) fn policy() -> Result<String> {
     ))?))
 }
 
+fn project_control() -> String {
+    CONTROL
+        .replace("XPOLICY", &serde_json::to_string(DISPLAY).unwrap())
+        .replace("BROWSER_CODE", &serde_json::to_string(PROJECT).unwrap())
+}
+
+pub(super) fn project_policy() -> Result<String> {
+    Ok(hash(bytes(&(
+        "swarmos.lab.test.v1",
+        "SwarmOS-L2",
+        "swarm",
+        CHROME,
+        LIMITS,
+        hash(project_control()),
+        VIEWS,
+        "reviewed-local-assets/offline/one-revision/exact-steps/no-host-access",
+    ))?))
+}
+
 fn command() -> Result<Command> {
     let mut path = [0u16; 512];
     let n = unsafe {
@@ -93,7 +113,7 @@ enum Line {
     Error,
 }
 impl Worker {
-    fn open(slot: usize, tx: SyncSender<Line>, status: bool) -> Result<Self> {
+    fn open(slot: usize, tx: SyncSender<Line>, status: bool, project: bool) -> Result<Self> {
         let unit = format!("swarmos-browser-{}.service", token());
         let mut cmd = command()?;
         cmd.args([
@@ -116,7 +136,11 @@ impl Worker {
         };
         let mut child = cmd
             .args(["/usr/bin/python3", "-I", "-B", "-S", "-c"])
-            .arg(control())
+            .arg(if project {
+                project_control()
+            } else {
+                control()
+            })
             .arg(selector)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -208,16 +232,35 @@ struct Ready {
 pub(super) fn run(
     stop: &AtomicBool,
     source: Option<&Source>,
+    on: impl FnMut(usize, usize, Vec<u8>) -> Result<()>,
+) -> Result<()> {
+    supervise(stop, source, None, on)
+}
+pub(super) fn run_project(
+    stop: &AtomicBool,
+    payload: &[u8],
+    on: impl FnMut(usize, usize, Vec<u8>) -> Result<()>,
+) -> Result<()> {
+    if payload.is_empty() || payload.len() >= 262144 || payload.contains(&b'\n') {
+        return Err(BAD.into());
+    }
+    supervise(stop, None, Some(payload), on)
+}
+fn supervise(
+    stop: &AtomicBool,
+    source: Option<&Source>,
+    project: Option<&[u8]>,
     mut on: impl FnMut(usize, usize, Vec<u8>) -> Result<()>,
 ) -> Result<()> {
-    let status = source.is_none();
+    let status = source.is_none() && project.is_none();
+    let lab = project.is_some();
     let count = if status { 1 } else { 2 };
     let begin = Instant::now();
     let (tx, rx) = mpsc::sync_channel(4);
     let mut workers = vec![];
     for slot in 0..count {
         running(stop)?;
-        workers.push(Worker::open(slot, tx.clone(), status)?);
+        workers.push(Worker::open(slot, tx.clone(), status, lab)?);
     }
     drop(tx);
     let mut namespaces = vec![];
@@ -252,21 +295,29 @@ pub(super) fn run(
                             {
                                 return Err(BAD.into());
                             }
-                            let data = source.ok_or(BAD)?.payload()?;
-                            for w in &workers {
+                            let data = if let Some(p) = project {
+                                p.to_owned()
+                            } else {
+                                source.ok_or(BAD)?.payload()?
+                            };
+                            for (seat, w) in workers.iter().enumerate() {
                                 running(stop)?;
                                 w.send(data.clone())?;
+                                if lab {
+                                    on(seat, 0, Vec::new())?;
+                                }
                             }
                             approved = true;
                         }
                     }
                     (false, 1) if approved => on(slot, 1, line)?,
+                    (false, 2) if lab && line == EXIT => {}
                     (false, 2..=3) if started => on(slot, stage[slot], line)?,
                     (false, 4) if line == EXIT => {}
                     _ => return Err(BAD.into()),
                 }
                 stage[slot] += 1;
-                if !status && !started && stage == [2, 2] {
+                if !status && !lab && !started && stage == [2, 2] {
                     for w in &workers {
                         running(stop)?;
                         w.send(b"go".to_vec())?;
@@ -276,7 +327,15 @@ pub(super) fn run(
             }
             Ok(Line::Error) => return Err(BAD.into()),
             Ok(Line::Eof(slot)) => {
-                if stage[slot] != if status { 1 } else { 5 } {
+                if stage[slot]
+                    != if status {
+                        1
+                    } else if lab {
+                        3
+                    } else {
+                        5
+                    }
+                {
                     return Err(if stage[slot] == 0 { UNAVAILABLE } else { BAD }.into());
                 }
                 eof[slot] = true;

@@ -61,17 +61,20 @@
   }
   add('Continue in Chat','Workspace',()=>view('chat'))
   add('Plan and review work','Workspace',()=>view('work'),'agents swarm files deliverables jobs')
+  add('Build & test a web app','Workspace',()=>window.buildLab?.open($('prompt').value.trim()),'code browser local project HTML CSS JavaScript')
   add('Manage MCP connections','Work',()=>window.openMcpConnections($('prompt').value),'connected apps connectors tools')
   if(!scanning)add('Choose a model','Workspace',()=>$('library').click())
   // These shortcuts only focus existing review screens or prepare a draft.
   const app=(label,fn,aliases='')=>add(label,'Windows apps',fn,'use this pc '+aliases)
   app('Inspect an open window',()=>window.openAccess(),'controls UI automation')
   app('Compare open windows',()=>window.openAccess({compare:true}),'read only inspect multiple parallel controls')
+  app('Arrange open windows',()=>window.openAccess({arrange:true}),'tile move resize restore positions side by side')
   app('Start a manual task queue',()=>window.startManualQueue(),'plan multiple tasks connected tools multi app')
-  app('Draft “Open Calculator and Notepad”',()=>window.draftTask('Open Calculator and Notepad',true),'multi app launch together')
   app('Prepare a Notepad draft',()=>window.openNotepad(),'write text editor')
   app('Create files in Excel or Word',()=>window.openOffice(),'office spreadsheet document')
   app('Set up Calculator',()=>{tab('pc');visit($('expr'))},'calculate arithmetic')
+  // App-specific actions take priority over examples that mention several apps.
+  app('Draft “Open Calculator and Notepad”',()=>window.draftTask('Open Calculator and Notepad',true),'multi app launch together')
   app('Draft a request to open Paint',()=>window.draftTask('Open Paint',true),'launch')
   add('Deep research','Draft in Chat',()=>window.draftTask('Deep research on '),'papers Crossref OpenAlex study sources')
   add('Read public websites','Draft in Chat',()=>window.draftTask('Read '),'pages url https links')

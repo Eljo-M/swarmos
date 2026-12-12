@@ -2,6 +2,7 @@
 //! Explicit role routes. Model output can never select a destination. Switching
 //! local models drops the previous child before reserving the next host.
 mod gate;
+pub(crate) mod quality;
 pub mod review;
 #[cfg(test)]
 mod tests;

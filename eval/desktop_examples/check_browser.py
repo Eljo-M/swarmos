@@ -63,6 +63,7 @@ def png(raw,view):
     payload = bytearray()
     stride = 0
     finished = False
+    metadata = {b"sRGB": 1, b"gAMA": 4, b"cHRM": 32, b"pHYs": 9}
     while pos < len(raw):
         require(not finished and pos+12<=len(raw),"invalid PNG framing")
         length, tag = struct.unpack_from(">I4s",raw,pos)
@@ -81,7 +82,11 @@ def png(raw,view):
             require(length==0,"invalid PNG end")
             finished = True
         else:
-            require(tag in (b"sRGB", b"gAMA", b"cHRM", b"pHYs") and not payload,"unexpected PNG chunk")
+            require(not payload and metadata.pop(tag, None) == length, "unexpected PNG chunk")
+            if tag == b"sRGB":
+                require(data[0] <= 3, "unsupported rendering intent")
+            elif tag == b"pHYs":
+                require(data[8] <= 1, "unsupported pixel units")
         pos = end+4
     require(finished and payload and stride,"incomplete screenshot")
     expected = stride*view[1]

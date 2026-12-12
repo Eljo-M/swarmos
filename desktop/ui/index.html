@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="mcp.css">
 <link rel="stylesheet" href="access.css">
 <link rel="stylesheet" href="parallel-access.css">
+<link rel="stylesheet" href="arrange.css">
 <link rel="stylesheet" href="gallery.css">
 <link rel="stylesheet" href="gallery-replay.css">
 <link rel="stylesheet" href="sources.css">
@@ -24,6 +25,7 @@
 <link rel="stylesheet" href="queue.css">
 <link rel="stylesheet" href="parallel-read.css">
 <link rel="stylesheet" href="browser-seats.css">
+<link rel="stylesheet" href="lab.css">
 <link rel="stylesheet" href="launch.css">
 <link rel="stylesheet" href="compute.css">
 <link rel="stylesheet" href="skills.css">
@@ -38,6 +40,7 @@
 <script src="endpoints.js" defer></script>
 <script src="roles.js" defer></script>
 <script src="replies.js" defer></script>
+<script src="arrange.js" defer></script>
 <script src="parallel-access.js" defer></script>
 <script src="access.js" defer></script>
 <script src="gallery.js" defer></script>
@@ -50,6 +53,7 @@
 <script src="queue.js" defer></script>
 <script src="parallel-read.js" defer></script>
 <script src="browser-seats.js" defer></script>
+<script src="lab.js" defer></script>
 <script src="launch.js" defer></script>
 <script src="skills.js" defer></script>
 <script src="activity.js" defer></script>
@@ -64,6 +68,7 @@
 <h4>Workspace</h4>
 <button data-tab="chat"><span data-i="chat"></span>Chat</button>
 <button data-tab="work"><span data-i="sliders"></span>Work</button>
+<button data-tab="lab"><span data-i="code"></span>Build &amp; test</button>
 <h4>Computer use</h4>
 <button data-tab="pc"><span data-i="pointer"></span>Use this PC</button>
 <button data-tab="seats"><span data-i="monitor"></span>Computers <small id="seatsCount"></small></button>
@@ -117,6 +122,7 @@
 <div id="hint" role="status" aria-live="polite" aria-atomic="true">Enter to send · Shift + Enter for a new line</div>
 </div>
 </section>
+<section id="lab" aria-label="Build and test a local web app" hidden></section>
 <section id="work" aria-label="Work" hidden>
  <div id="workEditor">
   <div class="workMain">

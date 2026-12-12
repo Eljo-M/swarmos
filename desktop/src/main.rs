@@ -59,10 +59,12 @@ struct Task {
     reports: Option<PathBuf>,
     displays: Vec<windows::Display>,
     desk: dispatch::Workspace,
+    lab: browser_seats::lab::State,
     code: code_review::Editor,
     handoffs: queue::handoff::Journal,
     connections: mcp::Catalog,
     access: windows::access::State,
+    layout: windows::access::layout::State,
     launch_batch: Option<launch::batch::Plan>,
     training: training::State,
     local_search: local_search::State,
@@ -91,12 +93,14 @@ impl Task {
         // Keep saved files on disk. A new conversation must not re-open
         // an earlier Work result for critique, inspection or training.
         self.desk = Default::default();
+        self.lab = Default::default();
         self.chat
             .exports
-            .retain(|k, _| !k.starts_with("work-") && !k.starts_with("training-"));
+            .retain(|k, _| !k.starts_with("work-") && !k.starts_with("training-") && !k.starts_with("lab-"));
         self.office_pending = None;
         self.notepad_pending = None;
         self.access = Default::default();
+        self.layout = Default::default();
         self.launch_batch = None;
         self.training = Default::default();
         self.local_search = Default::default();
@@ -110,7 +114,9 @@ impl Task {
     }
 
     fn revoke_previews(&mut self) {
+        self.lab.cancel();
         self.access = Default::default();
+        self.layout = Default::default();
         self.launch_batch = None;
         self.training.cancel();
         self.research_pending = None;
@@ -327,6 +333,7 @@ async fn reveal(app: tauri::AppHandle, state: State<'_, Session>, kind: String) 
                 || key.starts_with("photos-")
                 || key.starts_with("reads-")
                 || key.starts_with("browser-")
+                || key.starts_with("lab-")
                 || key.starts_with("research-")
                 || key.starts_with("code-")
                 || key.starts_with("training-")
@@ -940,6 +947,10 @@ fn main() {
             parallel_read::parallel_read,
             browser_seats::browser_status,
             browser_seats::browser_test,
+            browser_seats::lab::lab_generate,
+            browser_seats::lab::lab_preview,
+            browser_seats::lab::lab_test,
+            browser_seats::lab::lab_export,
             research_export::research_preview,
             research_export::research_export,
             web_reader::web_read,
@@ -974,6 +985,8 @@ fn main() {
             windows::access::parallel::parallel_run,
             windows::access::access_preview,
             windows::access::access_run,
+            windows::access::layout::layout_preview,
+            windows::access::layout::layout_run,
             windows::access::selection::selection_compare,
             windows::notepad::notepad_status,
             windows::notepad::notepad_preview,

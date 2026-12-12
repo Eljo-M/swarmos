@@ -19,7 +19,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Text;
 
 static partial class Host {
-    static class Access {
+    static partial class Access {
         sealed class Refusal:Exception { public readonly int Code;public Refusal(int code){Code=code;} }
         static void Check(bool ok,int code=13){if(!ok)throw new Refusal(code);}
         static readonly CultureInfo Inv=CultureInfo.InvariantCulture;
@@ -1170,6 +1170,8 @@ static partial class Host {
             }
         }
         static string Request(string mode){
+            if(mode=="access-layout-probe"||mode=="access-layout-apply")
+                return LayoutRequest(mode=="access-layout-apply");
             bool mark=mode=="access-run-mark";
             bool list=mode=="access-list",run=mode=="access-run"||mark,propose=mode=="access-propose";
             bool observe=mode=="access-observe",selection=mode=="access-selection";

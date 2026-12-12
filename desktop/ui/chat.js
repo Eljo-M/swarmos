@@ -130,6 +130,7 @@ $('refreshDisplays').onclick=()=>refreshDisplays()
 function intentLabel(route){
  if(!route)return ''
  switch(route.kind){
+  case 'lab':return 'Build & test · Review your brief before generating or running any code'
   case 'queue':return selected?'Plan several tasks · Review each action separately':'Arrange tasks manually · Review each action separately'
   case 'parallel':return route.jobs.length+' public searches · Review topics and worker limits before sharing'
   case 'gallery':{
@@ -142,6 +143,7 @@ function intentLabel(route){
   case 'sources':return 'English Wikipedia · Review the search before sharing the subject'
   case 'launch':return route.apps?route.apps.length+' Windows apps · Review launches before selecting windows':'Installed Windows apps · Choose and approve before launch'
   case 'connect':return 'Choose a connection and review permissions first'
+  case 'arrange':return 'Choose two to four open windows · Preview positions and approve before moving or resizing'
   case 'readers':return 'Compare visible controls · Choose two to four windows and approve one read-only scan'
   case 'notepad':case 'calculator':case 'access':return 'Use this PC · Review before making any change'
   case 'work':return 'Plan files in Work · Review tasks before saving'
@@ -247,11 +249,13 @@ async function directTask(route,prompt,panel,workerCount){
 function stageTask(route){
  if(!route)return false
  switch(route.kind){
+  case 'lab':window.buildLab?.open(route.goal);return true
   case 'work':$('planWork').click();return true
   case 'files':tab('files');$('pick').focus();return true
   case 'notepad':window.openNotepad({text:route.text});return true
   case 'calculator':tab('pc');$('expr').value=route.expr;$('expr').scrollIntoView({block:'center'});$('expr').focus();return true
   case 'access':window.openAccess({query:route.query,action:route.action});return true
+  case 'arrange':window.openAccess({arrange:true});return true
   case 'readers':window.openAccess({compare:true});return true
   default:return false
  }
@@ -296,6 +300,7 @@ function syncChat(){
  window.roleUI?.hint(route)
  window.syncDock?.()
  window.syncStudioReview?.()
+ if(current==='lab')window.buildLab?.sync()
  window.syncWork?.()
  window.syncConnections?.()
  window.taskQueue?.sync()
@@ -414,13 +419,16 @@ function openReceipt(d){
 }
 function resetChat(){
  const workDrafts=window.hasWorkDrafts?.()
+ const labDraft=window.buildLab?.dirty()
  const queued=window.taskQueue?.hasPlans()
- if((turns||$('prompt').value||workDrafts||queued)&&!confirm('Start a new chat and clear this conversation'+
+ if((turns||$('prompt').value||workDrafts||queued||labDraft)&&!confirm('Start a new chat and clear this conversation'+
+  (labDraft?', Build & test draft, edits and browser results':'')+
   (queued?', task queue and unsaved task edits':'')+
   (workDrafts?', Work plan, unsaved draft revisions, feedback, file selections, tool suggestions and task arguments':'')+
   '? Saved files and signed records stay on this PC.'))return
  action('New chat',async()=>{
- await invoke('new_thread');turns=0;clearHost();window.taskQueue?.reset();window.resetWorkSession?.();window.trainingUI?.reset();window.setWorkFigures?.('');$('messages').replaceChildren()
+ await invoke('new_thread');turns=0;clearHost();window.taskQueue?.reset();window.resetWorkSession?.();window.trainingUI?.reset();window.arrangeUI?.reset();window.setWorkFigures?.('');$('messages').replaceChildren()
+ window.buildLab?.reset()
  $('welcome').hidden=$('starters').hidden=false
  $('prompt').value='';$('mode').value='auto';team();tab('chat')
  }).then(()=>$('prompt').focus())
@@ -533,6 +541,11 @@ const agentEvents=window.__TAURI__.event.listen('agent-progress',({payload})=>{
  if(typeof role!=='string'||typeof body!=='string'||typeof state!=='string')return
  if(state==='output_limit'){
   activeTurn.limits?.add(role)
+  return
+ }
+ if(state==='quality'){
+  if(role==='Reviewer'&&activeTurn.routes&&!activeTurn.caution&&body.trim()&&
+     /^[\x20-\x7e]{1,240}$/.test(body)&&!/[<>]/.test(body))activeTurn.caution=body.trim()
   return
  }
  if(state==='connecting'&&['Worker','Reviewer'].includes(role)&&activeTurn.routes){
@@ -721,6 +734,7 @@ function showTurn(turn,panel){
  if(['Reviewer','Coordinator','Assistant'].some(role=>panel.limits?.has(role))){
   panel.node.append(line('The model reached its output limit. This reply may be incomplete.','answerCheck'))
  }
+ if(panel.routes&&panel.caution)panel.node.append(line(panel.caution,'answerCheck'))
  window.roleUI?.credits(panel,turn)
  if(typeof turn.check==='string'&&turn.check.trim())panel.node.append(line(turn.check.trim(),'answerCheck'))
  originalDraft(panel.node,turn.draft,turn.answer)
@@ -751,7 +765,7 @@ async function modelTurn(panel,prompt,mode,discussOnly=false){
   }
   panel.generation=generation;panel.requestId=requestId;panel.participants=null;panel.follow=''
   panel.runtimeInfo?.remove();panel.runtimeInfo=null;panel.lastRuntime=-1;panel.solo=mode==='single'
-  panel.routes=routes;panel.limits=new Set()
+  panel.routes=routes;panel.limits=new Set();panel.caution=''
   if(routes){
    assignments=[]
    $('members').replaceChildren()

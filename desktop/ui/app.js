@@ -19,6 +19,7 @@ function receiptLabel(a){
   :'Signer · Ed25519-SW · Ed25519 software key. No hardware attestation.'
 }
 const icons={
+ code:'M7 6 1 12l6 6M17 6l6 6-6 6M14 3l-4 18',
  pointer:'M3 3l18 8-8 2-3 8z M14 14l6 6',
  chat:'M4 4h16v13H9l-5 4z M8 9h8 M8 12h5',
  cube:'M12 2 3 7v10l9 5 9-5V7z M3 7l9 5 9-5 M12 12v10 M7 5l9 5',
@@ -48,7 +49,7 @@ let plan=null,out=null,busy='',current='chat',summaries=[],focused='',epoch=0
 const roles={writer:'Writer',reviewer:'Reviewer',inventory:'Inventory',duplicates:'Duplicates'}
 const cards=new Map()
 const seatInk={agent1:'#79ebc1',agent2:'#baa6ff',agent3:'#84c3ff',agent4:'#ffc188',inventory:'#79ebc1',duplicates:'#baa6ff'}
-const title={pc:'Use this PC',panels:'SwarmOS panels',chat:'Chat',work:'Work',studio:'Project studio',files:'File tools',seats:'Computers',log:'Receipts'}
+const title={pc:'Use this PC',panels:'SwarmOS panels',chat:'Chat',work:'Work',lab:'Build & test',studio:'Project studio',files:'File tools',seats:'Computers',log:'Receipts'}
 function tab(next){
  if(next!=='panels')window.leaveStudioReview?.()
  if(next!=='panels')window.leaveWorkReview?.()
@@ -67,6 +68,10 @@ function tab(next){
  if(next==='work'){
   text('subtitle','Plan tasks, review permissions and inspect the files your team creates.')
   window.enterWork?.()
+ }
+ if(next==='lab'){
+  text('subtitle','Local web app · Desktop and mobile checks in isolated browsers')
+  window.buildLab?.sync()
  }
  if(next==='pc'||next==='panels'){
   $(next).append($('pcActivity'))
@@ -145,8 +150,9 @@ function resetSeats(){
 }
 function lock(){
  $('refreshApps').disabled=checkingApps||!!busy
- $('stop').hidden=!['Reviewing draft','Reviewing dataset','Exporting dataset','Checking dataset','Checking browsers','Testing page','Reading public sources','Exporting research','Collecting sources','Reading websites','Checking window frame','Searching files','Finding pictures','Finding sources','Looking up apps','Opening Windows app','Controlling Windows','Building project','Planning work','Running work','Thinking','Reading CSV','Reading files','Organizing','Running editors','Asking local model'].includes(busy)
+ $('stop').hidden=!['Reviewing draft','Reviewing dataset','Exporting dataset','Checking dataset','Generating app','Repairing app','Testing app','Saving app','Checking browsers','Testing page','Reading public sources','Exporting research','Collecting sources','Reading websites','Checking window frame','Searching files','Finding pictures','Finding sources','Looking up apps','Opening Windows app','Controlling Windows','Building project','Planning work','Running work','Thinking','Reading CSV','Reading files','Organizing','Running editors','Asking local model'].includes(busy)
  window.syncChat?.()
+ window.buildLab?.sync()
  window.syncStudio?.()
  for(const el of document.querySelectorAll('#guest input,#planner input,#planner select,#planner button'))el.disabled=!!busy
  for(const id of ['pick','sample','select','runSeats'])$(id).disabled=!!busy

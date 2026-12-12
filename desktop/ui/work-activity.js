@@ -20,7 +20,7 @@
   info.append(title,scope,track,timeline)
   $('workFollowing')?.remove()
   $('artifactText').before(info)
-  let selected=0,closed=false
+  let selected=-1,closed=false
   const rows=lanes.map(({job,button},slot)=>{
    const row={job,button,name:(slot+1)+' · '+job.role,tool:tools[job.tool][0],events:[],result:''}
    const mark=make('span','','waMark')
@@ -54,6 +54,15 @@
   }
   function select(slot){
    if(!rows[slot])return
+   if(selected!==slot){
+    // Reuse the panel, not a previous run's horizontal scroll position.
+    // Progress for the same selection never moves the reader's viewport.
+    const button=rows[slot].button,strip=button.parentElement
+    if(strip&&strip.scrollWidth>strip.clientWidth){
+     const target=button.getBoundingClientRect(),view=strip.getBoundingClientRect()
+     if(target.left<view.left||target.right>view.right)strip.scrollLeft+=target.left-view.left-3
+    }
+   }
    selected=slot
    rows.forEach(({button},i)=>{button.tabIndex=slot===i?0:-1})
    window.swarmActivity?.selectWork(slot)

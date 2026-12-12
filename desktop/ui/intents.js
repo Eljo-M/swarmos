@@ -143,8 +143,17 @@
   if(note&&(/[\r\n]/.test(trimmed)||/^(?:"[^"]*"|“[^”]*”|'[^']*'|‘[^’]*’)[.!?]?$/u.test(note[1])))
    return {kind:'notepad',text:note[1].replace(/^(?:"([^"]*)"|“([^”]*)”|'([^']*)'|‘([^’]*)’)[.!?]?$/u,'$1$2$3$4')}
   if(denied.test(t))return null
+  // This route opens an editable brief only. Avoid treating a native app,
+  // external system or multi-action request as a self-contained web project.
+  const staticPage=/\b(?:static|offline) (?:website|web page|webpage)\b/iu.test(t)&&!/(?:test|interactive|javascript)/iu.test(t)
+  if(/^(?:build|make|create|develop|code)(?: and test)?(?: me)? (?:an? |the |my )?(?:(?:simple|small|single-page|local|interactive|responsive|offline|browser-based|working|basic) )*(?:(?:web|html|javascript|browser) )?(?:app(?:lication)?|webapp|website|web page|webpage|(?:[\p{L}\p{N}-]+ ){1,3}(?:web app|web application|website))\b/iu.test(t)&&
+   !staticPage&&!/(?:https?:|[\\/]|@|\b(?:native|ios|android|windows|macos|desktop app|swift|electron|tauri|flutter|react|backend|server|database|api|login|payments?|sign in|upload|publish|send|email|password|token|secret|credential|deploy|open|launch|install|download|explain|tutorial|pretend|example)\b)/iu.test(t)){
+   if(Array.from(raw).length>1200)return {kind:'limit',message:'Keep your web app brief to 1,200 characters or fewer.'}
+   return {kind:'lab',goal:raw}
+  }
   const launches=launchSet(t)
   if(launches)return launches
+  if(/^(?:arrange|tile) (?:(?:my|the) )?(?:(?:open|visible) )?windows(?: side by side)?$/iu.test(t))return {kind:'arrange'}
   if(readers(t))return {kind:'readers'}
   const independent=parallelReads(t)
   if(independent)return independent

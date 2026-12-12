@@ -98,6 +98,10 @@ async function check(browser,width,height,light){
   assert.doesNotMatch(await log.first().textContent(),/SECRET|PRIVATE|Write an invitation/)
   assert.equal(await rows.nth(1).getAttribute('aria-pressed'),'true')
   await click('workEdit');await start()
+  assert.ok(await rows.first().evaluate(b=>{
+   const view=b.parentElement.getBoundingClientRect(),target=b.getBoundingClientRect()
+   return target.left>=view.left-1&&target.right<=view.right+1
+  }),'new run starts with a hidden selected agent')
   await p.evaluate(()=>emit(0,'verified',{plan_hash:'1'.padStart(64,'0')}))
   assert.equal(await rows.first().getAttribute('data-observed'),null)
   await p.evaluate(()=>emit(1,'working'))
@@ -134,6 +138,6 @@ async function check(browser,width,height,light){
 ;(async()=>{
  const b=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM||
   (process.platform==='win32'?path.join(process.env['ProgramFiles(x86)'],'Microsoft/Edge/Application/msedge.exe'):undefined)})
- try{for(const [w,h] of [[390,760],[840,580],[1330,850]])for(const light of [false,true])await check(b,w,h,light)}
+ try{for(const [w,h] of [[320,640],[390,760],[840,580],[1330,850]])for(const light of [false,true])await check(b,w,h,light)}
  finally{await b.close()}
 })().catch(error=>{console.error(error);process.exitCode=1})

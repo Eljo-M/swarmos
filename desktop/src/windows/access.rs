@@ -124,6 +124,7 @@ pub struct Inspection {
     anchor: Anchor,
 }
 mod candidate;
+pub mod layout;
 pub mod parallel;
 pub mod selection;
 #[derive(Serialize)]
@@ -613,6 +614,8 @@ fn exchange_scoped<T: DeserializeOwned>(
         || !matches!(
             verb,
             "access-list"
+                | "access-layout-probe"
+                | "access-layout-apply"
                 | "access-inspect"
                 | "access-run"
                 | "access-run-mark"
@@ -681,6 +684,7 @@ fn exchange_scoped<T: DeserializeOwned>(
                         Some(14) => "Windows did not verify the change.",
                         Some(15) => "Windows access timed out.",
                         Some(16) if matches!(verb,"access-run"|"access-run-mark") => NOT_SENT,
+                        Some(17) => "Choose different, resizable windows fully inside the display. Leave them unmaximized and release the mouse. The layout may already match.",
                         _ => INVALID,
                     }
                     .into());

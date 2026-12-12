@@ -84,8 +84,10 @@
    }finally{resetList('Find windows again before another comparison.')}
   })
  }
- const readers=window.bindParallelAccess?.({windowsTask,resetList,proof,name,sameWindow})
- let compareRequested=false
+ const readers=window.bindParallelAccess?.({windowsTask,resetList,proof,name,sameWindow,selectedScreen})
+ let compareRequested=false,arrangeRequested=false
+ const arrangeHint='Choose Find windows, select two to four resizable windows, then Preview layout.'
+ const arrangeFirst='Choose a display to arrange two to four windows.'
  const compareHint='Choose Find windows, then select two to four windows for a read-only comparison.'
  const displayFirst='Choose a display to find open windows.',compareFirst='Choose a display to compare two to four windows.'
  const readAnchor=a=>a?.v===1&&a.count===2&&/^[a-f0-9]{32}$/.test(a.run||'')&&
@@ -188,8 +190,8 @@
   exactButton.disabled=exact.hidden||waiting||readingDisplays||!d||Date.now()>=listUntil||!!approval
   frameButton.disabled=diagnostic.hidden||waiting||readingDisplays||!d||Date.now()>=listUntil||!!approval
   $('findWindows').disabled=waiting||!d
-  if(!d&&!readingDisplays&&!windows.length)status(compareRequested?compareFirst:displayFirst)
-  else if(d&&[displayFirst,compareFirst].includes($('accessStatus').textContent))status(compareRequested?compareHint:'Window names and controls stay on this PC.')
+  if(!d&&!readingDisplays&&!windows.length)status(arrangeRequested?arrangeFirst:compareRequested?compareFirst:displayFirst)
+  else if(d&&[displayFirst,compareFirst,arrangeFirst].includes($('accessStatus').textContent))status(arrangeRequested?arrangeHint:compareRequested?compareHint:'Window names and controls stay on this PC.')
   $('accessPreview').disabled=waiting||!d||!choice||choice.action==='write'&&!safeWrite()
   $('notepadRefresh').disabled=waiting||npChecking
   $('notepadPreview').disabled=waiting||npChecking||npStatus!=='ready'||!d||!safeDraft()
@@ -200,14 +202,15 @@
  }
  const baseSync=window.syncConnections,baseLeave=window.leaveOffice,baseOffice=window.openOffice
  window.syncConnections=()=>{baseSync?.();sync()}
- window.leaveOffice=()=>{baseLeave?.();compareRequested=false;resetList();$('accessIntent').value='';$('accessQuery').value=''}
+ window.leaveOffice=()=>{baseLeave?.();arrangeRequested=compareRequested=false;resetList();$('accessIntent').value='';$('accessQuery').value=''}
  const goto=id=>{$(id).scrollIntoView({block:'nearest'});$(id).focus({preventScroll:true})}
  window.openOffice=(...args)=>{baseOffice(...args);goto('officeRefresh')}
- window.openAccess=({query='',action='',compare=false}={})=>{
+ window.openAccess=({query='',action='',compare=false,arrange=false}={})=>{
   if(busy)return
   tab('pc');resetList()
-  compareRequested=compare===true
-  if(compareRequested)status(compareHint)
+  arrangeRequested=arrange===true
+  compareRequested=compare===true||arrangeRequested
+  if(compareRequested)status(arrangeRequested?arrangeHint:compareHint)
   $('accessQuery').value=plain(query).slice(0,140)
   $('accessIntent').value=plain(action).slice(0,140)
   sync();goto($('findWindows').disabled?'display':'findWindows')
@@ -240,7 +243,11 @@
   status(!windows.length?'No eligible windows found. Open an app on this display and try again.':
    matches.length?matches.length+' available · Inspect reads visible control names locally.':'No matches. Try a shorter app name.')
   if(compareRequested){
-   if(windows.length>=2){readers?.open();compareRequested=false}
+   if(windows.length>=2){
+    readers?.open()
+    if(arrangeRequested)status('Select two to four windows below, then choose Preview layout.')
+    arrangeRequested=compareRequested=false
+   }
    else status('Keep two or more different apps visible on this display, then refresh windows.')
   }
   text('findWindows','Refresh windows');sync()

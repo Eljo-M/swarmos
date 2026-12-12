@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
-// Read-only window comparison. No control handles, draft contents or keys.
+// A shared window picker. Comparison and arrangement have separate approvals.
 'use strict'
-window.bindParallelAccess=({windowsTask,resetList,proof,name,sameWindow})=>{
- const picker=make('details','','readers'),summary=make('summary','Compare open windows')
+window.bindParallelAccess=({windowsTask,resetList,proof,name,sameWindow,selectedScreen})=>{
+ const picker=make('details','','readers'),summary=make('summary','Compare or arrange open windows')
  const choices=make('div','','readerChoices'),hint=make('small'),flags=make('label')
  const overlay=make('input'),card=make('div','','readerCard'),report=make('section','','readers')
- const footer=make('div','','accessHead'),review=addButton(footer,'Review selection',preview)
+ const footer=make('div','','accessHead'),review=addButton(footer,'Review comparison',preview)
  const continueButton=addButton(footer,'Continue to Windows',run,'primary')
  const message=make('div','','readerMessage')
  picker.id='parallelPicker';overlay.id='readerMarkers';review.id='readerReview'
@@ -13,12 +13,14 @@ window.bindParallelAccess=({windowsTask,resetList,proof,name,sameWindow})=>{
  report.setAttribute('aria-label','Window comparison');report.tabIndex=-1
  message.setAttribute('role','status')
  overlay.type='checkbox';overlay.checked=false;overlay.onchange=invalidate
- flags.append(overlay,make('span','Show temporary read markers on my screen'))
+ flags.append(overlay,make('span','Show temporary read markers during comparison'))
  footer.prepend(hint)
- picker.append(summary,make('p','Choose two to four visible windows from different processes. Each reader checks supported view controls once. No clicks, typing, screenshots or model calls.'),choices,flags,card,message,footer)
+ picker.append(summary,make('p','Choose two to four visible windows from different processes. Compare reads supported controls once. Arrange changes window positions and sizes only.'),choices,flags,card,message,footer)
  $('accessStatus').after(picker,report)
  let rows=[],selected=[],pending=null,locked=true,expiry,active=null,reviewGeneration=-1
+ const arrangement=window.bindWindowLayout?.({picker,report,selection:()=>selected,windowsTask,resetList,proof,name,sameWindow,selectedScreen})
  function invalidate(){
+  arrangement?.invalidate()
   clearTimeout(expiry);pending=null;card.hidden=true;card.replaceChildren()
   message.textContent='';lock(locked)
  }
@@ -29,6 +31,7 @@ window.bindParallelAccess=({windowsTask,resetList,proof,name,sameWindow})=>{
  }
  function lock(wait){
   locked=wait
+  arrangement?.lock(wait||!!pending)
   for(const row of rows)row.input.disabled=locked||!row.input.checked&&selected.length>=4
   overlay.disabled=locked;review.disabled=locked||selected.length<2
   review.hidden=!!pending;continueButton.hidden=!pending

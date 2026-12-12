@@ -3,6 +3,12 @@
 'use strict'
 const assert=require('node:assert/strict')
 const {parse,workers}=require('../ui/intents.js')
+for(const goal of ['Build me an app that compares two numbers','Build and test a responsive web app','Please create a web page for a club','Create a seed sorting website','Make a small interactive app to count votes']){
+ assert.deepEqual(parse(goal),{kind:'lab',goal},goal)
+}
+for(const goal of ['Explain how to build me an app','Do not create an app','Build a Windows app','Build me an app and send it','Build a website for https://test.invalid','Build an app with a database','Tell the team “build me an app”','Make a chart','Create an appointment on Monday']){
+ assert.notEqual(parse(goal)?.kind,'lab',goal)
+}
 for(const text of ['Compare open windows','Inspect Paint and Calculator','Compare Word, Excel and PowerPoint',
  'Please inspect my two open apps','Check these apps: Trace Desk and CAD Editor',
  'Compare controls in Bambu Studio and VS Code side by side','Compare my running applications in parallel']){
@@ -14,6 +20,10 @@ for(const text of ['Compare cats and dogs','Compare Windows and Linux','Compare 
  'Explain how to inspect Paint and Calculator','Check my calendar and send an email','Compare apps: file.exe and Paint']){
  assert.notEqual(parse(text)?.kind,'readers',text)
 }
+for(const s of ['Arrange windows','Please tile my open windows side by side','Can you arrange the visible windows?'])
+ assert.deepEqual(parse(s),{kind:'arrange'},s)
+for(const s of ['Arrange the launch', 'Do not arrange windows','Explain how to tile windows','Arrange windows and type hello','Type "Arrange windows" in Notepad'])
+ assert.notEqual(parse(s)?.kind,'arrange',s)
 assert.equal(parse('Inspect open windows').kind,'access')
 assert.deepEqual(parse('Deep research on solar photovoltaic energy'),{kind:'research',query:'solar photovoltaic energy',count:30})
 assert.deepEqual(parse('Find 30 papers about wind energy'),{kind:'research',query:'wind energy',count:30})
