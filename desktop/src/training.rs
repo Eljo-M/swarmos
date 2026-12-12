@@ -60,6 +60,7 @@ pub struct Candidate {
     prompt: String,
     jobs: Vec<Lane>,
     schema: &'static str,
+    flagged_outputs: usize,
 }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]

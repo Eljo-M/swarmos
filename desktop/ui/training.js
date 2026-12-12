@@ -14,6 +14,8 @@
  const fingerprint=a=>[a.run,a.v,a.count,a.public_key,a.nonce,a.final_hash].join('.')
  const count=(train,holdout)=>train+' training · '+holdout+' holdout'
  function eligible(c){
+  if(c?.flagged_outputs!==undefined&&(!Number.isInteger(c.flagged_outputs)||c.flagged_outputs<0||
+    !Array.isArray(c.jobs)||c.flagged_outputs>c.jobs.length))return false
   return id(c?.run)&&['editorial','constrained'].includes(c.schema)&&bounded(c.prompt,640)&&
    Array.isArray(c.jobs)&&c.jobs.length>=2&&c.jobs.length<=6&&
    c.jobs.every((j,i)=>j&&Object.hasOwn(names,j.tool)&&bounded(j.task,limit(c))&&
@@ -231,6 +233,11 @@
    update()
   }
   head.append(title,split)
+  if(c.flagged_outputs){
+   const n=c.flagged_outputs
+   head.append(node('small',n+(n===1?' source draft needs review.':' source drafts need review.')+
+    ' Only the planner example below is included.','trHint'))
+  }
   const detail=node('details')
   detail.append(node('summary','Review wording · '+c.run.slice(0,8)))
   detail.append(input('Request · up to 640 characters',d.prompt,640,v=>d.prompt=v,true))

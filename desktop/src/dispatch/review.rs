@@ -125,7 +125,7 @@ fn mixed_outputs(tool: &str, brief: &str, body: &str) -> bool {
         }
     }
     match tool {
-        "page" => mail && email_header || list && checklist_heading,
+        "page" | "report" => mail && email_header || list && checklist_heading,
         "mail" => list && checklist_heading,
         "checklist" => mail && email_header || other_document_tasks >= 2,
         _ => false,
@@ -163,6 +163,25 @@ pub(super) fn scan_lane(brief: &str, tool: &str, draft: &str, jobs: &[Lane]) -> 
         flags.push(
             "This draft may include other assignments. Check for extra sections or writing tasks.",
         );
+    }
+    if [
+        "took place",
+        "was held",
+        "were held",
+        "successfully completed",
+        "was completed",
+        "has concluded",
+        "went ahead",
+        "was attended",
+        "went as planned",
+        "went according to plan",
+        "took part",
+    ]
+    .iter()
+    .any(|phrase| body.contains(phrase) && !brief.contains(phrase))
+    {
+        flags
+            .push("Check that the event or task actually happened. The brief may describe a plan.");
     }
     if tool == "checklist" {
         let intent = revision
@@ -345,6 +364,23 @@ pub(super) fn scan_lane(brief: &str, tool: &str, draft: &str, jobs: &[Lane]) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn flag_unconfirmed_completion_and_extra_report_sections() {
+        let brief = "A workshop is planned for Thursday. Write a report and a checklist.";
+        let flags = scan(
+            brief,
+            "report",
+            "# Workshop\n\nIt took place.\n## Setup checklist\n- Register",
+        );
+        assert!(flags.iter().any(|s| s.contains("actually happened")));
+        assert!(flags.iter().any(|s| s.contains("other assignments")));
+        let notes = scan(
+            "The workshop took place on Thursday.",
+            "report",
+            "# Workshop\n\nIt took place on Thursday.",
+        );
+        assert!(!notes.iter().any(|s| s.contains("actually happened")));
+    }
     #[test]
     fn editorial_spill_requires_structured_signals_from_requested_outputs() {
         let brief = "Write an announcement page, host checklist and email.";

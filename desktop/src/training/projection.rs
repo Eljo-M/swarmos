@@ -102,6 +102,7 @@ pub(super) fn source(base: &Path, w: &Workspace, id: &str) -> Result<(Candidate,
             prompt,
             jobs,
             schema,
+            flagged_outputs: docs.iter().filter(|p| !p.review.is_empty()).count(),
         },
         schema,
     ))
@@ -274,12 +275,14 @@ pub(super) fn prepare(
     let mut phrases = BTreeSet::new();
     let mut outputs = BTreeSet::new();
     let mut families = BTreeMap::new();
+    let mut needs_review = false;
     for s in &selected {
         running(stop)?;
         if !unique.insert(s.run.clone()) {
             return Err(LEAK.into());
         }
         let (candidate, _) = source(base, w, &s.run)?;
+        needs_review |= candidate.flagged_outputs != 0;
         let d = w.finished.get(&s.run).ok_or(STALE)?;
         let (row, family_hash) = project(candidate, s)?;
         if !phrases.insert(normalized(&s.prompt))
@@ -326,6 +329,9 @@ pub(super) fn prepare(
         "Check edits for names and private data. Filters cannot recognize every identifier. Only export text you may reuse.",
         "Small datasets can overfit. Check token lengths with your target tokenizer before training.",
     ];
+    if needs_review {
+        warnings.push("Some source drafts have review flags. Only the plan is included. Check that its assignments and order are worth teaching.");
+    }
     if holdout == 0 {
         warnings.push("No holdout. Reserve unrelated examples before comparing models.")
     } else {

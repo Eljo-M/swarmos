@@ -19,7 +19,7 @@ async function check(browser,width,height,light){
   window.calls=[];window.mode='empty';window.copies=[]
   Object.defineProperty(navigator,'clipboard',{value:{writeText:async v=>copies.push(v)}})
   const samples=[
-   {run:'a'.repeat(32),schema:'editorial',prompt:'Prepare the summary and list.',jobs:[
+   {run:'a'.repeat(32),schema:'editorial',flagged_outputs:1,prompt:'Prepare the summary and list.',jobs:[
     {role:'Writer',tool:'report',task:'Summary report',after:null},
     {role:'Organizer',tool:'checklist',task:'Action checklist',after:0}]},
    {run:'b'.repeat(32),schema:'constrained',prompt:'Inspect the file and edit a copy.',jobs:[
@@ -106,6 +106,7 @@ async function check(browser,width,height,light){
   await mode('good');await click('trainingRefresh')
   const check=dialog.locator('input[type=checkbox]'),split=dialog.locator('select')
   assert.equal(await check.count(),3)
+  assert.match(await dialog.innerText(),/1 source draft needs review/)
   assert.equal(await q('trainingPreview').isDisabled(),true)
   assert.ok(await fits())
   await check.first().check()

@@ -257,7 +257,13 @@ fn markdown(title: &str, blocks: &[Block<'_>], checklist: bool) -> String {
         .iter()
         .any(|b| matches!(b, Block::Item(_,label) if is_task(label)));
     let mut in_list = false;
-    for block in blocks {
+    for (index, block) in blocks.iter().enumerate() {
+        // Preserve the approved title once. Repeated headings later in the
+        // document and matching lines inside source listings remain content.
+        if index == 0 && matches!(block, Block::Heading(label) if label.eq_ignore_ascii_case(title))
+        {
+            continue;
+        }
         let item = matches!(block, Block::Item(..))
             || (checklist && !explicit && matches!(block, Block::Line(label) if is_task(label)));
         if !item || !in_list {
@@ -481,6 +487,16 @@ mod tests {
         }
     }
 
+    #[test]
+    fn only_the_repeated_leading_title_is_removed() {
+        let out = render("report", "Plan", "# PLAN\n\nNotes\n\n## Plan\n\nNext").unwrap();
+        assert_eq!(out.text, "# Plan\n\nNotes\n\n## Plan\n\nNext\n");
+        assert_eq!(out.text.as_bytes(), out.bytes);
+        let other = render("report", "Plan", "# Schedule\n\nDay 1").unwrap();
+        assert!(other.text.contains("## Schedule"));
+        let fenced = render("report", "Plan", "```\n# Plan\n```").unwrap();
+        assert!(fenced.text.contains("text\n# Plan\n"));
+    }
     #[test]
     fn markdown_renders_headings_and_escapes_active_content() {
         let answer = "# Review\nNotes & costs\n- First\n- Second\n<script>bad()</script>\n![bad](https://example.invalid/track)\n[link](javascript:bad)\n![ref][id]\n[id]: file:///danger\n\\![x](test)\n<img src=x>";
