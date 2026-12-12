@@ -6,7 +6,7 @@ NODE ?= node
 JOBS ?= 4
 override ENGINE_BUILD := engine/build
 
-.PHONY: test test-mirror test-portable vet kernel test-kernel test-native verify test-sanitize test-python test-web check-native
+.PHONY: test test-mirror test-portable vet kernel test-kernel test-native verify test-sanitize test-python test-formal test-web check-native
 
 test: test-mirror
 
@@ -30,7 +30,8 @@ kernel: check-native
 	$(CMAKE) --build "$(ENGINE_BUILD)" --config Release --parallel $(JOBS)
 
 test-kernel: kernel
-	$(CTEST) --test-dir "$(ENGINE_BUILD)" -C Release --output-on-failure --no-tests=error
+	$(CTEST) --test-dir "$(ENGINE_BUILD)" -C Release -LE '^simulation$$' --output-junit units.xml --output-on-failure --no-tests=error
+	$(CTEST) --test-dir "$(ENGINE_BUILD)" -C Release -L '^simulation$$' --output-on-failure --no-tests=error
 
 test-native: kernel
 	$(GO) -C controlplane vet ./...
@@ -43,9 +44,14 @@ test-sanitize: check-native
 
 test-python:
 	$(PYTHON) contracts/verify.py
-	$(PYTHON) -m pytest -q eval/research_ablation eval/kernel_formal
+	$(PYTHON) -m pytest -q eval/research_ablation
+
+test-formal: test-kernel
+	$(PYTHON) -B eval/kernel_formal/run.py --check-report results/kernel_benchmarks.json
+	$(PYTHON) -B eval/kernel_formal/run.py --build-dir "$(ENGINE_BUILD)" --verify-only
+	KERNEL_JUNIT="$(ENGINE_BUILD)/units.xml" KERNEL_REPORT=results/kernel_benchmarks.json KERNEL_BENCH_EXECUTABLE="$(ENGINE_BUILD)/swarmos-kernel-bench" $(PYTHON) -B -m pytest -q eval/kernel_formal
 
 test-web:
 	$(NODE) -e "const scripts = [...require('fs').readFileSync('web/index.html','utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)]; if(!scripts.length)process.exit(1); for(const [,s] of scripts)require('child_process').execFileSync(process.execPath,['--check'],{input:s})"
 
-verify: vet test-mirror test-kernel test-sanitize test-native test-python test-web
+verify: vet test-mirror test-kernel test-sanitize test-native test-python test-formal test-web

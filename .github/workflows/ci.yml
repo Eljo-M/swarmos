@@ -107,6 +107,7 @@ jobs:
             engine
             contracts
             eval/kernel_formal
+            results
       - name: Assemble the isolated integration tree
         if: needs.portable.outputs.kernel != github.sha
         run: |
@@ -114,10 +115,9 @@ jobs:
           test ! -e engine
           cmp contracts/v1.sha256 kernel-source/contracts/v1.sha256
           cp -R kernel-source/engine engine
-          if [[ -d kernel-source/eval/kernel_formal ]]; then
-            test ! -e eval/kernel_formal
-            cp -R kernel-source/eval/kernel_formal eval/kernel_formal
-          fi
+          test ! -e eval/kernel_formal
+          cp -R kernel-source/eval/kernel_formal eval/kernel_formal
+          cp kernel-source/results/kernel_benchmarks.json results/
       - name: Install kernel dependencies
         run: |
           sudo apt-get update
@@ -130,7 +130,8 @@ jobs:
           cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=${{ matrix.mode }} -DSWARMOS_SANITIZE=${{ matrix.sanitize }} -DBUILD_TESTING=ON
           cmake --build engine/build --parallel 2
           test -s engine/build/libswarmos_kernel.a
-          ctest --test-dir engine/build --output-on-failure --no-tests=error
+          ctest --test-dir engine/build -LE '^simulation$' --output-junit units.xml --output-on-failure --no-tests=error
+          ctest --test-dir engine/build -L '^simulation$' --output-on-failure --no-tests=error
       - uses: actions/setup-go@v5
         if: matrix.mode == 'Release'
         with:
@@ -143,6 +144,13 @@ jobs:
         run: |
           go -C controlplane vet ./...
           go -C controlplane test -race -count=1 ./...
-      - name: Test formal kernel properties
-        if: matrix.mode == 'Release' && (needs.portable.outputs.kernel == github.sha || hashFiles('eval/kernel_formal/**/*.py') != '')
-        run: /usr/bin/python3 -m pytest -q eval/kernel_formal
+      - name: Verify kernel properties against the Release binaries
+        if: matrix.mode == 'Release'
+        env:
+          KERNEL_JUNIT: engine/build/units.xml
+          KERNEL_BENCH_EXECUTABLE: engine/build/swarmos-kernel-bench
+          KERNEL_REPORT: results/kernel_benchmarks.json
+        run: |
+          /usr/bin/python3 -B eval/kernel_formal/run.py --check-report "$KERNEL_REPORT"
+          /usr/bin/python3 -B eval/kernel_formal/run.py --build-dir engine/build --verify-only
+          /usr/bin/python3 -B -m pytest -q eval/kernel_formal
